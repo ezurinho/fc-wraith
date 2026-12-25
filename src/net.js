@@ -2,6 +2,7 @@
 import { CLUBS, LENGTHS } from './config.js';
 import { crestSvg } from './crests.js';
 import { clamp, lerp, angleDiff } from './utils.js';
+import { showResult } from './menu.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -20,6 +21,11 @@ export class OnlineClient {
     this.guestInput = { moveX: 0, moveY: 0, pass: false, shoot: false, shootHeld: false, shootReleased: false, tackle: false, through: false, switch: false, sprint: false };
     this.lastStateSent = 0;
     this.connected = false;
+    this.manualClose = false;
+    this.reconnectTries = 0;
+    this.reconnectTimer = null;
+    this.pingTimer = null;
+    this.everOpen = false;
   }
 
   on(type, fn) {
@@ -49,21 +55,31 @@ export class OnlineClient {
     this.connect(code, 'guest');
   }
 
-  connect(code, role) {
-    this.close();
+  connect(code, role, isReconnect = false) {
+    if (!isReconnect) {
+      this.close();
+      this.reconnectTries = 0;
+      this.peer = false;
+      this.everOpen = false;
+      this.snapA = this.snapB = null;
+    }
     this.code = code;
     this.role = role;
-    this.peer = false;
-    this.snapA = this.snapB = null;
+    this.manualClose = false;
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${proto}//${location.host}/ws?room=${encodeURIComponent(code)}&role=${role}`;
     const ws = new WebSocket(url);
     this.ws = ws;
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       this.connected = true;
-      this.emit('open', { code, role });
+      this.everOpen = true;
+      this.reconnectTries = 0;
+      this.startPing();
+      this.emit(isReconnect ? 'reconnected' : 'open', { code, role });
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
       let msg;
       try { msg = JSON.parse(e.data); } catch (err) { return; }
       if (msg.t === 'welcome') {
@@ -88,16 +104,56 @@ export class OnlineClient {
         this.emit('error', msg);
       }
     };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
+      if (this.ws !== ws) return;
       this.connected = false;
+      this.stopPing();
+      if (e && e.code === 4001) {
+        this.manualClose = true;
+        this.emit('replaced');
+        return;
+      }
       this.emit('closed');
+      if (!this.manualClose && this.everOpen) this.scheduleReconnect();
     };
     ws.onerror = () => {
+      if (this.ws !== ws) return;
       this.emit('error', { message: 'Connection error' });
     };
   }
 
+  scheduleReconnect() {
+    if (this.reconnectTimer || !this.code || !this.role || this.manualClose) return;
+    if (this.reconnectTries >= 6) {
+      this.emit('gave-up');
+      return;
+    }
+    const delay = Math.min(4000, 500 * Math.pow(1.7, this.reconnectTries));
+    this.reconnectTries++;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (this.manualClose) return;
+      this.connect(this.code, this.role, true);
+    }, delay);
+  }
+
+  startPing() {
+    this.stopPing();
+    this.pingTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === 1) {
+        try { this.ws.send(JSON.stringify({ t: 'ping', ts: Date.now() })); } catch (e) { /* ignore */ }
+      }
+    }, 15000);
+  }
+
+  stopPing() {
+    if (this.pingTimer) { clearInterval(this.pingTimer); this.pingTimer = null; }
+  }
+
   close() {
+    this.manualClose = true;
+    if (this.reconnectTimer) { clearTimeout(this.reconnectTimer); this.reconnectTimer = null; }
+    this.stopPing();
     if (this.ws) {
       try { this.ws.onclose = null; this.ws.close(); } catch (e) { /* ignore */ }
       this.ws = null;
@@ -186,7 +242,7 @@ export class OnlineClient {
       const x = lerp(ap[0], bp[0], a);
       const z = lerp(ap[1], bp[1], a);
       const yaw = ap[2] + angleDiff(ap[2], bp[2]) * Math.min(a, 1);
-      return [x, z, yaw, bp[3], bp[4], bp[5], bp[6], bp[7]];
+      return [x, z, yaw, bp[3], bp[4], bp[5], bp[6], bp[7], bp[8]];
     });
     return out;
   }
@@ -363,14 +419,29 @@ export function initOnline(app) {
   }
 
   net.on('open', () => {
+    if (app.state !== 'online') return;
     if (net.role === 'host') renderHost();
     else renderGuest();
   });
+  net.on('reconnected', () => {
+    if (app.state === 'match' && app.matchMode === 'online') {
+      app.hud.toast('Reconnected!', null, null, 2000);
+      if (net.role === 'host') net.lastStateSent = 0;
+    } else if (app.state === 'online') {
+      if (net.role === 'host') renderHost();
+      else renderGuest();
+    }
+  });
   net.on('welcome', (msg) => {
+    if (app.state !== 'online') return;
     if (net.role === 'host') renderHost();
     else renderGuest();
   });
   net.on('peer-joined', () => {
+    if (app.state === 'match' && app.matchMode === 'online') {
+      app.onlinePeerBack?.();
+      return;
+    }
     if (view === 'host') renderHost();
     else if (view === 'guest') renderGuest();
   });
@@ -403,18 +474,45 @@ export function initOnline(app) {
   net.on('rematch', () => {
     if (net.role === 'guest') app.onlineRematchStart();
   });
+  net.on('rematch-ask', () => {
+    if (net.role === 'host' && app.state === 'match' && app.matchMode === 'online') {
+      net.send({ k: 'rematch' });
+      app.onlineRematchStart();
+    }
+  });
   net.on('quit', () => {
     if (app.state === 'match') app.onlinePeerLeft();
   });
   net.on('closed', () => {
-    if (app.state === 'online') {
-      errText = 'Connection closed. Try again.';
+    if (app.state === 'match' && app.matchMode === 'online') {
+      app.onlineConnectionLost?.();
+    } else if (app.state === 'online') {
+      setStatus('RECONNECTING…');
+    }
+  });
+  net.on('replaced', () => {
+    if (app.state === 'match' && app.matchMode === 'online') {
+      app.paused = true;
+      showResult(app, { kicker: 'ONLINE 1V1', title: 'SESSION MOVED', note: 'This room is open in another tab.', rematchDisabled: true, hideChange: true });
+    } else if (app.state === 'online') {
+      errText = 'This room is open in another tab.';
+      renderChoose();
+    }
+  });
+  net.on('gave-up', () => {
+    if (app.state === 'match' && app.matchMode === 'online') {
+      app.paused = true;
+      showResult(app, { kicker: 'ONLINE 1V1', title: 'CONNECTION LOST', note: 'Could not reach the room. Check your internet and try again.', rematchDisabled: true, hideChange: true });
+    } else if (app.state === 'online') {
+      errText = 'Connection lost. Try again.';
       renderChoose();
     }
   });
   net.on('error', (msg) => {
-    errText = msg.message || 'Connection error';
-    if (app.state === 'online') renderChoose();
+    if (app.state === 'online' && net.reconnectTries === 0) {
+      errText = msg.message || 'Connection error';
+      renderChoose();
+    }
   });
 
   app.onlineUI = {

@@ -335,6 +335,9 @@ button { font-family: inherit; color: inherit; }
 .pc-role { font-size: 10.5px; color: var(--muted); letter-spacing: 0.08em; font-weight: 600; text-transform: uppercase; }
 .pc-power { height: 5px; width: 130px; background: rgba(255, 255, 255, 0.14); margin-top: 4px; overflow: hidden; }
 .pc-power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--lime), var(--amber), var(--coral)); transition: width 0.05s linear; }
+.pc-stamina { height: 4px; width: 130px; background: rgba(255, 255, 255, 0.12); margin-top: 3px; overflow: hidden; }
+.pc-stamina-fill { height: 100%; width: 100%; background: linear-gradient(90deg, var(--cyan), var(--lime)); transition: width 0.08s linear; }
+.pc-stamina-fill.low { background: var(--coral); }
 .player-card.p2 { border-left-color: var(--coral); }
 .player-card.p2 .pc-num { background: var(--coral); color: #fff; }
 .player-card.p2 .pc-power-fill { background: linear-gradient(90deg, var(--cyan), var(--coral)); }
@@ -498,6 +501,7 @@ body.touch-on .commentary { bottom: 150px; }
   .pc-num { width: 36px; height: 36px; font-size: 22px; }
   .pc-name { font-size: 16px; }
   .pc-power { width: 90px; }
+  .pc-stamina { width: 90px; }
   .hud-bottom { bottom: calc(8px + var(--safe-b)); }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-cols { grid-template-columns: 1fr; }

@@ -4,7 +4,7 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1, 2, 3): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 5): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![FC Wraith](docs/renders/01-menu.png)
 
@@ -13,18 +13,23 @@ How it grew (stage 1, 2, 3): **https://fc-wraith.ezurinho.workers.dev/evolution.
 - **Night stadium in 3D**: mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, floodlights, a big screen with the live score and a starry sky.
 - **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
 - **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
-- **Match rules**: kick off, goals, half time with side swap, full time, added stats (possession, shots, saves, passes, tackles).
+- **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, fouls, saves, passes, tackles).
+- **Cross and header**: press X (or □) with the ball to swing a high cross into the box. The striker runs to meet it and can head it at goal. The keeper can come out and claim it.
+- **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
+- **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
+- **Fouls and free kicks**: a late slide that hits a player away from the ball is a foul. The ref blows the whistle, the crowd boos, and the other team gets a free kick.
 - **Four ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
   - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
-  - **Online 1v1** with a 4-letter room code or a link. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object.
+  - **Online 1v1** with a 4-letter room code or a link. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops.
 - **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, top scorer, clubs you played and your last 8 matches.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
 - **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
-- **Sound made in the browser**: menu music, match beat, crowd, whistle, kicks, post hit, saves, goal horn and roar.
+- **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
+- **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
 - **Goal show**: goal camera, confetti, fireworks over the stands, net ripple, screen shake and a GOAL banner with the scorer and the minute.
-- **HUD**: scoreboard, clock, active player card, power bar, commentary line, minimap and control hints that match the device you are using.
+- **HUD**: scoreboard, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using.
 - **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
 
 ## Controls
@@ -35,12 +40,13 @@ How it grew (stage 1, 2, 3): **https://fc-wraith.ezurinho.workers.dev/evolution.
 | Pass | Space or J | , | A / ✕ | PASS |
 | Shoot (hold for power) | K | . | B / ○ | SHOOT |
 | Through ball | L or E | / | Y / △ | THRU |
-| Slide tackle | X or F | ; | X / □ | SLIDE |
+| Cross (with ball) | X or F | ; | X / □ | SLIDE (turns into CROSS) |
+| Slide tackle (no ball) | X or F | ; | X / □ | SLIDE |
 | Switch player | Q or Tab | ' | LB / RB (L1 / R1) | SWAP |
-| Sprint | Left Shift | Right Shift | RT / R2 | (auto) |
+| Sprint (uses stamina) | Left Shift | Right Shift | RT / R2 | (auto) |
 | Pause | Esc or P | — | Start / Options | II button |
 
-Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. On defense, press SLIDE to lunge at the ball.
+Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. With the ball, press X to cross into the box and your striker runs to meet it. On defense, press SLIDE to lunge at the ball. Hit the player and not the ball and the ref gives a free kick. Sprint is fast, but watch the blue stamina bar.
 
 ## Screens
 
@@ -56,12 +62,21 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Cup run](docs/renders/16-cup.png) | ![Career](docs/renders/18-career.png) |
 
+| Stamina bar | Cross into the box |
+|---|---|
+| ![Stamina](docs/renders/19-stamina.png) | ![Cross](docs/renders/20-cross.png) |
+
+| Foul and free kick |
+|---|
+| ![Free kick](docs/renders/21-freekick.png) |
+
 ## Play online
 
 1. Click **ONLINE 1v1** and then **CREATE ROOM**. You get a 4-letter code and a link.
 2. Send the code or link to a friend. They open the link, or click **ONLINE 1v1** and type the code.
 3. Pick your clubs. The host presses **START MATCH**.
-4. After the match the host can press **REMATCH**.
+4. After the match either player can press **REMATCH**. If the guest asks, the host starts the new match right away.
+5. If the connection drops, the game reconnects by itself and the match keeps going. The other player sees a short "waiting for your friend" note instead of losing the game.
 
 ## Run it locally
 
@@ -83,12 +98,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, cup, gamepad, local 2P, touch, online
+npm run test:e2e   # headless browser: solo, gameplay, cup, gamepad, local 2P, touch, online
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch` or `ONLY=online`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch` or `ONLY=online`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -110,7 +125,7 @@ This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and 
 - **Players**: low-poly models built from simple shapes in `src/player.js`, with a run cycle, kick, slide, dive and celebration made in code.
 - **Stadium**: `src/stadium.js` draws the pitch texture, goals, boards, stands, crowd (one instanced mesh with a small shader), floodlights and big screen.
 - **Sound**: `src/audio.js` makes music, crowd and effects with WebAudio. No audio files.
-- **Online**: `worker/index.js` is a Durable Object per room that relays messages. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots.
+- **Online**: `worker/index.js` is a Durable Object per room that relays messages. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots. A player who reconnects replaces their old socket, so the match goes on. The client retries with a short backoff and pings the room to keep the link alive.
 - **UI**: plain HTML, CSS and DOM. Fonts are Barlow and Barlow Condensed (SIL Open Font License), stored in `public/fonts`.
 
 ## Project layout
@@ -124,7 +139,7 @@ src/
   player.js         low-poly player model + animation
   stadium.js        pitch, goals, boards, stands, crowd, lights
   ball.js           ball mesh, trail, shadow
-  fx.js             confetti and dust puffs
+  fx.js             confetti, dust puffs and fireworks
   audio.js          WebAudio music and effects
   input.js          keyboard, gamepad, touch
   hud.js            scoreboard, minimap, hints, overlays
@@ -139,7 +154,7 @@ src/
 worker/index.js     Cloudflare Worker + Room Durable Object
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1 -> v2 -> v3)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.2)
 ```
 
 ## License

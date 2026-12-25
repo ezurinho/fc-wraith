@@ -102,6 +102,7 @@ let lastHintKey = '';
 let lastPadKey = '';
 let pendingNetEvents = [];
 let goalFlashT = 0;
+let chantT = 6;
 
 function disposeMesh(root) {
   root.traverse((o) => {
@@ -231,6 +232,8 @@ function enterMatch(match, opts) {
   overlayKind = '';
   pendingNetEvents = [];
   shake = 0;
+  chantT = 6;
+  if (app.onlinePeerTimer) { clearTimeout(app.onlinePeerTimer); app.onlinePeerTimer = null; }
   applyMatchVisuals(match);
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
@@ -294,8 +297,27 @@ app.onlineRematchStart = () => {
 
 app.onlinePeerLeft = () => {
   if (app.state !== 'match') return;
-  app.paused = true;
-  showResult(app, { kicker: 'ONLINE 1V1', title: 'OPPONENT LEFT', note: 'The other player closed the game.', rematchDisabled: true, hideChange: true });
+  if (app.onlinePeerTimer) return;
+  hud.toast('Connection lost. Waiting for your friend…', null, null, 3000);
+  app.onlinePeerTimer = setTimeout(() => {
+    app.onlinePeerTimer = null;
+    if (app.state !== 'match') return;
+    app.paused = true;
+    showResult(app, { kicker: 'ONLINE 1V1', title: 'OPPONENT LEFT', note: 'The other player closed the game.', rematchDisabled: true, hideChange: true });
+  }, 3000);
+};
+
+app.onlinePeerBack = () => {
+  if (app.onlinePeerTimer) {
+    clearTimeout(app.onlinePeerTimer);
+    app.onlinePeerTimer = null;
+    hud.toast('Opponent is back!', null, null, 2200);
+  }
+};
+
+app.onlineConnectionLost = () => {
+  if (app.onlinePeerTimer) return;
+  hud.toast('Connection lost. Reconnecting…', null, null, 3000);
 };
 
 function leaveMatchUi() {
@@ -384,6 +406,7 @@ app.leaveOnline = () => {
 app.goMenu = () => {
   app.state = 'menu';
   app.paused = false;
+  if (app.onlinePeerTimer) { clearTimeout(app.onlinePeerTimer); app.onlinePeerTimer = null; }
   hidePause();
   hideResult();
   hud.hide();
@@ -435,6 +458,14 @@ app.restart = () => {
 };
 
 app.rematch = () => {
+  if (app.matchMode === 'online' && app.onlineRole === 'guest') {
+    app.net.send({ k: 'rematch-ask' });
+    const btn = $('btn-rematch');
+    if (btn) { btn.textContent = 'ASKED'; btn.disabled = true; }
+    const note = $('result-note');
+    if (note) note.textContent = 'Asked! Waiting for the host to start…';
+    return;
+  }
   hideResult();
   if (app.matchMode === 'online') {
     if (app.onlineRole === 'host') {
@@ -524,6 +555,16 @@ function processEvents(events, remote = false) {
         break;
       }
       case 'switch': audio.ui(); break;
+      case 'cross': audio.kick(0.7); audio.crowdOoh(); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 4, 1.0); break;
+      case 'header': audio.kick(0.75); audio.crowdOoh(); break;
+      case 'foul': {
+        audio.whistle('short');
+        audio.crowdBoo();
+        const ft = m.teams[ev.team];
+        hud.bigMessage('FOUL!', `Free kick for ${ft ? ft.club.short : 'the other team'}`, 1100, 'var(--coral)');
+        break;
+      }
+      case 'freekick': audio.pass(); break;
       case 'commentary': hud.commentary(ev.text); break;
       case 'goal': onGoal(ev); break;
       case 'halftime': onHalftime(); break;
@@ -622,8 +663,8 @@ function onFulltime() {
       note = `Out in the ${res.roundName.toLowerCase()}. Start a new cup and go again.`;
     }
   } else if (app.matchMode === 'online') {
-    if (app.onlineRole === 'host') note = 'Press REMATCH to play again.';
-    else note = 'Waiting for the host to start a rematch…';
+    if (app.onlineRole === 'host') note = 'Press REMATCH to play again. Your friend can ask too.';
+    else note = 'Press REMATCH to ask for another game.';
   } else if (app.matchMode === 'local') {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? 'Player 1 wins!' : 'Player 2 wins!';
   } else {
@@ -635,7 +676,7 @@ function onFulltime() {
     title,
     note,
     primaryLabel,
-    rematchDisabled: app.matchMode === 'online' && app.onlineRole === 'guest',
+    rematchDisabled: false,
     hideChange,
   });
 }
@@ -747,6 +788,15 @@ function updateVisuals(dt, now) {
   if (m.phase === 'halftime' || m.phase === 'fulltime') excite = 0.35;
   stadium.setExcitement(excite * 0.9);
   audio.setCrowd(0.22 + excite * 0.55);
+
+  // crowd chants and claps
+  if (m.phase === 'play') {
+    chantT -= dt;
+    if (chantT <= 0) {
+      chantT = 9 + Math.random() * 10;
+      if (excite > 0.2) audio.chant(Math.random() < 0.55 ? 'clap' : 'hey');
+    }
+  }
 
   // kickoff countdown
   if (m.phase === 'kickoff') {
@@ -987,7 +1037,9 @@ function boot() {
         ball: { x: m.ball.x, y: m.ball.y, z: m.ball.z, vx: m.ball.vx, vz: m.ball.vz },
         active: m.teams.map((t) => t.active),
         carrier: m.carrier ? m.carrier.id : -1,
-        players: m.teams.map((t) => t.players.map((p) => ({ x: p.x, z: p.z, state: p.state }))),
+        players: m.teams.map((t) => t.players.map((p) => ({ x: p.x, z: p.z, state: p.state, stamina: +p.stamina.toFixed(2), sprinting: !!p.sprinting }))),
+        freekick: m.freekick ? { team: m.freekick.team, t: +m.freekick.t.toFixed(2) } : null,
+        crossTarget: m.crossTarget ? { x: m.crossTarget.x, z: m.crossTarget.z, team: m.crossTarget.team } : null,
         stats: m.teams.map((t) => ({ ...t.stats })),
       };
     },

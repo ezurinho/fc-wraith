@@ -22,6 +22,8 @@ export class Hud {
     this.pcName = $('pc-name');
     this.pcRole = $('pc-role');
     this.pcPower = $('pc-power');
+    this.pcStamina = $('pc-stamina');
+    this.slideBtn = document.querySelector('.tbtn.t-slide');
     this.playerCard = $('player-card');
     this.commText = $('commentary-text');
     this.commEl = $('commentary');
@@ -76,6 +78,16 @@ export class Hud {
       this.pcRole.textContent = `${p.role} · ${team.club.short}`;
       const charging = p.charging ? p.charge : 0;
       this.pcPower.style.width = `${Math.round(charging * 100)}%`;
+      const st = p.stamina ?? 1;
+      if (this.pcStamina) {
+        this.pcStamina.style.width = `${Math.round(st * 100)}%`;
+        this.pcStamina.classList.toggle('low', st < 0.25);
+      }
+      const carrying = match.carrier === p;
+      const tackleLabel = carrying ? 'CROSS' : 'SLIDE';
+      if (this.slideBtn && this.slideBtn.textContent !== tackleLabel) this.slideBtn.textContent = tackleLabel;
+      const hintLabel = document.querySelector('#hints .hint-tackle .hint-label');
+      if (hintLabel && hintLabel.textContent !== tackleLabel) hintLabel.textContent = tackleLabel;
     }
     this.playerCard.classList.toggle('p2', team.index === 1);
 
@@ -137,6 +149,8 @@ export class Hud {
       ['POSSESSION', `${poss[0]}%`, `${poss[1]}%`],
       ['SHOTS', h.stats.shots, a.stats.shots],
       ['ON TARGET', h.stats.onTarget, a.stats.onTarget],
+      ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0],
+      ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0],
     ];
     return `<div class="ht-stats">${rows.map(([l, x, y]) => `<div class="ht-row"><b>${x}</b><span>${l}</span><b>${y}</b></div>`).join('')}</div>`;
   }
@@ -278,5 +292,5 @@ export function hintHtml(glyphs, label = '', cls = '', keys = null) {
     ['tackle', 'SLIDE', glyphs.tackle], ['switch', 'SWAP', glyphs.switch], ['sprint', 'RUN', glyphs.sprint],
   ];
   const items = keys ? all.filter((x) => keys.includes(x[0])) : all;
-  return items.map(([, a, k]) => `<span class="hint ${cls}">${label ? `<b style="color:var(--lime);font-family:var(--font-d);font-style:italic">${label}</b>` : ''}<kbd>${k}</kbd>${a}</span>`).join('');
+  return items.map(([key, a, k]) => `<span class="hint ${cls}${key === 'tackle' ? ' hint-tackle' : ''}">${label ? `<b style="color:var(--lime);font-family:var(--font-d);font-style:italic">${label}</b>` : ''}<kbd>${k}</kbd><span class="hint-label">${a}</span></span>`).join('');
 }

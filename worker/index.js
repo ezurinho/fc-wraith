@@ -21,10 +21,15 @@ function roleOf(ws) {
   return att.role === 'guest' ? 'guest' : 'host';
 }
 
+function isReplaced(ws) {
+  const att = ws.deserializeAttachment() || {};
+  return !!att.replaced;
+}
+
 function findPeer(ctx, role, except = null) {
   const want = role === 'host' ? 'guest' : 'host';
   for (const ws of ctx.getWebSockets()) {
-    if (ws === except) continue;
+    if (ws === except || isReplaced(ws)) continue;
     if (roleOf(ws) === want) return ws;
   }
   return null;
@@ -32,7 +37,7 @@ function findPeer(ctx, role, except = null) {
 
 function findByRole(ctx, role, except = null) {
   for (const ws of ctx.getWebSockets()) {
-    if (ws === except) continue;
+    if (ws === except || isReplaced(ws)) continue;
     if (roleOf(ws) === role) return ws;
   }
   return null;
@@ -52,7 +57,7 @@ export class Room {
     }
     if (url.pathname === '/info') {
       const created = await this.ctx.storage.get('created');
-      const sockets = this.ctx.getWebSockets();
+      const sockets = this.ctx.getWebSockets().filter((w) => !isReplaced(w));
       const host = sockets.some((w) => roleOf(w) === 'host');
       const guest = sockets.some((w) => roleOf(w) === 'guest');
       return json({ exists: !!created, full: host && guest, host, guest });
@@ -63,8 +68,13 @@ export class Room {
         const created = await this.ctx.storage.get('created');
         if (!created) return new Response('Room not found', { status: 404 });
       }
-      if (findByRole(this.ctx, role)) {
-        return new Response(role === 'host' ? 'Room already has a host' : 'Room is full', { status: 409 });
+      // a player who lost connection can come back: replace the old socket
+      const old = findByRole(this.ctx, role);
+      if (old) {
+        try {
+          old.serializeAttachment({ role, replaced: true });
+          old.close(4001, 'replaced');
+        } catch (e) { /* ignore */ }
       }
       const pair = new WebSocketPair();
       const client = pair[0];
@@ -96,11 +106,13 @@ export class Room {
   }
 
   async webSocketClose(ws) {
+    if (isReplaced(ws)) return;
     const role = roleOf(ws);
     const other = findPeer(this.ctx, role, ws);
     if (other) {
       try { other.send(JSON.stringify({ t: 'peer-left' })); } catch (e) { /* ignore */ }
     }
+    try { ws.close(1000, 'bye'); } catch (e) { /* ignore */ }
   }
 
   async webSocketError(ws) {

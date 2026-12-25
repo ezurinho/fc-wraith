@@ -1,6 +1,6 @@
 // FC Wraith - game settings and data. All words are simple English.
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 export const PITCH = {
   halfW: 22,
@@ -34,6 +34,10 @@ export const PHYS = {
   ballMaxSpeed: 38,
   controlRadius: 1.05,
   dribbleAhead: 0.85,
+  staminaDrain: 0.17,
+  staminaRecover: 0.12,
+  sprintMinStamina: 0.04,
+  sprintStartStamina: 0.22,
 };
 
 export const ROLES = ['GK', 'DEF', 'DEF', 'MID', 'FWD'];
@@ -232,15 +236,24 @@ export const HUMAN = {
 };
 
 export const COMMENTARY = {
-  kickoff: ['We are off!', 'Kick off! Let us play.', 'The match starts now.'],
-  goal: ['GOAL! What a strike!', 'It is in! The crowd goes wild!', 'Goal! That was clean.', 'What a finish!'],
-  save: ['Big save by the keeper!', 'Denied! Great hands.', 'The keeper says no!'],
+  kickoff: ['We are off!', 'Kick off! Let us play.', 'The match starts now.', 'Here we go!'],
+  goal: ['GOAL! What a strike!', 'It is in! The crowd goes wild!', 'Goal! That was clean.', 'What a finish!', 'The net! He found the corner!'],
+  save: ['Big save by the keeper!', 'Denied! Great hands.', 'The keeper says no!', 'What a stop!'],
   post: ['Off the woodwork!', 'So close! It hits the frame!', 'The post saves them!'],
-  tackle: ['Clean tackle!', 'Won the ball back!', 'Great challenge!'],
-  halftime: ['That is the half.', 'Half time. Time to breathe.'],
-  fulltime: ['Full time!', 'That is the final whistle.'],
-  chance: ['Danger here!', 'They are in behind!', 'The goal is open!'],
+  tackle: ['Clean tackle!', 'Won the ball back!', 'Great challenge!', 'Ball won!'],
+  halftime: ['That is the half.', 'Half time. Time to breathe.', 'The whistle goes for half time.'],
+  fulltime: ['Full time!', 'That is the final whistle.', 'It is all over!'],
+  chance: ['Danger here!', 'They are in behind!', 'The goal is open!', 'Big chance!'],
   longshot: ['He tries his luck from range!', 'Shot from distance!'],
+  through: ['Lovely through ball!', 'Played in behind the defence!', 'A pass into space!'],
+  cross: ['Cross into the box!', 'The ball is swung in!', 'Dangerous cross!', 'Whipped into the middle!'],
+  header: ['Header!', 'He rises to meet it!', 'Head on goal!', 'Up and over the defence!'],
+  foul: ['Foul! The ref blows the whistle.', 'That is a foul. Free kick.', 'Late tackle! The whistle goes.', 'The ref saw that. Foul.'],
+  freekick: ['Free kick. Good chance to cross it in.', 'Free kick for them. Everyone in the box.', 'Free kick. Take your time.'],
+  gkClaim: ['The keeper claims it.', 'Safe hands from the keeper.', 'The keeper takes it out of the air.'],
+  gkRush: ['The keeper comes out!', 'Keeper off his line!', 'The keeper is quick off his line.'],
+  tired: ['He is out of breath.', 'Legs are heavy now.', 'He needs a breather.'],
+  ticker: ['The crowd is loud tonight.', 'Both teams want this one.', 'End to end stuff.', 'The pace is high.', 'You can feel the tension.'],
 };
 
 export const TEAM_NAMES = ['HOME', 'AWAY'];

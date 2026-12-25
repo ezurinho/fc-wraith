@@ -43,6 +43,55 @@ await shot(page, out, '05-charge.png');
 await page.keyboard.up('KeyK');
 await page.waitForTimeout(400);
 
+// 4b. stamina bar, cross and free kick (v1.2)
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  const p = m.teams[0].players[4];
+  m.teams[0].active = 4;
+  p.x = 0; p.z = 0; p.yaw = 0; p.state = 'idle'; p.stateTime = 0; p.vx = 0; p.vz = 0; p.stamina = 1;
+  m.carrier = p; m.ball.x = 0; m.ball.z = 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; o.tackleCd = 5; }
+});
+await page.evaluate(() => window.__fcw.simulate(2.2, [{ moveX: 1, moveY: 0, sprint: true }, null]));
+await page.waitForTimeout(450);
+await shot(page, out, '19-stamina.png');
+
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  const p = m.teams[0].players[4];
+  m.teams[0].active = 4;
+  p.x = 12; p.z = 6; p.yaw = 0.4; p.state = 'idle'; p.stateTime = 0; p.vx = 0; p.vz = 0;
+  m.carrier = p; m.ball.x = 12; m.ball.z = 6.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  const gk = m.teams[1].players[0]; gk.x = 0; gk.z = 32;
+  for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  m.cross(p, { human: true, dirX: 0.4 });
+  m.teams[0].active = 3; m.teams[0].switchLock = 5;
+});
+await page.evaluate(() => window.__fcw.simulate(0.45));
+await page.waitForTimeout(450);
+await shot(page, out, '20-cross.png');
+
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  m.kickoffGrace = 0; m.crossTarget = null; m.crossTimer = 0;
+  const defender = m.teams[0].players[1];
+  const carrier = m.teams[1].players[4];
+  m.teams[0].active = 1; m.teams[0].switchLock = 5;
+  defender.x = 0; defender.z = 0; defender.vx = 0; defender.vz = 0; defender.state = 'idle'; defender.tackleCd = 0;
+  carrier.x = 0; carrier.z = 0.7; carrier.vx = 0; carrier.vz = 0; carrier.state = 'stunned'; carrier.stateTime = 0;
+  carrier.yaw = 0; carrier.targetYaw = 0; carrier.decisionT = 5;
+  m.carrier = carrier; m.lastTouch = carrier;
+  m.ball.x = 0; m.ball.z = 2.4; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  for (const t of m.teams) for (const p of t.players) { if (p !== defender && p !== carrier) { p.x = 18; p.z = -28; p.vx = 0; p.vz = 0; } }
+});
+await page.keyboard.down('KeyX');
+await page.waitForTimeout(180);
+await page.keyboard.up('KeyX');
+await page.waitForTimeout(250);
+await shot(page, out, '21-freekick.png');
+await page.evaluate(() => window.__fcw.simulate(1.4));
+await page.waitForTimeout(300);
+
 // 5. player close-up
 await page.evaluate(() => window.__fcw.photo([2.6, 1.5, -3.4], [0, 1.0, -0.6]));
 await page.waitForTimeout(900);

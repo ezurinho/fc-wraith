@@ -562,3 +562,130 @@ test('match: goal log keeps scorer and minute', () => {
   assert.equal(m.goalLog[0].minute, 2);
 });
 
+test('match: sprint drains stamina and resting fills it back', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(51) });
+  run(m, 2.5);
+  const p = m.teams[0].players[4];
+  m.teams[0].active = 4;
+  m.carrier = p;
+  p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.stamina = 1;
+  m.ball.x = 0; m.ball.z = 0.5; m.ball.vx = 0; m.ball.vz = 0;
+  for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; o.tackleCd = 5; }
+  const sprint = { ...emptyState('keyboard'), moveX: 1, sprint: true };
+  run(m, 2.0, [sprint, null]);
+  assert.ok(p.stamina < 0.8, `stamina should drop (${p.stamina})`);
+  assert.ok(p.sprinting, 'player is sprinting');
+  const low = p.stamina;
+  run(m, 2.0, [null, null]);
+  assert.ok(p.stamina > low + 0.1, 'stamina recovers when resting');
+  p.stamina = 0.02; p.sprinting = false;
+  run(m, 0.2, [sprint, null]);
+  assert.equal(p.sprinting, false, 'cannot sprint with empty stamina');
+});
+
+test('match: cross lifts the ball into the box and sends the striker to meet it', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(52) });
+  run(m, 2.5);
+  const p = m.teams[0].players[3];
+  p.x = 12; p.z = 6; p.yaw = 0.4;
+  m.carrier = p; m.teams[0].active = 3;
+  m.ball.x = 12; m.ball.z = 6.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const cross = { ...emptyState('keyboard'), tackle: true, moveX: 0.4 };
+  m.step(DT, [cross, null]);
+  assert.equal(m.carrier, null, 'ball leaves the foot');
+  assert.ok(m.ball.vy > 2, 'cross is in the air');
+  assert.ok(m.crossTarget, 'cross target set');
+  assert.ok(m.crossTarget.z > 20, 'target is near the box');
+  assert.equal(m.teams[0].stats.crosses, 1);
+  assert.equal(m.teams[0].active, 4, 'striker is selected');
+  assert.ok(m.events.some((e) => e.type === 'cross'));
+});
+
+test('match: a player heads a high ball toward goal', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: makeRng(53) });
+  run(m, 2.5);
+  const p = m.teams[0].players[4];
+  p.x = 0; p.z = 26; p.kickCd = 0; p.state = 'idle'; p.stateTime = 0;
+  m.carrier = null;
+  m.ball.x = 0.2; m.ball.z = 26.2; m.ball.y = 1.3; m.ball.vx = 0; m.ball.vy = 0.5; m.ball.vz = 8;
+  m.teams[1].players[0].x = 3; m.teams[1].players[0].z = -33;
+  m.updatePossession(DT);
+  assert.ok(m.events.some((e) => e.type === 'header'), 'header event');
+  assert.ok(m.ball.vz > 8, 'ball flies toward goal');
+  assert.equal(m.lastTouch, p);
+});
+
+test('match: a late slide is a foul and gives a free kick', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(54) });
+  run(m, 2.5);
+  m.kickoffGrace = 0;
+  const defender = m.teams[0].players[1];
+  const carrier = m.teams[1].players[4];
+  m.teams[0].active = 1;
+  defender.x = 0; defender.z = 0; defender.vx = 0; defender.vz = 0; defender.state = 'idle'; defender.tackleCd = 0;
+  carrier.x = 0; carrier.z = 0.7; carrier.vx = 0; carrier.vz = 0; carrier.state = 'idle'; carrier.decisionT = 5;
+  m.carrier = carrier; m.lastTouch = carrier;
+  m.ball.x = 0; m.ball.z = 2.4; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  for (const t of m.teams) for (const p of t.players) { if (p !== defender && p !== carrier) { p.x = 18; p.z = -28; p.vx = 0; p.vz = 0; } }
+  const slide = { ...emptyState('keyboard'), tackle: true, moveX: 0, moveY: 1 };
+  m.step(DT, [slide, null]);
+  assert.ok(m.freekick, 'free kick is given');
+  assert.equal(m.freekick.team, 1, 'foul against team 0, free kick for team 1');
+  assert.equal(m.teams[0].stats.fouls, 1);
+  assert.equal(m.carrier, null);
+  assert.ok(m.events.some((e) => e.type === 'foul'));
+  run(m, 1.3, [null, null]);
+  assert.equal(m.freekick, null, 'free kick is taken');
+  assert.ok(m.carrier && m.carrier.team === 1, 'fouled team gets the ball');
+  assert.ok(m.kickoffGrace > 0, 'short grace for the taker');
+});
+
+test('match: keeper claims a high cross in the box', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: makeRng(55) });
+  run(m, 2.5);
+  const gk = m.teams[1].players[0];
+  gk.x = 0; gk.z = -32.5; gk.state = 'idle';
+  m.teams[0].players[0].x = 15; m.teams[0].players[0].z = 20;
+  m.carrier = null;
+  m.ball.x = 0.3; m.ball.z = -32.2; m.ball.y = 1.6; m.ball.vx = 0; m.ball.vy = -1; m.ball.vz = -6;
+  m.updatePossession(DT);
+  assert.equal(m.carrier, gk, 'keeper has the ball');
+  assert.ok(gk.gkHold <= 0.6, 'keeper holds it briefly then throws it out');
+  assert.ok(m.events.some((e) => e.type === 'save'));
+});
+
+test('match: through ball goes into space ahead of the runner', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(58) });
+  run(m, 2.5);
+  const passer = m.teams[0].players[3];
+  passer.x = 0; passer.z = 0; passer.yaw = 0;
+  const fwd = m.teams[0].players[4];
+  fwd.x = 0; fwd.z = 12; fwd.vx = 0; fwd.vz = 0;
+  m.teams[0].players[1].x = -10; m.teams[0].players[1].z = 0;
+  m.teams[0].players[2].x = 10; m.teams[0].players[2].z = 0;
+  for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; }
+  m.carrier = passer; m.teams[0].active = 3;
+  m.ball.x = 0; m.ball.z = 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const through = { ...emptyState('keyboard'), through: true, moveX: 1 };
+  m.step(DT, [through, null]);
+  assert.equal(m.carrier, null);
+  assert.ok(m.ball.vz > 10, 'ball moves forward');
+  assert.equal(m.passTarget, fwd, 'targets the striker');
+  assert.ok(m.ball.vy > 1, 'through ball is lifted a little');
+});
+
+test('match: snapshot keeps stamina and free kick state', () => {
+  const a = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(56) });
+  run(a, 2.5);
+  a.teams[0].players[4].stamina = 0.42;
+  a.freekick = { team: 1, x: 3, z: -5, t: 0.7, taker: a.teams[1].players[3] };
+  const snap = a.getSnapshot();
+  const b = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, true], rng: makeRng(57) });
+  b.applySnapshot(snap);
+  assert.ok(Math.abs(b.teams[0].players[4].stamina - 0.42) < 0.02);
+  assert.ok(b.freekick, 'free kick restored');
+  assert.equal(b.freekick.team, 1);
+  assert.equal(b.freekick.taker.id, a.teams[1].players[3].id);
+  assert.ok(Math.abs(b.freekick.t - 0.7) < 0.02);
+});
+

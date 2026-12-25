@@ -1,4 +1,4 @@
-// End to end tests in a headless browser: solo, keyboard, gamepad, local 2P, touch, online.
+// End to end tests in a headless browser: solo, gameplay, cup, gamepad, local 2P, touch, online.
 // Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -193,6 +193,112 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   assert.ok(career.topScorer.goals >= 1, 'top scorer recorded');
   assert.equal(await page.locator('.stat-card').count(), 6, 'six stat cards');
 
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 1a. GAMEPLAY: stamina bar, cross, foul and free kick, stats rows
+// ============================================================
+if (!ONLY || ONLY === 'gameplay') await step('gameplay: sprint stamina, cross, foul and free kick, new stats rows', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(400);
+  await sim(page, 2.5);
+  let s = await snap(page);
+  assert.equal(s.phase, 'play', 'play phase');
+  assert.equal(s.carrier, 4, 'striker has the ball');
+
+  // stamina bar is full at kickoff and the tackle hint says CROSS while carrying
+  assert.equal(await page.locator('#pc-stamina').count(), 1, 'stamina bar exists');
+  assert.equal(await page.locator('#hints .hint-tackle .hint-label').textContent(), 'CROSS', 'hint says CROSS with the ball');
+
+  // sprint with SHIFT + D drains stamina
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; o.tackleCd = 5; }
+  });
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(250);
+  const kb = await page.evaluate(() => ({ sprint: window.__fcw.input.kb1.sprint, moveX: window.__fcw.input.kb1.moveX }));
+  await page.keyboard.up('KeyD');
+  await page.keyboard.up('ShiftLeft');
+  assert.equal(kb.sprint, true, 'SHIFT maps to sprint');
+  assert.equal(kb.moveX, 1, 'D maps to right');
+  await page.evaluate(() => window.__fcw.simulate(2.0, [{ moveX: 1, moveY: 0, sprint: true }, null]));
+  await page.waitForTimeout(300);
+  s = await snap(page);
+  const st = s.players[0][s.active[0]].stamina;
+  assert.ok(st < 0.85, `sprint drains stamina (${st})`);
+  const barW = await page.evaluate(() => document.getElementById('pc-stamina').style.width);
+  assert.ok(parseInt(barW, 10) < 100, `stamina bar shrinks (${barW})`);
+
+  // cross with X while carrying
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[4];
+    m.teams[0].active = 4;
+    p.x = 12; p.z = 6; p.yaw = 0.4; p.state = 'idle'; p.stateTime = 0; p.vx = 0; p.vz = 0;
+    m.carrier = p;
+    m.ball.x = 12; m.ball.z = 6.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+    const gk = m.teams[1].players[0];
+    gk.x = 0; gk.z = 32;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  });
+  await page.keyboard.down('KeyX');
+  await page.waitForTimeout(120);
+  await page.keyboard.up('KeyX');
+  s = await snap(page);
+  assert.equal(s.carrier, -1, 'ball leaves the foot on cross');
+  assert.ok(s.crossTarget, 'cross target set');
+  assert.equal(s.stats[0].crosses, 1, 'cross counted');
+  assert.equal(s.active[0], 4, 'striker selected after cross');
+  assert.ok(s.ball.y > 0.5, `ball is in the air (${s.ball.y})`);
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#hints .hint-tackle .hint-label').textContent(), 'SLIDE', 'hint says SLIDE without the ball');
+
+  // late slide is a foul and gives a free kick
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.kickoffGrace = 0;
+    m.crossTarget = null; m.crossTimer = 0;
+    const defender = m.teams[0].players[1];
+    const carrier = m.teams[1].players[4];
+    m.teams[0].active = 1; m.teams[0].switchLock = 5;
+    defender.x = 0; defender.z = 0; defender.vx = 0; defender.vz = 0; defender.state = 'idle'; defender.tackleCd = 0;
+    carrier.x = 0; carrier.z = 0.7; carrier.vx = 0; carrier.vz = 0; carrier.state = 'stunned'; carrier.stateTime = 0;
+    carrier.yaw = 0; carrier.targetYaw = 0; carrier.decisionT = 5;
+    m.carrier = carrier; m.lastTouch = carrier;
+    m.ball.x = 0; m.ball.z = 2.4; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+    for (const t of m.teams) for (const p of t.players) { if (p !== defender && p !== carrier) { p.x = 18; p.z = -28; p.vx = 0; p.vz = 0; } }
+  });
+  await page.keyboard.down('KeyX');
+  await page.waitForTimeout(140);
+  await page.keyboard.up('KeyX');
+  s = await snap(page);
+  assert.ok(s.freekick, 'free kick given');
+  assert.equal(s.freekick.team, 1, 'free kick for the fouled team');
+  assert.equal(s.stats[0].fouls, 1, 'foul counted');
+  assert.ok((await page.locator('#center-overlay').textContent()).includes('FOUL'), 'foul banner');
+  await sim(page, 1.3);
+  await page.waitForTimeout(200);
+  s = await snap(page);
+  assert.equal(s.freekick, null, 'free kick taken');
+  assert.ok(s.carrier >= 5, 'fouled team has the ball');
+
+  // stats rows at full time
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await sim(page, 0.2);
+  await page.waitForTimeout(400);
+  const statsText = await page.locator('#result-stats').textContent();
+  assert.ok(statsText.includes('CROSSES'), 'stats show crosses');
+  assert.ok(statsText.includes('FOULS'), 'stats show fouls');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }
@@ -590,10 +696,10 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host result modal');
   await guest.page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
   assert.equal(await guest.page.locator('#screen-result').isVisible(), true, 'guest result modal');
-  assert.equal(await guest.page.locator('#btn-rematch').isDisabled(), true, 'guest waits for host rematch');
+  assert.equal(await guest.page.locator('#btn-rematch').isDisabled(), false, 'guest can ask for a rematch');
 
-  // host rematch: both restart
-  await host.page.click('#btn-rematch');
+  // guest asks for rematch: host starts it right away
+  await guest.page.click('#btn-rematch');
   await host.page.waitForFunction(() => window.__fcw.snapshot().phase === 'kickoff', null, { timeout: 8000 });
   await guest.page.waitForFunction(() => { const s = window.__fcw.snapshot(); return s.phase === 'kickoff' && s.score[0] === 0 && s.score[1] === 0; }, null, { timeout: 8000 });
   hs = await snap(host.page);
@@ -602,9 +708,27 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   assert.equal(gs.phase, 'kickoff', 'guest rematch kickoff');
   assert.deepEqual(gs.score, [0, 0], 'guest score reset');
 
-  // guest leaves: host sees opponent left
+  // guest connection drops: it reconnects by itself and the host keeps the match
+  await guest.page.evaluate(() => {
+    const net = window.__fcw.app.net;
+    net.__reconnected = false;
+    net.on('reconnected', () => { net.__reconnected = true; });
+    net.ws.close();
+  });
+  await guest.page.waitForFunction(() => window.__fcw.app.net.__reconnected === true, null, { timeout: 12000 });
+  await host.page.waitForFunction(() => window.__fcw.app.net.peer === true, null, { timeout: 10000 });
+  await host.page.waitForTimeout(3400);
+  assert.equal(await host.page.locator('#screen-result').isVisible(), false, 'host did not drop the match');
+  hs = await snap(host.page);
+  assert.equal(hs.state, 'match', 'host still in match');
+  await sim(host.page, 2.5);
+  await guest.page.waitForFunction(() => window.__fcw.snapshot().phase === 'play', null, { timeout: 8000 });
+  gs = await snap(guest.page);
+  assert.equal(gs.phase, 'play', 'guest gets state again after reconnect');
+
+  // guest leaves for real: host sees opponent left after a short wait
   await guest.ctx.close();
-  await host.page.waitForFunction(() => { const el = document.getElementById('result-title'); return el && el.textContent.includes('OPPONENT LEFT') && !document.getElementById('screen-result').classList.contains('hidden'); }, null, { timeout: 8000 });
+  await host.page.waitForFunction(() => { const el = document.getElementById('result-title'); return el && el.textContent.includes('OPPONENT LEFT') && !document.getElementById('screen-result').classList.contains('hidden'); }, null, { timeout: 10000 });
   assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host sees opponent left');
   assert.ok((await host.page.locator('#result-title').textContent()).includes('OPPONENT LEFT'), 'opponent left title');
   assert.deepEqual(host.errors, [], 'no host page errors');

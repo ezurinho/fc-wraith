@@ -241,6 +241,24 @@ export class GameAudio {
   crowdOoh() {
     this.noise({ dur: 0.9, gain: 0.2, type: 'bandpass', freq: 520, freqEnd: 760, q: 0.7, attack: 0.15, bus: this.crowdBus, send: 0.3 });
   }
+  crowdBoo() {
+    this.noise({ dur: 1.1, gain: 0.22, type: 'bandpass', freq: 300, freqEnd: 190, q: 0.9, attack: 0.12, bus: this.crowdBus, send: 0.3 });
+  }
+  chant(kind = 'clap') {
+    if (!this.ctx) return;
+    if (kind === 'hey') {
+      for (let i = 0; i < 2; i++) {
+        this.noise({ dur: 0.5, gain: 0.16, type: 'bandpass', freq: 420, freqEnd: 300, q: 1.2, attack: 0.08, when: i * 0.62, bus: this.crowdBus, send: 0.3 });
+        this.tone({ freq: 196, freqEnd: 165, type: 'sawtooth', dur: 0.42, gain: 0.05, attack: 0.08, when: i * 0.62, bus: this.crowdBus, filter: 700, send: 0.4 });
+      }
+      return;
+    }
+    for (let i = 0; i < 4; i++) {
+      this.noise({ dur: 0.06, gain: 0.2, type: 'bandpass', freq: 1500 + (i % 2) * 250, q: 1.4, when: i * 0.3, bus: this.crowdBus, send: 0.25 });
+      this.noise({ dur: 0.05, gain: 0.12, type: 'highpass', freq: 2600, when: i * 0.3 + 0.01, bus: this.crowdBus });
+    }
+    this.noise({ dur: 1.3, gain: 0.1, type: 'bandpass', freq: 520, q: 0.7, attack: 0.3, bus: this.crowdBus });
+  }
   goal() {
     // horn
     for (const [f, g] of [[110, 0.2], [165, 0.16], [220, 0.14]]) {

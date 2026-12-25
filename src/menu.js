@@ -38,9 +38,10 @@ export function controlsHtml() {
       ${row('Pass', 'SPACE / J')}
       ${row('Shoot (hold)', 'K')}
       ${row('Through ball', 'L / E')}
-      ${row('Slide tackle', 'X / F')}
+      ${row('Cross (with ball)', 'X / F')}
+      ${row('Slide tackle (no ball)', 'X / F')}
       ${row('Switch player', 'Q / TAB')}
-      ${row('Sprint', 'SHIFT')}
+      ${row('Sprint (uses stamina)', 'SHIFT')}
       ${row('Pause', 'ESC / P')}
     </div>
     <div class="ctrl-col">
@@ -49,9 +50,10 @@ export function controlsHtml() {
       ${row('Pass', 'A / ✕')}
       ${row('Shoot (hold)', 'B / ○')}
       ${row('Through ball', 'Y / △')}
-      ${row('Slide tackle', 'X / □')}
+      ${row('Cross (with ball)', 'X / □')}
+      ${row('Slide tackle (no ball)', 'X / □')}
       ${row('Switch player', 'LB RB / L1 R1')}
-      ${row('Sprint', 'RT / R2')}
+      ${row('Sprint (uses stamina)', 'RT / R2')}
       ${row('Pause', 'START / OPTIONS')}
     </div>
     <div class="ctrl-col">
@@ -63,7 +65,7 @@ export function controlsHtml() {
       ${row('P2 slide', ';')}
       ${row('P2 switch', "'")}
       ${row('P2 sprint', 'R-SHIFT')}
-      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. Two gamepads work too: P1 uses the first, P2 the second.</div>
+      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
     </div>`;
 }
 
@@ -352,6 +354,8 @@ export function showResult(app, info = {}) {
     ['PASSES', h.stats.passes, a.stats.passes, h.stats.passes, a.stats.passes],
     ['SAVES', h.stats.saves, a.stats.saves, h.stats.saves, a.stats.saves],
     ['TACKLES', h.stats.tackles, a.stats.tackles, h.stats.tackles, a.stats.tackles],
+    ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0, h.stats.crosses || 0, a.stats.crosses || 0],
+    ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0, h.stats.fouls || 0, a.stats.fouls || 0],
   ];
   $('result-stats').innerHTML = rows.map(([label, l, r, ln, rn]) => {
     const total = Math.max(1, Number(ln) + Number(rn));

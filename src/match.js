@@ -15,7 +15,7 @@ export function makePlayer(team, idx, club, speedMul) {
     state: 'idle', stateTime: 0, animPhase: Math.random() * 6,
     kickCd: 0, tackleCd: 0, decisionT: Math.random() * 0.3,
     charge: 0, charging: false, diveDir: 1, gkHold: 0, slideHit: false,
-    sprint: false, speedMul,
+    sprint: false, sprinting: false, stamina: 1, tiredT: 0, rushing: false, speedMul,
   };
 }
 
@@ -40,7 +40,7 @@ export class Match {
         index: i, club, attackDir: i === 0 ? 1 : -1, score: 0,
         players: Array.from({ length: 5 }, (_, k) => makePlayer(i, k, club, speedMul)),
         active: 4, human, switchCd: 0, switchLock: 0,
-        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0 },
+        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0, fouls: 0, crosses: 0 },
       };
     });
     this.reset();
@@ -59,6 +59,12 @@ export class Match {
     this.goalSide = 0;
     this.concedingTeam = 1;
     this.kickoffTeam = 0;
+    this.freekick = null;
+    this.crossTarget = null;
+    this.crossTimer = 0;
+    this.commT = 14;
+    this.gkRushCd = 0;
+    this.kickoffGrace = 0;
     this.events.length = 0;
     this.goalLog = [];
     for (const t of this.teams) {
@@ -78,6 +84,9 @@ export class Match {
     this.carrier = null;
     this.passTarget = null;
     this.passTimer = 0;
+    this.freekick = null;
+    this.crossTarget = null;
+    this.crossTimer = 0;
     const b = this.ball;
     b.x = 0; b.y = PITCH.ballR; b.z = 0; b.vx = b.vy = b.vz = 0; b.spin = 0; b.inNet = false; b.goalSide = 0;
     for (const team of this.teams) {
@@ -96,6 +105,7 @@ export class Match {
         p.state = 'idle'; p.stateTime = 0;
         p.charging = false; p.charge = 0;
         p.tackleCd = 0; p.kickCd = 0; p.gkHold = 0; p.sprint = false;
+        p.sprinting = false; p.stamina = 1; p.tiredT = 0; p.rushing = false;
       }
       team.active = 4;
       team.switchCd = 0; team.switchLock = 0;
@@ -155,6 +165,21 @@ export class Match {
       return;
     }
 
+    if (this.freekick) {
+      this.freekickStep(dt);
+      return;
+    }
+
+    this.commT -= dt;
+    if (this.commT <= 0) {
+      this.commT = 16 + this.rng() * 10;
+      this.pushTicker();
+    }
+    if (this.crossTimer > 0) {
+      this.crossTimer -= dt;
+      if (this.crossTimer <= 0) this.crossTarget = null;
+    }
+
     for (const team of this.teams) {
       if (team.human) this.controlTeam(team, inputs[team.index] || null, dt);
     }
@@ -163,16 +188,23 @@ export class Match {
       for (const p of team.players) this.integratePlayer(p, dt);
     }
     this.separatePlayers();
-    this.updateBall(dt);
-    this.updatePossession(dt);
+    this.checkFouls();
+    if (!this.freekick) {
+      this.updateBall(dt);
+      this.updatePossession(dt);
+    }
     if (this.carrier) this.teams[this.carrier.team].stats.possession += dt;
+    this.tickTimers(dt);
+  }
 
+  tickTimers(dt) {
     for (const team of this.teams) {
       team.switchCd = Math.max(0, team.switchCd - dt);
       team.switchLock = Math.max(0, team.switchLock - dt);
       for (const p of team.players) {
         p.kickCd = Math.max(0, p.kickCd - dt);
         p.tackleCd = Math.max(0, p.tackleCd - dt);
+        p.tiredT = Math.max(0, p.tiredT - dt);
         p.stateTime += dt;
         if (p.state === 'stunned' && p.stateTime > 0.45) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'slide' && p.stateTime > 0.62) { p.state = 'idle'; p.stateTime = 0; }
@@ -181,6 +213,100 @@ export class Match {
         if (p.state === 'charge' && !p.charging) { p.state = 'idle'; p.stateTime = 0; }
       }
     }
+  }
+
+  pushTicker() {
+    const [h, a] = this.teams;
+    let text;
+    if (h.score === a.score) text = `Still level at ${h.score}-${a.score}.`;
+    else {
+      const lead = h.score > a.score ? h : a;
+      text = `${lead.club.short} lead ${lead.score}-${a.score}.`;
+    }
+    if (this.rng() < 0.55) text += ' ' + pick(COMMENTARY.ticker);
+    this.events.push({ type: 'commentary', text });
+  }
+
+  freekickStep(dt) {
+    const fk = this.freekick;
+    fk.t -= dt;
+    for (const team of this.teams) {
+      for (const p of team.players) {
+        p.tvx = 0; p.tvz = 0; p.sprint = false;
+        if (p.state === 'slide') { p.state = 'idle'; p.stateTime = 0; }
+        this.integratePlayer(p, dt);
+      }
+    }
+    const b = this.ball;
+    b.x = fk.x; b.z = fk.z; b.y = PITCH.ballR; b.vx = b.vy = b.vz = 0; b.spin = 0;
+    this.tickTimers(dt);
+    if (fk.t <= 0) {
+      const team = this.teams[fk.team];
+      const taker = fk.taker || this.nearestTo(team, fk.x, fk.z, true);
+      this.freekick = null;
+      this.carrier = taker;
+      this.lastTouch = taker;
+      this.kickoffGrace = 0.8;
+      this.kickoffTeam = fk.team;
+      if (team.human && taker.idx !== 0) { team.active = taker.idx; team.switchLock = 1.0; }
+      this.events.push({ type: 'freekick', team: fk.team });
+      this.events.push({ type: 'commentary', text: pick(COMMENTARY.freekick) });
+    }
+  }
+
+  nearestTo(team, x, z, skipGK = false) {
+    let best = null, bd = 1e9;
+    for (const p of team.players) {
+      if (skipGK && p.idx === 0) continue;
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best || team.players[4];
+  }
+
+  checkFouls() {
+    if (this.freekick || this.kickoffGrace > 0) return;
+    const b = this.ball;
+    for (const team of this.teams) {
+      for (const p of team.players) {
+        if (p.state !== 'slide' || p.slideHit) continue;
+        const opp = this.teams[1 - team.index];
+        for (const o of opp.players) {
+          if (o.idx === 0) continue;
+          const d = Math.hypot(o.x - p.x, o.z - p.z);
+          if (d > 1.0) continue;
+          const ballD = Math.hypot(b.x - p.x, b.z - p.z);
+          if (ballD <= 1.05) continue;
+          this.callFoul(p, o, team);
+          return;
+        }
+      }
+    }
+  }
+
+  callFoul(offender, victim, team) {
+    const fouled = 1 - team.index;
+    const fTeam = this.teams[fouled];
+    const b = this.ball;
+    const x = clamp(b.x, -PITCH.halfW + 2, PITCH.halfW - 2);
+    const z = clamp(b.z, -PITCH.halfL + 3, PITCH.halfL - 3);
+    team.stats.fouls++;
+    offender.state = 'idle'; offender.stateTime = 0;
+    offender.vx = offender.vz = offender.tvx = offender.tvz = 0;
+    offender.sprint = false;
+    victim.state = 'idle'; victim.stateTime = 0;
+    victim.vx = victim.vz = 0;
+    this.carrier = null;
+    this.crossTarget = null; this.crossTimer = 0;
+    b.x = x; b.z = z; b.y = PITCH.ballR; b.vx = b.vy = b.vz = 0; b.spin = 0; b.inNet = false;
+    const taker = this.nearestTo(fTeam, x, z, true);
+    taker.x = x; taker.z = z - fTeam.attackDir * 0.8;
+    taker.vx = taker.vz = taker.tvx = taker.tvz = 0;
+    taker.yaw = fTeam.attackDir > 0 ? 0 : Math.PI; taker.targetYaw = taker.yaw;
+    taker.state = 'idle'; taker.stateTime = 0;
+    this.freekick = { team: fouled, x, z, t: 1.15, taker };
+    this.events.push({ type: 'foul', team: fouled, offender: offender.id });
+    this.events.push({ type: 'commentary', text: pick(COMMENTARY.foul) });
   }
 
   passiveStep(dt) {
@@ -292,6 +418,10 @@ export class Match {
         this.pass(ctrl, { dirX: wx, dirZ: wz, through: true, human: true });
         return;
       }
+      if (input.tackle) {
+        this.cross(ctrl, { dirX: wx, dirZ: wz, human: true });
+        return;
+      }
     } else {
       ctrl.charging = false;
       ctrl.charge = 0;
@@ -369,6 +499,76 @@ export class Match {
     this.events.push({ type: 'commentary', text: dist > 20 ? pick(COMMENTARY.longshot) : pick(COMMENTARY.chance) });
   }
 
+  cross(player, opts = {}) {
+    const team = this.teams[player.team];
+    const opp = this.teams[1 - player.team];
+    const gk = opp.players[0];
+    const b = this.ball;
+    const goalZ = team.attackDir * PITCH.halfL;
+    const side = gk.x > 0 ? -1 : 1;
+    let tx = side * (2.2 + this.rng() * 2.2);
+    if (opts.dirX) tx += opts.dirX * 2.5;
+    tx = clamp(tx, -PITCH.halfW + 4, PITCH.halfW - 4);
+    let tz = goalZ - team.attackDir * (5.5 + this.rng() * 2.5);
+    if (opts.dirZ) tz += opts.dirZ * 3 * team.attackDir;
+    tz = clamp(tz, -PITCH.halfL + 3, PITCH.halfL - 3);
+    const dx = tx - b.x, dz = tz - b.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const speed = clamp(13 + dist * 0.35, 14, 21);
+    const err = (opts.human ? 0.5 : this.diff.passErr) * 0.5;
+    const ang = (this.rng() - 0.5) * 2 * err;
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const ax = dx / dist, az = dz / dist;
+    b.vx = (ax * ca - az * sa) * speed;
+    b.vz = (ax * sa + az * ca) * speed;
+    const t = dist / speed;
+    b.vy = clamp((1.15 - b.y + 0.5 * PHYS.gravity * t * t) / t, 3, 13);
+    b.spin = (opts.dirX || 0) * 0.6 + (this.rng() - 0.5) * 0.3;
+    b.inNet = false;
+    this.carrier = null;
+    this.lastTouch = player;
+    player.state = 'kick'; player.stateTime = 0; player.kickCd = 0.35;
+    player.charging = false; player.charge = 0;
+    team.stats.crosses++;
+    this.crossTarget = { x: tx, z: tz, team: team.index };
+    this.crossTimer = 1.8;
+    if (team.human) {
+      team.active = 4;
+      team.switchLock = 0.9;
+    }
+    this.events.push({ type: 'cross', player, team: team.index });
+    this.events.push({ type: 'commentary', text: pick(COMMENTARY.cross) });
+  }
+
+  header(p, team) {
+    const b = this.ball;
+    const opp = this.teams[1 - team.index];
+    const gk = opp.players[0];
+    const goalZ = team.attackDir * PITCH.halfL;
+    const side = gk.x > 0 ? -1 : 1;
+    let aimX = side * (PITCH.goalW / 2 - 0.9) * (0.5 + this.rng() * 0.5) + (this.rng() - 0.5) * 1.2;
+    aimX = clamp(aimX, -PITCH.goalW / 2 - 0.5, PITCH.goalW / 2 + 0.5);
+    const dx = aimX - b.x, dz = goalZ - b.z;
+    const horiz = Math.hypot(dx, dz) || 1;
+    const speed = 15 + this.rng() * 4;
+    const t = horiz / speed;
+    const aimY = 0.6 + this.rng() * 1.0;
+    b.vx = (dx / horiz) * speed;
+    b.vz = (dz / horiz) * speed;
+    b.vy = clamp((aimY - b.y + 0.5 * PHYS.gravity * t * t) / t, -3, 6);
+    b.spin = 0;
+    b.inNet = false;
+    this.carrier = null;
+    this.lastTouch = p;
+    p.state = 'kick'; p.stateTime = 0; p.kickCd = 0.4;
+    p.charging = false; p.charge = 0;
+    team.stats.shots++;
+    if (Math.abs(aimX) < PITCH.goalW / 2 - 0.25) team.stats.onTarget++;
+    this.crossTarget = null; this.crossTimer = 0;
+    this.events.push({ type: 'header', player: p, team: team.index });
+    this.events.push({ type: 'commentary', text: pick(COMMENTARY.header) });
+  }
+
   pass(player, opts = {}) {
     const team = this.teams[player.team];
     const b = this.ball;
@@ -410,6 +610,7 @@ export class Match {
     this.passTarget = mate;
     this.passTimer = 1.0;
     this.events.push({ type: 'pass', power: 0.5 });
+    if (opts.through && this.rng() < 0.6) this.events.push({ type: 'commentary', text: pick(COMMENTARY.through) });
     if (team.human && mate.idx !== 0) {
       team.active = mate.idx;
       team.switchLock = 0.6;
@@ -512,6 +713,10 @@ export class Match {
       p.decisionT = this.diff.decision * (0.7 + this.rng() * 0.6);
       const shootRange = p.role === 'FWD' ? 20 : p.role === 'MID' ? 17 : 11;
       const angleOk = Math.abs(p.x) < 15 || distGoal < 12;
+      if (distGoal < 27 && distGoal > 11 && Math.abs(p.x) > 5.5 && this.rng() < 0.5) {
+        this.cross(p, { ai: true });
+        return;
+      }
       if (distGoal < shootRange && angleOk && (nearest > 1.7 || distGoal < 8) && this.rng() < 0.78) {
         const power = clamp(0.45 + distGoal / 38, 0.5, 1);
         this.shoot(p, power, { human: false });
@@ -568,7 +773,11 @@ export class Match {
       tx = clamp(tx, -PITCH.halfW + 3, PITCH.halfW - 3);
       tz = clamp(tz, -PITCH.halfL + 3, PITCH.halfL - 3);
     } else if (hasBall) {
-      if (p.role === 'FWD') {
+      if (this.crossTimer > 0 && this.crossTarget && this.crossTarget.team === team.index && (p.role === 'FWD' || p.role === 'MID')) {
+        tx = this.crossTarget.x + (p.role === 'MID' ? (p.x > 0 ? 2.5 : -2.5) : 0);
+        tz = this.crossTarget.z + (p.role === 'FWD' ? 0 : -attackDir * 2);
+        sprint = true;
+      } else if (p.role === 'FWD') {
         tx = clamp(slot.x + clamp(b.x * 0.5, -10, 10) + (p.x > 0 ? 2 : -2), -PITCH.halfW + 3, PITCH.halfW - 3);
         tz = clamp((b.z * attackDir + 12) * attackDir, -PITCH.halfL + 4, PITCH.halfL - 4);
         let nd = 99, no = null;
@@ -657,6 +866,7 @@ export class Match {
     const ownGoalZ = -attackDir * PITCH.halfL;
     const dz = (b.z - ownGoalZ) * attackDir;
     const gkSpeed = this.diff.gkSpeed;
+    this.gkRushCd = Math.max(0, (this.gkRushCd || 0) - dt);
 
     if (this.carrier === gk) {
       gk.gkHold -= dt;
@@ -669,7 +879,10 @@ export class Match {
         const tgt = this.findPassTarget(gk, team, { dirX: 0, dirZ: 0 });
         if (tgt) this.pass(gk, { ai: true, target: tgt });
         else {
-          b.vx = (this.rng() - 0.5) * 8; b.vz = attackDir * 20; b.vy = 7; b.spin = 0; b.inNet = false;
+          const fwd = team.players[4];
+          b.vx = clamp((fwd.x - gk.x) * 0.5 + (this.rng() - 0.5) * 6, -10, 10);
+          b.vz = attackDir * 22;
+          b.vy = 7.5; b.spin = 0; b.inNet = false;
           this.carrier = null; this.lastTouch = gk;
           gk.state = 'kick'; gk.stateTime = 0; gk.kickCd = 0.4;
           this.events.push({ type: 'kick', power: 0.8 });
@@ -678,9 +891,10 @@ export class Match {
       return;
     }
 
-    let targetX = clamp(b.x * 0.35, -PITCH.goalW / 2 + 0.5, PITCH.goalW / 2 - 0.5);
+    let targetX = clamp(b.x * 0.4 + Math.sign(b.x) * clamp((Math.abs(b.x) - 5) * 0.14, 0, 1.3), -PITCH.goalW / 2 + 0.45, PITCH.goalW / 2 - 0.45);
     let targetZ = ownGoalZ + attackDir * 1.1;
     let diving = false;
+    let rushing = false;
     const vzToward = b.vz * -attackDir;
     if (vzToward > 4 && dz > 0.5) {
       const t = (ownGoalZ - b.z) / b.vz;
@@ -693,17 +907,52 @@ export class Match {
           diving = Math.abs(targetX - gk.x) > 1.0;
         }
       }
-    } else if (dz < 16 && dz > 0) {
+    }
+    if (!diving && dz > 0 && dz < 22) {
+      const wide = clamp((Math.abs(b.x) - 5) / 10, 0, 1);
+      const nearPost = Math.sign(b.x) * (PITCH.goalW / 2 - 0.55);
+      targetX = lerp(targetX, nearPost, wide * 0.6);
+    }
+    if (!diving && dz > 0.3 && dz < 15) {
       const oppCarrier = this.carrier && this.carrier.team !== team.index;
-      if (!this.carrier || oppCarrier) {
-        const out = clamp(9 - dz * 0.35, 1.1, 5.5);
-        targetZ = ownGoalZ + attackDir * out;
-        targetX = clamp(b.x, -PITCH.goalW / 2 - 1.5, PITCH.goalW / 2 + 1.5);
+      if (!this.carrier) {
+        const ballSpeed = Math.hypot(b.vx, b.vz);
+        const inBox = Math.abs(b.x) < PITCH.boxW / 2 && dz < PITCH.boxD + 1;
+        if (inBox && ballSpeed < 12) {
+          let oppD = 99;
+          for (const o of this.teams[1 - team.index].players) {
+            if (o.idx === 0) continue;
+            const od = Math.hypot(o.x - b.x, o.z - b.z);
+            if (od < oppD) oppD = od;
+          }
+          const myD = Math.hypot(gk.x - b.x, gk.z - b.z);
+          if (myD < oppD + 1.2) {
+            targetX = clamp(b.x, -PITCH.boxW / 2 + 1, PITCH.boxW / 2 - 1);
+            const zNear = ownGoalZ + attackDir * 0.8;
+            const zFar = ownGoalZ + attackDir * (PITCH.boxD - 0.5);
+            targetZ = clamp(b.z, Math.min(zNear, zFar), Math.max(zNear, zFar));
+            rushing = true;
+          }
+        }
+      } else if (oppCarrier) {
+        const c = this.carrier;
+        const cd = Math.hypot(c.x, c.z - ownGoalZ);
+        if (cd < 12) {
+          const out = clamp(1.2 + (12 - cd) * 0.45, 1.2, 5.2);
+          targetZ = ownGoalZ + attackDir * out;
+          targetX = clamp(c.x * 0.75, -PITCH.goalW / 2 - 1.2, PITCH.goalW / 2 + 1.2);
+          rushing = true;
+        }
       }
     }
+    if (rushing && !gk.rushing && this.gkRushCd <= 0) {
+      this.gkRushCd = 6;
+      this.events.push({ type: 'commentary', text: pick(COMMENTARY.gkRush) });
+    }
+    gk.rushing = rushing;
     const dx = targetX - gk.x, dzz = targetZ - gk.z;
     const l = Math.hypot(dx, dzz);
-    const sp = diving ? gkSpeed * 1.25 : gkSpeed;
+    const sp = diving ? gkSpeed * 1.25 : rushing ? gkSpeed * 1.15 : gkSpeed;
     if (l > 0.15) {
       const s = Math.min(sp, l * 6);
       gk.tvx = (dx / l) * s;
@@ -719,11 +968,16 @@ export class Match {
     if (p.state === 'slide') {
       const f = Math.exp(-1.6 * dt);
       p.vx *= f; p.vz *= f;
+      p.sprinting = false;
+      p.stamina = Math.min(1, p.stamina + PHYS.staminaRecover * dt);
     } else if (p.state === 'stunned') {
       const f = Math.exp(-6 * dt);
       p.vx *= f; p.vz *= f;
+      p.sprinting = false;
+      p.stamina = Math.min(1, p.stamina + PHYS.staminaRecover * dt);
     } else {
-      const maxS = PHYS.playerMaxSpeed * p.speedMul * (p.sprint ? PHYS.sprintMul : 1);
+      const canSprint = p.sprint && (p.sprinting ? p.stamina > PHYS.sprintMinStamina : p.stamina > PHYS.sprintStartStamina);
+      const maxS = PHYS.playerMaxSpeed * p.speedMul * (canSprint ? PHYS.sprintMul : 1);
       let tvx = p.tvx, tvz = p.tvz;
       const tl = Math.hypot(tvx, tvz);
       if (tl > maxS) { tvx = (tvx / tl) * maxS; tvz = (tvz / tl) * maxS; }
@@ -732,6 +986,17 @@ export class Match {
       const maxDv = PHYS.playerAccel * dt;
       if (dl > maxDv) { p.vx += (dvx / dl) * maxDv; p.vz += (dvz / dl) * maxDv; }
       else { p.vx = tvx; p.vz = tvz; }
+      const moving = Math.hypot(p.tvx, p.tvz) > 1;
+      p.sprinting = canSprint && moving;
+      if (p.sprinting) {
+        p.stamina = Math.max(0, p.stamina - PHYS.staminaDrain * dt);
+        if (p.stamina <= 0.15 && p.tiredT <= 0 && this.teams[p.team].human) {
+          p.tiredT = 12;
+          this.events.push({ type: 'commentary', text: pick(COMMENTARY.tired) });
+        }
+      } else {
+        p.stamina = Math.min(1, p.stamina + PHYS.staminaRecover * dt);
+      }
     }
     p.x += p.vx * dt;
     p.z += p.vz * dt;
@@ -817,10 +1082,10 @@ export class Match {
       for (const p of team.players) {
         if (this.carrier === p) continue;
         const d = Math.hypot(p.x - b.x, p.z - b.z);
-        if (d > 1.25 || b.y > 1.6) continue;
         if (p.idx === 0) {
-          if (this.gkSave(p, team, d)) continue;
+          if (d <= 1.6 && this.gkSave(p, team, d)) continue;
         }
+        if (d > 1.25 || b.y > 1.6) continue;
         if (p.state === 'slide') {
           if (!p.slideHit) {
             p.slideHit = true;
@@ -829,6 +1094,10 @@ export class Match {
           continue;
         }
         if (this.carrier && this.carrier.team !== p.team) continue;
+        if (b.y > 0.85 && speed > 6 && p.kickCd <= 0 && p.state !== 'kick' && p.state !== 'stunned') {
+          this.header(p, team);
+          return;
+        }
         if (speed < 11.5) {
           if (this.carrier && this.carrier.team !== p.team) this.events.push({ type: 'tackle' });
           this.carrier = p;
@@ -855,11 +1124,21 @@ export class Match {
     const b = this.ball;
     const speed = Math.hypot(b.vx, b.vy, b.vz);
     const towardGoal = b.vz * -team.attackDir > 3;
+    if (b.y > 0.7 && b.y < 2.7 && d < 1.45 && !this.carrier && speed < 26) {
+      this.carrier = gk;
+      this.lastTouch = gk;
+      gk.gkHold = 0.55;
+      b.vx = b.vz = b.vy = 0;
+      this.crossTarget = null; this.crossTimer = 0;
+      this.events.push({ type: 'save' });
+      this.events.push({ type: 'commentary', text: pick(COMMENTARY.gkClaim) });
+      return true;
+    }
     if (!towardGoal) {
       if (speed < 9 && d < 1.0 && !this.carrier) {
         this.carrier = gk;
         this.lastTouch = gk;
-        gk.gkHold = 0.9;
+        gk.gkHold = 0.55;
         b.vx = b.vz = b.vy = 0;
         return true;
       }
@@ -869,10 +1148,10 @@ export class Match {
       team.stats.saves++;
       this.events.push({ type: 'save' });
       this.events.push({ type: 'commentary', text: pick(COMMENTARY.save) });
-      if (speed < 17 && this.rng() < 0.6) {
+      if (speed < 17 && this.rng() < 0.65) {
         this.carrier = gk;
         this.lastTouch = gk;
-        gk.gkHold = 1.0;
+        gk.gkHold = 0.55;
         b.vx = b.vz = b.vy = 0;
       } else {
         const dir = team.attackDir;
@@ -936,7 +1215,7 @@ export class Match {
     const players = [];
     for (const t of this.teams) {
       for (const p of t.players) {
-        players.push([+p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2), p.state, +p.animPhase.toFixed(2), +p.vx.toFixed(2), +p.vz.toFixed(2), p.charging ? +p.charge.toFixed(2) : 0]);
+        players.push([+p.x.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(2), p.state, +p.animPhase.toFixed(2), +p.vx.toFixed(2), +p.vz.toFixed(2), p.charging ? +p.charge.toFixed(2) : 0, +p.stamina.toFixed(2)]);
       }
     }
     const b = this.ball;
@@ -953,6 +1232,7 @@ export class Match {
       kickoffTeam: this.kickoffTeam,
       goalSide: this.goalSide,
       goalScorer: this.goalScorer ? this.goalScorer.id : -1,
+      fk: this.freekick ? [this.freekick.team, +this.freekick.t.toFixed(2), +this.freekick.x.toFixed(2), +this.freekick.z.toFixed(2), this.freekick.taker ? this.freekick.taker.id : -1] : null,
       stats: this.teams.map((t) => ({ ...t.stats })),
     };
   }
@@ -972,6 +1252,7 @@ export class Match {
       for (const p of t.players) {
         const a = s.players[k++];
         p.x = a[0]; p.z = a[1]; p.yaw = a[2]; p.state = a[3]; p.animPhase = a[4]; p.vx = a[5]; p.vz = a[6]; p.charge = a[7]; p.charging = a[7] > 0;
+        p.stamina = a[8] ?? 1;
       }
       t.active = s.active[t.index];
       Object.assign(t.stats, s.stats[t.index]);
@@ -980,5 +1261,10 @@ export class Match {
     this.kickoffTeam = s.kickoffTeam;
     this.goalSide = s.goalSide;
     this.goalScorer = s.goalScorer >= 0 ? this.teams[s.goalScorer >= 5 ? 1 : 0].players[s.goalScorer % 5] : null;
+    this.freekick = null;
+    if (s.fk) {
+      const taker = s.fk[4] >= 0 ? this.teams[s.fk[4] >= 5 ? 1 : 0].players[s.fk[4] % 5] : null;
+      this.freekick = { team: s.fk[0], t: s.fk[1], x: s.fk[2], z: s.fk[3], taker };
+    }
   }
 }

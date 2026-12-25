@@ -1,6 +1,6 @@
 # How FC Wraith grew
 
-The game was built in three stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made it more alive.
+The game was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made it more alive.
 
 ## Stage 1 — The engine
 
@@ -45,6 +45,19 @@ The game became a season.
 - Goal show: fireworks over the stands, confetti, and the scorer and minute on the goal banner.
 - Camera flashes in the crowd and half time stats on the big overlay.
 - New crests, new kits, league tabs on the team select screen and a bigger menu.
+
+## Stage 5 (v1.2) — The roar
+
+The match got more like real football, and the stadium got louder.
+
+- Cross and header: press X with the ball to swing a high cross into the box. The striker runs to meet it and can head it at goal. AI players cross too.
+- Sprint with stamina: sprint is faster, but the blue stamina bar under the power bar drains. Empty legs cannot sprint until they rest.
+- Smarter keeper: covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
+- Fouls and free kicks: a late slide that hits a player away from the ball is a foul. The ref blows, the crowd boos, and the other team gets a free kick with a short grace.
+- Stadium sound: clap patterns, chants and boos made with WebAudio, on top of the crowd loop.
+- Live commentator: more lines for crosses, headers, saves, fouls, free kicks, tired legs, and score updates as the clock runs.
+- Online: quick rematch from either player, auto reconnect with backoff, keepalive ping, and a short grace before the game says the other player left.
+- New stats rows for crosses and fouls, and a stamina bar in the player card.
 
 ## Try it
 
