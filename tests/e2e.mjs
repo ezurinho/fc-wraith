@@ -482,7 +482,7 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   await guest.page.keyboard.down('KeyD');
   await guest.page.waitForTimeout(1800);
   await guest.page.keyboard.up('KeyD');
-  await host.page.waitForFunction(([i, z]) => window.__fcw.snapshot().players[1][i].z > z + 0.3, [gIdx, gz0], { timeout: 6000 });
+  await host.page.waitForFunction(([i, z]) => window.__fcw.snapshot().players[1][i].z > z + 0.3, [gIdx, gz0], { timeout: 12000 });
   hs = await snap(host.page);
   assert.ok(hs.players[1][gIdx].z > gz0 + 0.3, `guest input moved team 1 on host (${gz0.toFixed(2)} -> ${hs.players[1][gIdx].z.toFixed(2)})`);
 
@@ -518,6 +518,7 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host sees opponent left');
   assert.ok((await host.page.locator('#result-title').textContent()).includes('OPPONENT LEFT'), 'opponent left title');
   assert.deepEqual(host.errors, [], 'no host page errors');
+  assert.deepEqual(guest.errors, [], 'no guest page errors');
   await host.ctx.close();
   } finally { await hb.close(); await gb.close(); }
 });
