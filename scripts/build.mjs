@@ -4,7 +4,7 @@ import { cp, mkdir, rm, writeFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSION } from '../src/config.js';
+import { VERSION, GAME_NAME } from '../src/config.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -27,7 +27,7 @@ const result = await build({
 await cp(path.join(root, 'index.html'), path.join(dist, 'index.html'));
 await cp(path.join(root, 'src/styles.css'), path.join(dist, 'styles.css'));
 await cp(path.join(root, 'public/fonts'), path.join(dist, 'fonts'), { recursive: true });
-await writeFile(path.join(dist, 'version.json'), JSON.stringify({ version: VERSION, built: new Date().toISOString() }));
+await writeFile(path.join(dist, 'version.json'), JSON.stringify({ name: GAME_NAME, version: VERSION, built: new Date().toISOString() }));
 
 // extra static pages (evolution page, screenshots) if they exist
 for (const extra of ['evolution.html', 'shots']) {

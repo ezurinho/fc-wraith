@@ -1,4 +1,4 @@
-# How FC Wraith grew
+# How WRAITH FC grew
 
 The game was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made it more alive.
 
@@ -91,6 +91,20 @@ The game got trophies with rewards, an online cup and a lot more life on the pit
 - Result screen: shows your XP, the trophies you just won and the star player of the match.
 - More life on the pitch: two new celebrations (fist pump and spin), a jump for headers, players who watch the ball, lean into a sprint and rest their hands on their knees when tired.
 - Camera: a swoop in at kick off, a wider view near the goal, a zoom on the scorer during the goal show and a small kick on shots and post hits. A white flash on every goal.
+
+## Stage 9 (v1.6) — The big one
+
+The game got a new name and a full upgrade: new models, new animations, more graphics, Ultimate Team, a complete career mode and goal replays.
+
+- New name: WRAITH FC. New title, logo mark WFC, menu, HUD, version file and docs.
+- New player models: smooth bodies and faces, real proportions, clean kits with numbers, socks, boots, hair styles, keeper gloves and a captain armband.
+- New animations: a real run cycle, a kick with wind up and follow through, a full stretch dive, celebrations with weight and smooth blending between every pose.
+- More graphics: a richer grass texture, a WRAITH FC sign on the stands, fan flags, a film grade pass (vignette, contrast, grain) and a TV style scoreboard with a LIVE pill and a channel bug.
+- Ultimate Team: bronze, silver and gold packs, 120 cards, a five player squad, chemistry, coins, card selling and Ultimate Team matches.
+- Complete career mode: contracts with wages, training focus every round, an academy with young prospects, money in and out every round, board objectives with rewards, board trust, transfer offers, injuries, form, awards and a history of every season.
+- Goal replays: every goal is shown again from a low tracking camera with a REPLAY badge.
+- Spin move: hold sprint and press skill to do a full roulette.
+- Aim marker for penalties and free kicks.
 
 ## Try it
 

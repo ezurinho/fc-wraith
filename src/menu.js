@@ -3,8 +3,9 @@ import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION } from './config.j
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
-import { DIVISIONS, sortTable, playerFixture } from './season.js';
+import { DIVISIONS, sortTable, playerFixture, objectiveProgress, TRAINING } from './season.js';
 import { squadRating, playerValue } from './squad.js';
+import { PACKS, SELL_PRICE, squadCards, teamRating, chemistry, utBoost, ownedCards } from './ultimate.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
@@ -60,6 +61,7 @@ export function controlsHtml() {
       ${row('Shoot (hold)', 'K')}
       ${row('Through ball (filtered)', 'L / E')}
       ${row('Skill move (stepover)', 'C / V')}
+      ${row('Spin move (sprint + skill)', 'SHIFT + C')}
       ${row('Cross (with ball)', 'X / F')}
       ${row('Slide tackle (no ball)', 'X / F')}
       ${row('Switch player', 'Q / TAB')}
@@ -73,6 +75,7 @@ export function controlsHtml() {
       ${row('Shoot (hold)', 'B / ○')}
       ${row('Through ball (filtered)', 'Y / △')}
       ${row('Skill move (stepover)', 'R3')}
+      ${row('Spin move (sprint + skill)', 'RT + R3')}
       ${row('Cross (with ball)', 'X / □')}
       ${row('Slide tackle (no ball)', 'X / □')}
       ${row('Switch player', 'LB RB / L1 R1')}
@@ -89,7 +92,7 @@ export function controlsHtml() {
       ${row('P2 slide', ';')}
       ${row('P2 switch', "'")}
       ${row('P2 sprint', 'R-SHIFT')}
-      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
+      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Hold SPRINT and press SKILL to do a full spin move. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
     </div>`;
 }
 
@@ -105,6 +108,7 @@ export function initMenu(app) {
       const action = btn.dataset.action;
       if (action === 'solo') app.openSelect('solo');
       else if (action === 'practice') app.openPractice();
+      else if (action === 'ultimate') app.openUltimate();
       else if (action === 'season') app.openSeason();
       else if (action === 'cup') app.openCup();
       else if (action === 'local') app.openSelect('local');
@@ -149,6 +153,10 @@ export function initMenu(app) {
   $('btn-online-back').addEventListener('click', () => {
     app.audio.ui();
     app.leaveOnline();
+  });
+  $('btn-ut-back').addEventListener('click', () => {
+    app.audio.ui();
+    app.goMenu();
   });
 
   // pause
@@ -555,7 +563,111 @@ export function renderCup(app) {
   if (onlineBtn) onlineBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupOnline(); });
 }
 
-// ---------- league season ----------
+// ---------- ultimate team ----------
+function utCardHtml(c, slotIdx, extra = '') {
+  const role = c ? c.role : ['GK', 'DEF', 'DEF', 'MID', 'FWD'][slotIdx];
+  if (!c) return `<div class="ut-card empty ${extra}"><span class="ut-pos">${role}</span><span class="ut-empty-text">EMPTY</span></div>`;
+  return `<div class="ut-card ${c.tier} ${extra}">
+    <div class="ut-card-top"><b class="ut-ovr">${c.rating}</b><span class="ut-pos">${c.role}</span></div>
+    <div class="ut-card-name">${esc(c.name)}</div>
+    <div class="ut-card-club">${esc(CLUBS[c.club].short)} · ${esc(c.nation)}</div>
+    <div class="ut-card-stats"><span>PAC ${c.pace}</span><span>SHO ${c.shoot}</span><span>PAS ${c.pass}</span><span>DEF ${c.def}</span><span>PHY ${c.phy}</span></div>
+  </div>`;
+}
+
+export function renderUltimate(app) {
+  const body = $('ut-body');
+  const step = $('ut-step');
+  const st = app.ultimate;
+  if (!app.utSel) app.utSel = { slot: 4, reveal: null };
+  const sel = app.utSel;
+  const cards = squadCards(st);
+  const rating = teamRating(st);
+  const chem = chemistry(st);
+  const boost = Math.round(utBoost(st) * 100);
+  step.textContent = `COINS ${st.coins} · RATING ${rating} · CHEM ${chem}`;
+  body.className = 'select-body';
+  const slotPos = [[50, 86], [24, 64], [76, 64], [50, 42], [50, 16]];
+  const order = [4, 3, 1, 2, 0];
+  const slotsHtml = order.map((i) => `<button class="ut-slot ${sel.slot === i ? 'sel' : ''}" data-slot="${i}" type="button" style="left:${slotPos[i][0]}%;top:${slotPos[i][1]}%">${utCardHtml(cards[i], i)}</button>`).join('');
+  const packsHtml = PACKS.map((p) => `<div class="ut-pack ${p.id}">
+      <div class="ut-pack-info"><b>${p.name}</b><span>${p.blurb}</span><small>OVR ${p.min}-${p.max} · ${p.count} CARDS</small></div>
+      <button class="sq-btn buy" data-pack="${p.id}" type="button" ${st.coins < p.price ? 'disabled' : ''}>OPEN ${p.price}</button>
+    </div>`).join('');
+  const clubHtml = ownedCards(st).map((c) => {
+    const inSquad = st.squad.includes(c.id);
+    return `<div class="ut-row ${c.tier} ${inSquad ? 'in' : ''}">
+      <span class="ut-row-ovr">${c.rating}</span>
+      <span class="ut-row-name">${esc(c.name)}<small>${c.role} · ${esc(CLUBS[c.club].short)}</small></span>
+      <button class="sq-btn" data-pick="${c.id}" type="button" ${inSquad ? 'disabled' : ''}>${inSquad ? 'IN SQUAD' : 'USE'}</button>
+      ${inSquad ? '' : `<button class="sq-btn" data-sellcard="${c.id}" type="button">SELL ${SELL_PRICE[c.tier]}</button>`}
+    </div>`;
+  }).join('');
+  const reveal = sel.reveal ? `<div class="ut-reveal" id="ut-reveal">
+      <div class="ut-reveal-box">
+        <div class="kicker">PACK OPENED</div>
+        <h3 class="ut-reveal-title">NEW CARDS</h3>
+        <div class="ut-reveal-cards">${sel.reveal.map((r, i) => `<div class="ut-reveal-item" style="animation-delay:${(i * 0.16).toFixed(2)}s">${utCardHtml(r.card, 0, r.fresh ? 'fresh' : '')}${r.fresh ? '<span class="ut-new">NEW</span>' : '<span class="ut-dup">DUPLICATE</span>'}</div>`).join('')}</div>
+        <button class="btn-primary" id="btn-ut-reveal-ok" type="button">CONTINUE</button>
+      </div>
+    </div>` : '';
+  body.innerHTML = `
+    <div class="panel ut-squad-panel">
+      <div class="panel-title">SQUAD <small>Pick a slot, then pick a card</small></div>
+      <div class="ut-pitch">
+        <div class="ut-pitch-lines"></div>
+        ${slotsHtml}
+      </div>
+      <div class="ut-chem">
+        <span>CHEMISTRY <b>${chem}</b></span>
+        <span>TEAM RATING <b>${rating}</b></span>
+        <span>MATCH BOOST <b>+${boost}%</b></span>
+      </div>
+      <p class="online-note">Chemistry grows when neighbours share a club, a league or a city. A strong squad with good chemistry plays faster and shoots better.</p>
+      <div class="select-foot">
+        <button class="btn-ghost" id="btn-ut-auto" type="button">AUTO FILL</button>
+        <button class="btn-primary" id="btn-ut-play" type="button">PLAY MATCH</button>
+      </div>
+    </div>
+    <div class="season-right ut-right">
+      <div class="panel">
+        <div class="panel-title">PACKS <small>${st.packs} opened · ${st.wins} wins in ${st.matches} matches</small></div>
+        <div class="ut-packs">${packsHtml}</div>
+      </div>
+      <div class="panel ut-club-panel">
+        <div class="panel-title">CLUB <small>${st.cards.length} cards · ${st.coins} coins</small></div>
+        <div class="ut-club">${clubHtml}</div>
+      </div>
+    </div>
+    ${reveal}`;
+  body.querySelectorAll('[data-slot]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); sel.slot = Number(el.dataset.slot); renderUltimate(app); });
+  });
+  body.querySelectorAll('[data-pack]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.utOpenPack(el.dataset.pack); });
+  });
+  body.querySelectorAll('[data-pick]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.utPick(el.dataset.pick); });
+  });
+  body.querySelectorAll('[data-sellcard]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.utSell(el.dataset.sellcard); });
+  });
+  const autoBtn = $('btn-ut-auto');
+  if (autoBtn) autoBtn.addEventListener('click', () => { app.audio.ui(); app.utAuto(); });
+  const playBtn = $('btn-ut-play');
+  if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startUtMatch(); });
+  const okBtn = $('btn-ut-reveal-ok');
+  if (okBtn) okBtn.addEventListener('click', () => { app.audio.ui(); sel.reveal = null; renderUltimate(app); });
+}
+
+// ---------- career mode ----------
+function formTag(p) {
+  const f = p.form ?? 60;
+  if (f >= 75) return '<em class="sq-form hot">HOT</em>';
+  if (f <= 45) return '<em class="sq-form cold">COLD</em>';
+  return '';
+}
+
 export function renderSeason(app) {
   const body = $('season-body');
   const sel = app.selection;
@@ -587,7 +699,7 @@ export function renderSeason(app) {
         ${themeRow(sel, 'season-theme-row')}
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+5</span>RIVALS</div>
-          <button class="btn-primary" id="btn-season-start" type="button">START SEASON</button>
+          <button class="btn-primary" id="btn-season-start" type="button">START CAREER</button>
         </div>
       </div>`;
     body.querySelectorAll('#season-league-tabs .pill').forEach((el) => {
@@ -614,91 +726,195 @@ export function renderSeason(app) {
     $('btn-season-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewSeason(div); });
     return;
   }
+  const tab = app.seasonTab === 'club' ? 'club' : 'league';
   const sorted = sortTable(s.table);
   const fx = playerFixture(s);
   const myClub = CLUBS[s.club];
   const div = DIVISIONS.find((d) => d.id === s.division) || DIVISIONS[0];
   step.textContent = s.done ? 'SEASON OVER' : `ROUND ${s.round + 1} / ${s.fixtures.length}`;
-  body.className = 'select-body';
-  const head = `<div class="tbl-row tbl-head"><span class="tbl-pos">#</span><span class="tbl-club">CLUB</span><span class="tbl-n">P</span><span class="tbl-n">W</span><span class="tbl-n">D</span><span class="tbl-n">L</span><span class="tbl-n">GD</span><span class="tbl-pts">PTS</span></div>`;
-  const rows = sorted.map((r, i) => {
-    const c = CLUBS[r.club];
-    const gd = r.gf - r.ga;
-    const posCls = i === 0 ? 'top' : i === sorted.length - 1 ? 'bottom' : '';
-    return `<div class="tbl-row ${r.club === s.club ? 'me' : ''} ${posCls}">
-      <span class="tbl-pos">${i + 1}</span>
-      <span class="tbl-club"><span class="cup-crest">${crestSvg(c.crest)}</span>${c.short}</span>
-      <span class="tbl-n">${r.played}</span><span class="tbl-n">${r.w}</span><span class="tbl-n">${r.d}</span><span class="tbl-n">${r.l}</span>
-      <span class="tbl-n">${gd > 0 ? '+' : ''}${gd}</span><span class="tbl-pts">${r.pts}</span>
+  body.className = 'select-body season-body';
+  const tabs = `<div class="season-tabs" id="season-tabs">
+      <button class="pill ${tab === 'league' ? 'sel' : ''}" data-stab="league" type="button">LEAGUE</button>
+      <button class="pill ${tab === 'club' ? 'sel' : ''}" data-stab="club" type="button">CLUB · MONEY, TRAINING, ACADEMY</button>
+      <span class="season-rep">BOARD TRUST <b>${s.reputation ?? 40}</b> · BUDGET <b>${s.budget ?? 0}</b> · SEASON ${s.seasonNo || 1}</span>
     </div>`;
-  }).join('');
-  let right;
-  if (s.done) {
-    const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'relegated' ? 'RELEGATED' : 'SEASON OVER';
-    const outNote = s.outcome === 'champion'
-      ? (s.nextDivision !== s.division ? `You won the ${div.name} and go up to the Night League next season.` : `You won the ${div.name} with ${myClub.name}.`)
-      : s.outcome === 'relegated' ? 'You finished last in the Night League. Next season you play in the Dawn League.'
-      : `You finished ${s.position + 1} of 6 in the ${div.name}.`;
-    const nextDiv = DIVISIONS.find((d) => d.id === s.nextDivision) || div;
-    right = `<div class="panel cup-final">
-      <div class="cup-trophy">${s.outcome === 'champion' ? '★' : s.outcome === 'relegated' ? '↓' : '●'}</div>
-      <div class="panel-title">${outTitle} <small>${myClub.name}</small></div>
-      <p class="online-note">${outNote}</p>
-      <div class="opt-blurb">Next season: ${nextDiv.name} · Season ${(s.seasonNo || 1) + 1}</div>
-      <div class="select-foot">
-        <button class="btn-ghost" id="btn-season-new" type="button">NEW SEASON</button>
-        <button class="btn-primary" id="btn-season-next" type="button">NEXT SEASON</button>
+  const squad = s.squad || [];
+  const objectives = objectiveProgress(s);
+  const objHtml = objectives.map((o) => `<div class="obj-row ${o.done ? 'done' : ''}">
+      <span class="obj-check">${o.done ? '✓' : '○'}</span>
+      <span class="obj-text">${esc(o.text)}</span>
+      <span class="obj-bar"><i style="width:${o.pct}%"></i></span>
+      <span class="obj-cur">${o.cur}${o.type === 'position' ? '' : '/' + o.target}</span>
+      <span class="obj-reward">+${o.reward}</span>
+    </div>`).join('');
+  const offersHtml = (s.offers || []).length ? `<div class="panel">
+      <div class="panel-title">OFFERS <small>Other clubs want your players</small></div>
+      <div class="market-list">${s.offers.map((o) => `<div class="market-row">
+        <span class="sq-role">${o.role}</span>
+        <span class="sq-name">${esc(o.name)}</span>
+        <span class="sq-meta">${esc(CLUBS[o.clubIdx].short)} · ${o.rating}</span>
+        <span class="sq-rating">${o.fee}</span>
+        <span class="offer-btns"><button class="sq-btn buy" data-accept="${o.id}" type="button">ACCEPT</button><button class="sq-btn" data-reject="${o.id}" type="button">NO</button></span>
+      </div>`).join('')}</div>
+    </div>` : '';
+  let content = '';
+  if (tab === 'club') {
+    const wageBill = Math.round(squad.reduce((n, p) => n + (p.wage || 0), 0) / 5);
+    const fin = s.finances || { income: 0, wages: 0, lastNet: 0 };
+    const acad = s.academy || [];
+    const hist = s.history || [];
+    content = `<div class="panel club-panel">
+      <div class="club-grid">
+        <section class="club-card">
+          <div class="panel-title">MONEY <small>Budget ${s.budget ?? 0}</small></div>
+          <div class="fin-big">${s.budget ?? 0}<small>COINS</small></div>
+          <div class="fin-rows">
+            <div><span>Income this season</span><b class="up">+${fin.income}</b></div>
+            <div><span>Wages this season</span><b class="down">-${fin.wages}</b></div>
+            <div><span>Last round</span><b class="${fin.lastNet >= 0 ? 'up' : 'down'}">${fin.lastNet >= 0 ? '+' : ''}${fin.lastNet}</b></div>
+            <div><span>Wages per round</span><b class="down">-${wageBill}</b></div>
+            <div><span>Board trust</span><b>${s.reputation ?? 40}/100</b></div>
+          </div>
+          <div class="rep-bar"><i style="width:${s.reputation ?? 40}%"></i></div>
+          <p class="online-note">Every round you get gate money and a bonus for a win. Wages are paid every round. Prize money and board rewards come at the end of the season.</p>
+        </section>
+        <section class="club-card">
+          <div class="panel-title">TRAINING <small>${s.trained ? 'Done this round' : 'Pick one focus'}</small></div>
+          <div class="train-grid">${TRAINING.map((t) => `<button class="train-btn ${s.trained === t.id ? 'sel' : ''}" data-train="${t.id}" type="button" ${s.done || s.trained ? 'disabled' : ''}><b>${t.label}</b><span>${t.blurb}</span></button>`).join('')}</div>
+        </section>
+        <section class="club-card">
+          <div class="panel-title">BOARD OBJECTIVES <small>Rewards go to the budget</small></div>
+          <div class="obj-list">${objHtml}</div>
+        </section>
+        <section class="club-card">
+          <div class="panel-title">ACADEMY <small>Young kids, low price, big future</small></div>
+          <div class="acad-list">${acad.length ? acad.map((p) => `<div class="acad-row">
+            <span class="sq-role">${p.role}</span>
+            <span class="sq-name">${esc(p.name)}<small>${p.age}y · POT ${p.potential}</small></span>
+            <span class="sq-rating">${p.rating}</span>
+            <button class="sq-btn buy" data-promote="${p.id}" type="button" ${(s.budget ?? 0) < p.price ? 'disabled' : ''}>SIGN ${p.price}</button>
+          </div>`).join('') : '<p class="online-note">No kids right now. New kids come at the end of the season.</p>'}</div>
+        </section>
+        <section class="club-card wide">
+          <div class="panel-title">CONTRACTS <small>Renew before the season ends</small></div>
+          <div class="squad-list">${squad.map((p, i) => `<div class="squad-row">
+            <span class="sq-role">${p.role}</span>
+            <span class="sq-name">${esc(p.name)}${p.injury ? ' <em class="sq-hurt">HURT</em>' : ''}</span>
+            <span class="sq-meta">${p.contract ?? 2}Y · WAGE ${p.wage ?? 0} · FORM ${p.form ?? 60}</span>
+            <span class="sq-rating">${Math.round(p.rating)}</span>
+            <button class="sq-btn" data-renew="${i}" type="button" ${s.done || (s.budget ?? 0) < Math.max(8, (p.wage || 0) * 2) ? 'disabled' : ''}>RENEW ${Math.max(8, (p.wage || 0) * 2)}</button>
+          </div>`).join('')}</div>
+        </section>
+        ${offersHtml.replace('class="panel"', 'class="club-card wide"')}
+        <section class="club-card wide">
+          <div class="panel-title">HISTORY <small>${hist.length} season${hist.length === 1 ? '' : 's'}</small></div>
+          ${hist.length ? `<div class="hist-list">${hist.slice().reverse().map((h) => `<div class="hist-row">
+            <b>S${h.seasonNo}</b>
+            <span>${(DIVISIONS.find((d) => d.id === h.division) || { name: h.division }).name}</span>
+            <span>#${h.pos + 1} · ${h.pts} pts</span>
+            <span class="hist-out ${h.outcome}">${h.outcome === 'champion' ? 'CHAMPIONS' : h.outcome === 'relegated' ? 'RELEGATED' : 'SAFE'}</span>
+            <span>${h.topScorer ? esc(h.topScorer.name) + ' · ' + h.topScorer.goals + 'G' : ''}</span>
+            <span>${h.objectives ?? 0}/${h.objectivesTotal ?? 3} objectives</span>
+          </div>`).join('')}</div>` : '<p class="online-note">No seasons finished yet. Your story starts here.</p>'}
+        </section>
       </div>
     </div>`;
   } else {
-    const opp = CLUBS[fx.opp];
-    const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
-    const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
-    right = `<div class="panel">
-      <div class="panel-title">ROUND ${s.round + 1} <small>${div.name}</small></div>
-      <div class="cup-next">
-        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(myClub.crest)}</span><b>${myClub.short}</b></div>
-        <span class="vs">VS</span>
-        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
+    const head = `<div class="tbl-row tbl-head"><span class="tbl-pos">#</span><span class="tbl-club">CLUB</span><span class="tbl-n">P</span><span class="tbl-n">W</span><span class="tbl-n">D</span><span class="tbl-n">L</span><span class="tbl-n">GD</span><span class="tbl-pts">PTS</span></div>`;
+    const rows = sorted.map((r, i) => {
+      const c = CLUBS[r.club];
+      const gd = r.gf - r.ga;
+      const posCls = i === 0 ? 'top' : i === sorted.length - 1 ? 'bottom' : '';
+      return `<div class="tbl-row ${r.club === s.club ? 'me' : ''} ${posCls}">
+        <span class="tbl-pos">${i + 1}</span>
+        <span class="tbl-club"><span class="cup-crest">${crestSvg(c.crest)}</span>${c.short}</span>
+        <span class="tbl-n">${r.played}</span><span class="tbl-n">${r.w}</span><span class="tbl-n">${r.d}</span><span class="tbl-n">${r.l}</span>
+        <span class="tbl-n">${gd > 0 ? '+' : ''}${gd}</span><span class="tbl-pts">${r.pts}</span>
+      </div>`;
+    }).join('');
+    let right;
+    if (s.done) {
+      const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'relegated' ? 'RELEGATED' : 'SEASON OVER';
+      const outNote = s.outcome === 'champion'
+        ? (s.nextDivision !== s.division ? `You won the ${div.name} and go up to the Night League next season.` : `You won the ${div.name} with ${myClub.name}.`)
+        : s.outcome === 'relegated' ? 'You finished last in the Night League. Next season you play in the Dawn League.'
+        : `You finished ${s.position + 1} of 6 in the ${div.name}.`;
+      const nextDiv = DIVISIONS.find((d) => d.id === s.nextDivision) || div;
+      const aw = s.awards;
+      const awardsHtml = aw ? `<div class="awards-row">
+          <span>★ GOLDEN BOOT <b>${esc(aw.goldenBoot ? aw.goldenBoot.name : '-')}</b> ${aw.goldenBoot ? aw.goldenBoot.goals : 0}G</span>
+          <span>◆ MVP <b>${esc(aw.mvp ? aw.mvp.name : '-')}</b> ${Math.round(aw.mvp ? aw.mvp.rating : 0)}</span>
+          <span>✓ OBJECTIVES <b>${aw.objectives}/3</b> +${aw.objectiveBonus}</span>
+        </div>` : '';
+      right = `<div class="panel cup-final">
+        <div class="cup-trophy">${s.outcome === 'champion' ? '★' : s.outcome === 'relegated' ? '↓' : '●'}</div>
+        <div class="panel-title">${outTitle} <small>${myClub.name}</small></div>
+        <p class="online-note">${outNote}</p>
+        ${awardsHtml}
+        <div class="opt-blurb">Next season: ${nextDiv.name} · Season ${(s.seasonNo || 1) + 1} · Board trust ${s.reputation ?? 40}</div>
+        <div class="select-foot">
+          <button class="btn-ghost" id="btn-season-new" type="button">NEW CAREER</button>
+          <button class="btn-primary" id="btn-season-next" type="button">NEXT SEASON</button>
+        </div>
+      </div>`;
+    } else {
+      const opp = CLUBS[fx.opp];
+      const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
+      const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+      const hurt = squad.filter((p) => (p.injury || 0) > 0);
+      const hurtNote = hurt.length ? `<div class="opt-blurb hurt-note">HURT: ${hurt.map((p) => esc(p.name) + ' (' + p.role + ')').join(', ')} — a young kid plays in that spot.</div>` : '';
+      right = `<div class="panel">
+        <div class="panel-title">ROUND ${s.round + 1} <small>${div.name}</small></div>
+        <div class="cup-next">
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(myClub.crest)}</span><b>${myClub.short}</b></div>
+          <span class="vs">VS</span>
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
+        </div>
+        <div class="opt-blurb">${opp.name} · ${opp.city} · ${diff.label} · ${len.label}</div>
+        ${hurtNote}
+        ${themeRow(sel, 'season-theme-row')}
+        <div class="select-foot">
+          <button class="btn-ghost" id="btn-season-new" type="button">NEW CAREER</button>
+          <button class="btn-primary" id="btn-season-play" type="button">PLAY ROUND ${s.round + 1}</button>
+        </div>
+      </div>`;
+    }
+    const squadRows = squad.map((p, i) => `<div class="squad-row ${p.injury ? 'hurt' : ''}">
+        <span class="sq-role">${p.role}</span>
+        <span class="sq-name">${esc(p.name)}${p.injury ? ' <em class="sq-hurt">HURT</em>' : ''}${formTag(p)}</span>
+        <span class="sq-meta">${p.age}y · ${p.goals}G · ${p.apps}P · ${p.contract ?? 2}Y</span>
+        <span class="sq-rating">${Math.round(p.rating)}</span>
+        ${s.done ? `<button class="sq-btn" data-sell="${i}" type="button">SELL ${playerValue(p)}</button>` : ''}
+      </div>`).join('');
+    const market = s.market || [];
+    const marketHtml = s.done && market.length ? `<div class="panel">
+        <div class="panel-title">TRANSFERS <small>Budget ${s.budget ?? 0}</small></div>
+        <p class="online-note">Sign a player and he takes the place of the weakest player in the same role. Sell a player to make money and bring in a young kid from the academy.</p>
+        <div class="market-list">${market.map((o) => `<div class="market-row">
+          <span class="sq-role">${o.role}</span>
+          <span class="sq-name">${esc(o.name)}</span>
+          <span class="sq-meta">${o.age}y</span>
+          <span class="sq-rating">${o.rating}</span>
+          <button class="sq-btn buy" data-sign="${o.id}" type="button" ${(s.budget ?? 0) < o.price ? 'disabled' : ''}>SIGN ${o.price}</button>
+        </div>`).join('')}</div>
+      </div>` : '';
+    content = `
+      <div class="panel">
+        <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
+        <div class="tbl">${head}${rows}</div>
+        <div class="tbl-key"><span><i class="dot top"></i>${s.division === 'dawn' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division === 'night' ? 'Last · goes down' : 'Last place'}</span></div>
+        <div class="panel-title squad-title">SQUAD <small>Rating ${squadRating(squad)} · Budget ${s.budget ?? 0}</small></div>
+        <div class="squad-list">${squadRows}</div>
+        <div class="panel-title squad-title">BOARD OBJECTIVES <small>Rewards go to the budget</small></div>
+        <div class="obj-list">${objHtml}</div>
       </div>
-      <div class="opt-blurb">${opp.name} · ${opp.city} · ${diff.label} · ${len.label}</div>
-      ${themeRow(sel, 'season-theme-row')}
-      <div class="select-foot">
-        <button class="btn-ghost" id="btn-season-new" type="button">NEW SEASON</button>
-        <button class="btn-primary" id="btn-season-play" type="button">PLAY ROUND ${s.round + 1}</button>
-      </div>
-    </div>`;
+      <div class="season-right">${right}${offersHtml}${marketHtml}</div>`;
   }
-  const squad = s.squad || [];
-  const squadRows = squad.map((p, i) => `<div class="squad-row">
-      <span class="sq-role">${p.role}</span>
-      <span class="sq-name">${p.name}</span>
-      <span class="sq-meta">${p.age}y · ${p.goals}G · ${p.apps}P</span>
-      <span class="sq-rating">${Math.round(p.rating)}</span>
-      ${s.done ? `<button class="sq-btn" data-sell="${i}" type="button">SELL ${playerValue(p)}</button>` : ''}
-    </div>`).join('');
-  const market = s.market || [];
-  const marketHtml = s.done && market.length ? `<div class="panel">
-      <div class="panel-title">TRANSFERS <small>Budget ${s.budget ?? 0}</small></div>
-      <p class="online-note">Sign a player and he takes the place of the weakest player in the same role. Sell a player to make money and bring in a young kid from the academy.</p>
-      <div class="market-list">${market.map((o) => `<div class="market-row">
-        <span class="sq-role">${o.role}</span>
-        <span class="sq-name">${o.name}</span>
-        <span class="sq-meta">${o.age}y</span>
-        <span class="sq-rating">${o.rating}</span>
-        <button class="sq-btn buy" data-sign="${o.id}" type="button" ${(s.budget ?? 0) < o.price ? 'disabled' : ''}>SIGN ${o.price}</button>
-      </div>`).join('')}</div>
-    </div>` : '';
-  body.innerHTML = `
-    <div class="panel">
-      <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
-      <div class="tbl">${head}${rows}</div>
-      <div class="tbl-key"><span><i class="dot top"></i>${s.division === 'dawn' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division === 'night' ? 'Last · goes down' : 'Last place'}</span></div>
-      <div class="panel-title squad-title">SQUAD <small>Rating ${squadRating(squad)} · Budget ${s.budget ?? 0}</small></div>
-      <div class="squad-list">${squadRows}</div>
-    </div>
-    <div class="season-right">${right}${marketHtml}</div>`;
+  body.innerHTML = tabs + content;
   bindTheme(body, app, () => renderSeason(app));
+  body.querySelectorAll('[data-stab]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.setSeasonTab(el.dataset.stab); });
+  });
   const newBtn = $('btn-season-new');
   if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonSeason(); });
   const playBtn = $('btn-season-play');
@@ -711,8 +927,22 @@ export function renderSeason(app) {
   body.querySelectorAll('[data-sell]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.ui(); app.seasonSell(Number(el.dataset.sell)); });
   });
+  body.querySelectorAll('[data-train]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.seasonTrain(el.dataset.train); });
+  });
+  body.querySelectorAll('[data-renew]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.seasonRenew(Number(el.dataset.renew)); });
+  });
+  body.querySelectorAll('[data-promote]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.seasonPromote(el.dataset.promote); });
+  });
+  body.querySelectorAll('[data-accept]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.seasonAcceptOffer(el.dataset.accept); });
+  });
+  body.querySelectorAll('[data-reject]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.seasonRejectOffer(el.dataset.reject); });
+  });
 }
-
 
 // ---------- practice ----------
 export function renderPractice(app) {

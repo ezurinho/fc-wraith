@@ -1,10 +1,11 @@
-// FC Wraith - main app. Ties the match, the 3D world, the HUD and the menus together.
+// WRAITH FC - main app. Ties the match, the 3D world, the HUD and the menus together.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION } from './config.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION, ROLES } from './config.js';
 import { clamp, damp, lerp, smoothstep, angleDiff } from './utils.js';
 import { Match } from './match.js';
 import { buildStadium } from './stadium.js';
@@ -14,12 +15,13 @@ import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
-import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, renderUltimate, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
 import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
-import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick } from './career.js';
+import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordUt, recordPack } from './career.js';
 import { loadProfile, saveProfile, addXp, matchXp, checkTrophies, setBall, levelInfo } from './achievements.js';
-import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, DIVISIONS } from './season.js';
+import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, DIVISIONS } from './season.js';
+import { loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, sellCard, utBoost, recordUtMatch, getCard, squadCards } from './ultimate.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -46,13 +48,33 @@ const goalFlashEl = $('goal-flash');
 
 let composer = null;
 let bloomPass = null;
+let gradePass = null;
 let useComposer = true;
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVig: { value: 0.3 }, uGrain: { value: 0.03 }, uSat: { value: 1.08 }, uCon: { value: 1.05 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uTime; uniform float uVig; uniform float uGrain; uniform float uSat; uniform float uCon; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      vec3 col = c.rgb;
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(l), col, uSat);
+      col = (col - 0.5) * uCon + 0.5;
+      float v = smoothstep(0.92, 0.28, length(vUv - 0.5));
+      col *= mix(1.0 - uVig, 1.0, v);
+      col += (hash(vUv * vec2(1280.0, 720.0) + uTime) - 0.5) * uGrain;
+      gl_FragColor = vec4(col, c.a);
+    }`,
+};
 function setupComposer() {
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.55, 0.82);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+  gradePass = new ShaderPass(GradeShader);
+  composer.addPass(gradePass);
 }
 setupComposer();
 
@@ -93,6 +115,9 @@ const app = {
   season: loadSeason(store),
   career: loadCareer(store),
   profile: loadProfile(store),
+  ultimate: loadUltimate(store),
+  seasonTab: 'league',
+  utSel: { slot: 4, reveal: null },
   cupOnline: false,
   statsTab: 'career',
   onlineNames: { host: 'HOST', guest: 'GUEST' },
@@ -111,6 +136,16 @@ let lastPadKey = '';
 let pendingNetEvents = [];
 let goalFlashT = 0;
 let chantT = 6;
+let replay = null;
+const replayBall = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, spin: 0, inNet: false };
+const replayBadge = $('replay-badge');
+const aimMarker = new THREE.Mesh(
+  new THREE.RingGeometry(0.15, 0.23, 28),
+  new THREE.MeshBasicMaterial({ color: 0xc8ff2e, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false, depthTest: false })
+);
+aimMarker.visible = false;
+aimMarker.renderOrder = 5;
+scene.add(aimMarker);
 
 function disposeMesh(root) {
   root.traverse((o) => {
@@ -126,10 +161,16 @@ function disposeMesh(root) {
   });
 }
 
+function disposePlayerMesh(root) {
+  root.traverse((o) => {
+    if (o.isMesh && o.geometry) o.geometry.dispose();
+  });
+}
+
 function buildPlayerMeshes(match) {
   for (const m of playerMeshes) {
     scene.remove(m);
-    disposeMesh(m);
+    disposePlayerMesh(m);
   }
   playerMeshes = [];
   for (const t of match.teams) {
@@ -137,6 +178,7 @@ function buildPlayerMeshes(match) {
       const mesh = buildPlayer(t.club, p.idx, { seed: t.index * 3 + 1, number: p.number });
       scene.add(mesh);
       p.mesh = mesh;
+      p.rp = { mesh, vx: 0, vz: 0, state: 'idle', stateTime: 0, animPhase: 0, stamina: 1, sprinting: false, lookYaw: 0, pose: null, spinCur: 0, diveDir: 1 };
       playerMeshes.push(mesh);
     }
   }
@@ -257,8 +299,12 @@ function enterMatch(match, opts) {
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   hidePause();
   hideResult();
+  replay = null;
+  aimMarker.visible = false;
+  if (replayBadge) replayBadge.classList.remove('show');
   hud.show();
   hud.setMatch(match, { modeLabel: opts.modeLabel, p2Active: app.localTeam === 1 });
   audio.resume();
@@ -509,6 +555,148 @@ app.seasonSell = (idx) => {
   renderSeason(app);
 };
 
+app.setSeasonTab = (tab) => {
+  app.seasonTab = tab === 'club' ? 'club' : 'league';
+  renderSeason(app);
+};
+
+app.seasonTrain = (focus) => {
+  if (!app.season) return false;
+  const next = seasonTrain(app.season, focus);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+  return true;
+};
+
+app.seasonRenew = (idx) => {
+  if (!app.season) return false;
+  const next = seasonRenew(app.season, idx);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+  return true;
+};
+
+app.seasonPromote = (id) => {
+  if (!app.season) return false;
+  const next = seasonPromote(app.season, id);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  app.career = recordTransfer(app.career);
+  saveCareer(app.career, store);
+  app.checkTrophies();
+  renderSeason(app);
+  return true;
+};
+
+app.seasonAcceptOffer = (id) => {
+  if (!app.season) return false;
+  const next = seasonAcceptOffer(app.season, id);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  app.career = recordTransfer(app.career);
+  saveCareer(app.career, store);
+  app.checkTrophies();
+  renderSeason(app);
+  return true;
+};
+
+app.seasonRejectOffer = (id) => {
+  if (!app.season) return false;
+  const next = seasonRejectOffer(app.season, id);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+  return true;
+};
+
+app.openUltimate = () => {
+  app.state = 'ultimate';
+  app.paused = false;
+  hidePause();
+  hideResult();
+  hud.hide();
+  audio.setMusic('menu');
+  audio.stopCrowd();
+  audio.stopRain();
+  audio.setCrowd(0.15);
+  stadium.setTheme('night');
+  for (const id of ['screen-menu', 'screen-select', 'screen-online', 'screen-cup', 'screen-season', 'screen-practice', 'screen-stats']) $(id).classList.add('hidden');
+  $('screen-ultimate').classList.remove('hidden');
+  const m = makeMenuMatch();
+  app.match = m;
+  applyMatchVisuals(m);
+  renderUltimate(app);
+};
+
+app.utOpenPack = (packId) => {
+  const res = openPack(app.ultimate, packId, Math.random);
+  if (!res) return false;
+  app.ultimate = res.state;
+  saveUltimate(app.ultimate, store);
+  app.career = recordPack(app.career);
+  saveCareer(app.career, store);
+  app.utSel.reveal = res.cards.map((c, i) => ({ card: c, fresh: res.fresh[i] }));
+  renderUltimate(app);
+  return true;
+};
+
+app.utPick = (cardId) => {
+  const card = getCard(cardId);
+  if (!card) return false;
+  const cards = squadCards(app.ultimate);
+  let slot = ROLES.indexOf(card.role);
+  if (ROLES[app.utSel.slot] === card.role) slot = app.utSel.slot;
+  else {
+    const idxs = ROLES.map((r, i) => (r === card.role ? i : -1)).filter((i) => i >= 0);
+    const better = idxs.find((i) => !cards[i] || cards[i].rating < card.rating);
+    slot = better !== undefined ? better : idxs[0];
+  }
+  const next = setSquadSlot(app.ultimate, slot, cardId);
+  if (!next) return false;
+  app.ultimate = next;
+  saveUltimate(app.ultimate, store);
+  renderUltimate(app);
+  return true;
+};
+
+app.utAuto = () => {
+  app.ultimate = autoFill(app.ultimate);
+  saveUltimate(app.ultimate, store);
+  renderUltimate(app);
+};
+
+app.utSell = (cardId) => {
+  const res = sellCard(app.ultimate, cardId);
+  if (!res) return false;
+  app.ultimate = res.state;
+  saveUltimate(app.ultimate, store);
+  renderUltimate(app);
+  return true;
+};
+
+app.startUtMatch = () => {
+  const st = app.ultimate;
+  const gk = getCard(st.squad[0]);
+  const home = gk ? gk.club : 0;
+  let away = (home + 1 + Math.floor(Math.random() * (CLUBS.length - 1))) % CLUBS.length;
+  if (away === home) away = (home + 1) % CLUBS.length;
+  const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
+  const match = new Match({ home, away, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'ut', humanTeams: [true, false], teamBoost: [utBoost(st), 0] });
+  enterMatch(match, {
+    matchMode: 'ut',
+    localTeam: 0,
+    modeLabel: 'ULTIMATE TEAM',
+    theme: app.selection.theme,
+  });
+};
+
 app.startSeasonMatch = () => {
   const s = app.season;
   if (!s || s.done) return;
@@ -585,7 +773,11 @@ app.goMenu = () => {
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-menu').classList.remove('hidden');
+  replay = null;
+  aimMarker.visible = false;
+  if (replayBadge) replayBadge.classList.remove('show');
   audio.setMusic('menu');
   audio.stopCrowd();
   audio.stopRain();
@@ -633,6 +825,7 @@ app.restart = () => {
     return;
   }
   if (app.matchMode === 'cup') { app.startCupMatch(); return; }
+  if (app.matchMode === 'ut') { app.openUltimate(); return; }
   if (app.matchMode === 'season') { app.startSeasonMatch(); return; }
   if (app.matchMode === 'penalty') { app.startPenaltyMatch(); return; }
   if (app.matchMode === 'freekick') { app.startFreekickPractice(); return; }
@@ -664,6 +857,7 @@ app.rematch = () => {
     return;
   }
   if (app.matchMode === 'cup') { app.openCup(); return; }
+  if (app.matchMode === 'ut') { app.openUltimate(); return; }
   if (app.matchMode === 'season') { app.openSeason(); return; }
   if (app.matchMode === 'penalty') { app.startPenaltyMatch(); return; }
   if (app.matchMode === 'freekick') { app.startFreekickPractice(); return; }
@@ -679,6 +873,7 @@ app.changeTeams = () => {
     return;
   }
   if (app.matchMode === 'cup') { app.openCup(); return; }
+  if (app.matchMode === 'ut') { app.openUltimate(); return; }
   if (app.matchMode === 'season') { app.openSeason(); return; }
   if (app.matchMode === 'penalty' || app.matchMode === 'freekick') { app.openPractice(); return; }
   if (app.matchMode === 'online') {
@@ -852,6 +1047,10 @@ function onGoal(ev) {
   shake = 0.7;
   goalFlashT = 0.5;
   overlayKind = 'goal';
+  const guest = app.matchMode === 'online' && app.onlineRole === 'guest';
+  if (!guest && m.replay && m.replay.length > 8 && app.matchMode !== 'penalty' && app.matchMode !== 'freekick') {
+    replay = { frames: m.replay, t: 0, play: 0, delay: 1.5, active: false, side };
+  }
 }
 
 function onPenDone(ev) {
@@ -979,6 +1178,7 @@ function onFulltime() {
     const growthNote = res.growth && res.growth.length
       ? res.growth.slice().sort((x, y) => y.delta - x.delta).slice(0, 2).map((g) => `${g.name} is now ${Math.round(g.rating)}`).join('. ') + '.'
       : '';
+    const extraNote = (res.notes || []).join(' ');
     const divName = (DIVISIONS.find((d) => d.id === res.season.division) || { name: 'LEAGUE' }).name;
     if (res.season.done) {
       primaryLabel = 'VIEW TABLE';
@@ -998,13 +1198,24 @@ function onFulltime() {
         note = `You finished ${res.position + 1} of 6 in the ${divName}.`;
       }
       if (growthNote) note += ' ' + growthNote;
+      if (extraNote) note += ' ' + extraNote;
     } else {
       title = `ROUND ${res.season.round} DONE`;
       const nextFx = playerFixture(res.season);
       const nextNote = nextFx ? `Next: ${CLUBS[nextFx.opp].name} at home.` : '';
-      note = [growthNote, nextNote].filter(Boolean).join(' ');
+      note = [growthNote, extraNote, nextNote].filter(Boolean).join(' ');
       primaryLabel = 'CONTINUE';
     }
+  } else if (app.matchMode === 'ut') {
+    const res = recordUtMatch(app.ultimate, h.score, a.score);
+    app.ultimate = res.state;
+    saveUltimate(app.ultimate, store);
+    app.career = recordUt(app.career, h.score > a.score);
+    saveCareer(app.career, store);
+    title = res.win ? 'ULTIMATE WIN!' : h.score === a.score ? 'DRAW' : 'DEFEAT';
+    note = `+${res.coins} coins. You now have ${app.ultimate.coins} coins.`;
+    primaryLabel = 'BACK TO UT';
+    hideChange = true;
   } else if (app.matchMode === 'cup' && app.cup) {
     const res = finishRound(app.cup, h.score, a.score);
     app.cup = res.cup;
@@ -1077,7 +1288,7 @@ function onFulltime() {
   }
   const rec = recordCareerForMatch(m, cupOutcome, seasonTitle);
   showResult(app, {
-    kicker: app.matchMode === 'online' ? (isCupOnline ? 'ONLINE CUP' : 'ONLINE 1V1') : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'season' ? 'LEAGUE SEASON' : 'SOLO MATCH',
+    kicker: app.matchMode === 'online' ? (isCupOnline ? 'ONLINE CUP' : 'ONLINE 1V1') : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'ut' ? 'ULTIMATE TEAM' : app.matchMode === 'season' ? 'CAREER MODE' : 'SOLO MATCH',
     title,
     note,
     primaryLabel,
@@ -1176,7 +1387,19 @@ function updateCamera(dt, now) {
     return;
   }
   let targetFov = 37;
-  if (m.phase === 'goal' && m.goalScorer) {
+  if (replay && replay.active && m.phase === 'goal') {
+    const bx = replayBall.x, bz = replayBall.z;
+    const px = clamp(bx * 0.5 - 13, -30, 12);
+    const py = 2.7;
+    const pz = clamp(bz + 5.5, -PITCH.halfL + 2, PITCH.halfL - 2);
+    camPos.x = damp(camPos.x, px, 3.4, dt);
+    camPos.y = damp(camPos.y, py, 3.4, dt);
+    camPos.z = damp(camPos.z, pz, 3.4, dt);
+    camLook.x = damp(camLook.x, bx, 8, dt);
+    camLook.y = damp(camLook.y, 0.85, 8, dt);
+    camLook.z = damp(camLook.z, bz, 8, dt);
+    targetFov = 33.5;
+  } else if (m.phase === 'goal' && m.goalScorer) {
     const s = m.goalScorer;
     const a = m.phaseTime * 0.65 + 0.7;
     const zoom = clamp(m.phaseTime / 2.2, 0, 1);
@@ -1223,13 +1446,94 @@ function updateCamera(dt, now) {
 }
 
 // ---------- per-frame visuals ----------
+function updateReplay(dt) {
+  const m = app.match;
+  if (!replay) return false;
+  if (m.phase !== 'goal') { replay = null; return false; }
+  const t = m.phaseTime - replay.delay;
+  if (t < 0) return false;
+  if (!replay.active) {
+    replay.active = true;
+    if (overlayKind === 'goal') { hud.clearOverlay(); overlayKind = ''; }
+  }
+  replay.t = t;
+  replay.play = t * 0.9;
+  const frames = replay.frames;
+  const idx = Math.min(frames.length - 1, replay.play * 60);
+  const i0 = Math.floor(idx), i1 = Math.min(frames.length - 1, i0 + 1);
+  const f = idx - i0;
+  const a = frames[i0], b = frames[i1];
+  replayBall.x = lerp(a.b[0], b.b[0], f);
+  replayBall.y = lerp(a.b[1], b.b[1], f);
+  replayBall.z = lerp(a.b[2], b.b[2], f);
+  replayBall.vx = (b.b[0] - a.b[0]) * 60;
+  replayBall.vz = (b.b[2] - a.b[2]) * 60;
+  updateBallVisual(ballObj, replayBall, dt);
+  let k = 0;
+  for (const t of m.teams) {
+    for (const p of t.players) {
+      const pa = a.p[k], pb = b.p[k]; k++;
+      const rp = p.rp;
+      if (!rp) continue;
+      rp.x = lerp(pa[0], pb[0], f);
+      rp.z = lerp(pa[1], pb[1], f);
+      rp.yaw = pa[2] + angleDiff(pa[2], pb[2]) * f;
+      rp.state = pa[3];
+      rp.animPhase = lerp(pa[4], pb[4], f);
+      rp.vx = lerp(pa[5], pb[5], f);
+      rp.vz = lerp(pa[6], pb[6], f);
+      rp.stateTime = lerp(pa[7] ?? 0, pb[7] ?? 0, f);
+      rp.diveDir = pa[8] ?? 1;
+      rp.mesh.position.set(rp.x, 0, rp.z);
+      rp.mesh.rotation.y = rp.yaw;
+      const parts = rp.mesh.userData.parts;
+      parts.ring.visible = false;
+      parts.arrow.visible = false;
+      animatePlayer(rp, dt);
+    }
+  }
+  if (replay.play * 60 >= frames.length - 1) {
+    replay.active = false;
+    replay = null;
+  }
+  return true;
+}
+
+function updateAimMarker(m) {
+  if (!m || (m.mode !== 'penalty' && m.mode !== 'freekick')) { aimMarker.visible = false; return; }
+  let ready = false, dir = 1;
+  if (m.mode === 'penalty' && m.pen) {
+    ready = m.pen.phase === 'ready' && m.pen.turn === 0;
+    dir = m.teams[m.pen.turn].attackDir;
+  } else if (m.mode === 'freekick' && m.fk) {
+    ready = m.fk.phase === 'ready';
+    dir = m.teams[0].attackDir;
+  }
+  if (!ready) { aimMarker.visible = false; return; }
+  const inp = buildInputs()[0];
+  const ix = inp ? (inp.moveX || 0) : 0;
+  const iy = inp ? (inp.moveY || 0) : 0;
+  const goalZ = dir * PITCH.halfL;
+  const ax = clamp(ix, -1, 1) * (PITCH.goalW / 2 - 0.35);
+  const ay = clamp(1.0 + iy * 0.6, 0.35, PITCH.goalH - 0.2);
+  aimMarker.visible = true;
+  aimMarker.position.set(ax, ay, goalZ - dir * 0.08);
+  const pulse = 1 + Math.sin(performance.now() * 0.008) * 0.12;
+  aimMarker.scale.setScalar(pulse);
+}
+
 function updateVisuals(dt, now) {
   const m = app.match;
   if (!m) return;
-  for (const t of m.teams) {
-    for (const p of t.players) syncPlayerMesh(p, m, dt);
+  const replayOn = updateReplay(dt);
+  if (!replayOn) {
+    for (const t of m.teams) {
+      for (const p of t.players) syncPlayerMesh(p, m, dt);
+    }
+    updateBallVisual(ballObj, m.ball, dt);
   }
-  updateBallVisual(ballObj, m.ball, dt);
+  if (replayBadge) replayBadge.classList.toggle('show', !!(replay && replay.active));
+  updateAimMarker(m);
 
   const halfEnd = m.half === 1 ? m.totalSeconds / 2 : m.totalSeconds;
   const left = Math.max(0, halfEnd - m.time);
@@ -1288,7 +1592,8 @@ const STEP = 1 / 60;
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  const rawDt = Math.min(0.25, Math.max(0.0001, (now - last) / 1000));
+  const dt = Math.min(0.05, rawDt);
   last = now;
   input.poll();
   const padKey = input.connectedPads().map((p) => p.padKind).join(',') + '|' + input.padIds.size;
@@ -1339,11 +1644,11 @@ function frame(now) {
           pendingNetEvents = [];
         }
       }
-      updateVisuals(dt, now);
+      updateVisuals(rawDt, now);
       hud.update(m, dt, app.localTeam);
       updateHints();
     }
-    updateCamera(dt, now);
+    updateCamera(rawDt, now);
   } else {
     updateCamera(dt, now);
     // gentle idle animation on the menu pitch
@@ -1358,6 +1663,7 @@ function frame(now) {
   fx.update(dt);
   audio.update(dt);
 
+  if (gradePass) gradePass.uniforms.uTime.value = now / 1000;
   if (useComposer && composer) composer.render();
   else renderer.render(scene, camera);
 }
@@ -1509,6 +1815,20 @@ function boot() {
     get cup() { return app.cup; },
     get career() { return app.career; },
     get season() { return app.season; },
+    get ultimate() { return app.ultimate; },
+    get replay() { return replay ? { active: replay.active, t: replay.t, frames: replay.frames.length } : null; },
+    openUltimate: () => app.openUltimate(),
+    utOpenPack: (id) => app.utOpenPack(id),
+    utPick: (id) => app.utPick(id),
+    utAuto: () => app.utAuto(),
+    utSell: (id) => app.utSell(id),
+    startUtMatch: () => app.startUtMatch(),
+    setSeasonTab: (t) => app.setSeasonTab(t),
+    seasonTrain: (f) => app.seasonTrain(f),
+    seasonRenew: (i) => app.seasonRenew(i),
+    seasonPromote: (id) => app.seasonPromote(id),
+    seasonAcceptOffer: (id) => app.seasonAcceptOffer(id),
+    seasonRejectOffer: (id) => app.seasonRejectOffer(id),
     openCup: () => app.openCup(),
     openStats: (tab) => app.openStats(tab),
     get profile() { return app.profile; },

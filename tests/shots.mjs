@@ -205,7 +205,7 @@ await page.evaluate(() => window.__fcw.simulate(2.5));
 await page.waitForTimeout(600);
 await shot(page, out, '24-rain.png');
 await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.match.celebration = 'slide'; });
-await page.evaluate(() => window.__fcw.simulate(2.3));
+await page.evaluate(() => window.__fcw.simulate(1.35));
 await page.waitForTimeout(300);
 await page.evaluate(() => {
   const s = window.__fcw.match.goalScorer;
@@ -373,7 +373,52 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(800);
 await shot(page, out, '35-fist-pump.png');
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(900);
+
+// 24. career club tab (v1.6)
+await page.click('[data-action="season"]');
+await waitScreen('screen-season');
+await page.waitForTimeout(500);
+await page.click('[data-stab="club"]');
+await page.waitForTimeout(700);
+await shot(page, out, '38-career-club.png');
+await page.click('#btn-season-back');
+await page.waitForTimeout(600);
+
+// 25. ultimate team (v1.6)
+await page.click('[data-action="ultimate"]');
+await waitScreen('screen-ultimate');
+await page.waitForTimeout(800);
+await shot(page, out, '36-ultimate.png');
+await page.click('[data-pack="silver"]');
+await page.waitForTimeout(1200);
+await shot(page, out, '37-pack-open.png');
+await page.click('#btn-ut-reveal-ok');
+await page.waitForTimeout(500);
+await page.click('#btn-ut-back');
+await page.waitForTimeout(600);
+
+// 26. new player models closeup (v1.6)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(700);
+await page.evaluate(() => window.__fcw.simulate(2.6));
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.photo([-5.2, 1.9, 5.2], [0, 1.05, 0]));
+await page.waitForTimeout(1800);
+await shot(page, out, '40-models.png');
 await page.evaluate(() => window.__fcw.photo(null));
+await page.waitForTimeout(500);
+
+// 27. goal replay (v1.6)
+await page.evaluate(() => window.__fcw.simulate(1.2));
+await page.evaluate(() => window.__fcw.forceGoal(1));
+await page.evaluate(() => window.__fcw.simulate(2.6));
+await page.waitForFunction(() => window.__fcw.replay && window.__fcw.replay.active === true, null, { timeout: 15000 });
+await page.waitForTimeout(1000);
+await shot(page, out, '39-replay.png');
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

@@ -1,12 +1,25 @@
-# FC Wraith
+# WRAITH FC
 
-**Pocket football. Full stadium.** A fast 5v5 football game that runs in the browser. No install, no download, no outside assets.
+**Pocket football. Full stadium.** A fast 5v5 football game that runs in the browser. No install, no download, no outside assets. The repo is still called `fc-wraith`.
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 8): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 9): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
-![FC Wraith](docs/renders/01-menu.png)
+![WRAITH FC](docs/renders/01-menu.png)
+
+## What is new in v1.6.0
+
+- **New name: WRAITH FC.** New title, logo mark WFC, menu, HUD, version file and docs.
+- **New player models.** Smooth bodies and faces, real proportions, clean kits with numbers, socks, boots, hair styles, gloves for the keeper and a captain armband. No more block look.
+- **New animations.** A real run cycle, a kick with wind up and follow through, a full stretch dive for the keeper, celebrations with weight, and smooth blending between every pose.
+- **More graphics.** A richer grass texture, a WRAITH FC sign on the stands, fan flags, a film grade pass (vignette, contrast, grain) and a TV style scoreboard with a LIVE pill and a channel bug.
+- **Ultimate Team.** Open bronze, silver and gold packs, collect 120 cards, build a five player squad, grow chemistry, sell spare cards, earn coins in matches and play Ultimate Team matches.
+- **Complete career mode.** Seasons, contracts with wages, training focus every round, an academy with young prospects, money in and out every round, board objectives with rewards, board trust, transfer offers from other clubs, injuries, form, awards (Golden Boot and MVP) and a history of every season.
+- **Goal replays.** Every goal is shown again from a low tracking camera with a REPLAY badge.
+- **Spin move.** Hold sprint and press skill to do a full roulette and leave defenders behind.
+- **Aim marker.** Penalties and free kicks show where you are aiming on the goal.
+- **Better input.** Gamepads are polled on a fast timer so quick taps are never lost, and touch taps are latched too.
 
 ## What is in the game
 
@@ -18,22 +31,23 @@ How it grew (stage 1 to 8): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 - **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
 - **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
 - **Fouls and free kicks**: a late slide that hits a player away from the ball is a foul. The ref blows the whistle, the crowd boos, and the other team gets a free kick.
-- **Seven ways to play**:
+- **Nine ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
-  - **League season**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. The table updates after every round and the other matches are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your squad grows after every match: young players and scorers grow more. At the end of the season you get prize money and a transfer window: sign new players and sell players to make money. Your season is saved in the browser.
+  - **Ultimate Team**: open packs with coins, collect cards from all 12 clubs, build a squad with chemistry, sell spare cards and play matches for more coins. Your club, squad and coins are saved in the browser.
+  - **Career mode**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Between rounds pick a training focus, renew contracts, promote academy kids and watch the money. The board sets three objectives with rewards. At the end of the season you get prize money, awards, transfer offers and a transfer window. Every season goes into your history. Your career is saved in the browser.
   - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser. Press **PLAY ONLINE** in any round and quick match finds a real player for that match. Win and you go through in your cup.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
   - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
   - **Practice**: a penalty shootout (best of five, then sudden death) and free kick practice (a wall of three, a new spot every time).
-- **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
+- **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Hold SPRINT and press SKILL to do a full spin move (roulette). Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
 - **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches. In the league season your squad has five players with rating, age, goals and matches. Players grow after every match and you sign and sell players in the transfer window.
 - **Trophies and rewards**: 20 trophies to win in the CAREER screen. Every match and every trophy gives XP and levels up your profile. Some trophies unlock new match balls: GOLD for your first win, NEON for 10 stepovers and EMBER for the cup. Pick your ball in the TROPHIES tab. The result screen shows your XP, new trophies and the star player of the match.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
 - **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
-- **Goal show**: goal camera that zooms in on the scorer, confetti, fireworks over the stands, net ripple, a white goal flash, screen shake and a GOAL banner with the scorer and the minute. The scorer celebrates with a corner run, a knee slide, a team group hug, a jump, a fist pump or a spin. Players watch the ball, lean into a sprint, jump for headers and put their hands on their knees when they are tired. The camera swoops in at kick off and opens up near the goal.
-- **HUD**: scoreboard, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using.
+- **Goal show**: goal camera that zooms in on the scorer, confetti, fireworks over the stands, net ripple, a white goal flash, screen shake and a GOAL banner with the scorer and the minute. Then a **replay** shows the goal again from a low tracking camera with a REPLAY badge. The scorer celebrates with a corner run, a knee slide, a team group hug, a jump, a fist pump or a spin. Players watch the ball, lean into a sprint, jump for headers and put their hands on their knees when they are tired. The camera swoops in at kick off and opens up near the goal.
+- **TV style HUD**: a broadcast scoreboard with a WFC channel bug, a LIVE pill, team color strips, a score pop on every goal, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using. Penalties and free kicks show an aim marker on the goal.
 - **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
 
 ## Controls
@@ -45,6 +59,7 @@ How it grew (stage 1 to 8): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 | Shoot (hold for power) | K | . | B / ○ | SHOOT |
 | Through ball (filtered pass) | L or E | / | Y / △ | THRU |
 | Skill move (stepover) | C or V | M | R3 | SKILL |
+| Spin move (sprint + skill) | Shift + C | R-Shift + M | RT + R3 | RUN + SKILL |
 | Cross (with ball) | X or F | ; | X / □ | SLIDE (turns into CROSS) |
 | Slide tackle (no ball) | X or F | ; | X / □ | SLIDE |
 | Switch player | Q or Tab | ' | LB / RB (L1 / R1) | SWAP |
@@ -103,6 +118,18 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Online cup](docs/renders/34-online-cup.png) | ![Fist pump](docs/renders/35-fist-pump.png) |
 
+| Ultimate Team | Pack opening |
+|---|---|
+| ![Ultimate Team](docs/renders/36-ultimate.png) | ![Pack opening](docs/renders/37-pack-open.png) |
+
+| Career club | Goal replay |
+|---|---|
+| ![Career club](docs/renders/38-career-club.png) | ![Goal replay](docs/renders/39-replay.png) |
+
+| New player models |
+|---|
+| ![Player models](docs/renders/40-models.png) |
+
 ## Play online
 
 1. Click **ONLINE 1v1** and type your name. It shows on the board.
@@ -132,12 +159,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, online, quick match, online cup
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, online, quick match, online cup
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online`, `ONLY=quick` or `ONLY=onlinecup`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=ultimate`, `ONLY=career`, `ONLY=replay`, `ONLY=online`, `ONLY=quick` or `ONLY=onlinecup`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -153,11 +180,11 @@ This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and 
 
 ## How it is built
 
-- **Rendering**: Three.js (WebGL). ACES tone mapping, soft shadows, bloom on high quality. Low quality turns bloom off and lowers the shadow map.
+- **Rendering**: Three.js (WebGL). ACES tone mapping, soft shadows, bloom and a film grade pass (vignette, contrast, grain) on high quality. Low quality turns the composer off and lowers the shadow map.
 - **Simulation**: `src/match.js` runs at a fixed 60 Hz step. Players steer with acceleration and turn limits. AI reads roles, ball position and pressure to press, mark, pass, shoot or clear.
 - **Ball**: `src/physics.js` is plain math with no rendering, so it is easy to test.
-- **Players**: low-poly models built from simple shapes in `src/player.js`, with a run cycle, kick, slide, dive and celebration made in code.
-- **Stadium**: `src/stadium.js` draws the pitch texture, goals, boards, stands, crowd (one instanced mesh with a small shader), floodlights and big screen.
+- **Players**: smooth models built from clean shapes in `src/player.js` (cached materials and textures), with a face texture, hair styles, kits, boots and gloves. Poses blend into each other for smooth motion: run cycle, kick with follow through, volley, header, slide, dive, spin move and six celebrations.
+- **Stadium**: `src/stadium.js` draws the grass texture, goals, boards, stands, crowd (one instanced mesh with a small shader), fan flags, the WRAITH FC stand sign, floodlights and big screen.
 - **Sound**: `src/audio.js` makes music, crowd and effects with WebAudio. No audio files.
 - **Online**: `worker/index.js` has a Durable Object per room that relays messages, a Lobby Durable Object that pairs quick match players, and a Board Durable Object that keeps the top 50 players. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots. A player who reconnects replaces their old socket, so the match goes on. The client retries with a short backoff and pings the room to keep the link alive.
 - **UI**: plain HTML, CSS and DOM. Fonts are Barlow and Barlow Condensed (SIL Open Font License), stored in `public/fonts`.
@@ -180,8 +207,9 @@ src/
   menu.js           main menu, team select, pause, result
   net.js            online client, interpolation, room lobby
   cup.js            cup run: draw, rounds, AI results, penalties
-  season.js         league season: fixtures, table, promotion, relegation, transfers
-  squad.js          squad, player growth, transfer market and prize money
+  season.js         career mode: fixtures, table, promotion, objectives, training, contracts, academy, offers, history
+  squad.js          squad, player growth, contracts, wages, academy, transfer market and prize money
+  ultimate.js       ultimate team: cards, packs, squad, chemistry, coins
   practice.js       penalty shootout and free kick practice logic
   achievements.js   trophies, XP, levels and match ball rewards
   career.js         career stats saved in the browser
@@ -192,7 +220,7 @@ src/
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.5)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.6)
 ```
 
 ## License

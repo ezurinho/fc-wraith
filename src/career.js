@@ -9,6 +9,7 @@ export function emptyStats() {
     penaltyWins: 0, freekickGoals: 0, freekickShots: 0,
     onlineWins: 0, onlineMatches: 0, onlineCupWins: 0,
     transfers: 0, hatTricks: 0, streak: 0, bestStreak: 0,
+    utWins: 0, utMatches: 0, packs: 0,
     themes: {},
   };
 }
@@ -74,6 +75,17 @@ function withStats(career, fn) {
 
 export function recordTransfer(career) {
   return withStats(career, (s) => { s.transfers++; });
+}
+
+export function recordUt(career, win) {
+  return withStats(career, (s) => {
+    s.utMatches++;
+    if (win) s.utWins++;
+  });
+}
+
+export function recordPack(career) {
+  return withStats(career, (s) => { s.packs++; });
 }
 
 export function recordPenaltyWin(career) {

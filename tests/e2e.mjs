@@ -1,4 +1,4 @@
-// End to end tests in a headless browser: solo, gameplay, season, themes, skills, practice, cup, gamepad, local 2P, touch, online, quick match.
+// End to end tests in a headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, online, quick match.
 // Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -254,6 +254,7 @@ if (!ONLY || ONLY === 'gameplay') await step('gameplay: sprint stamina, cross, f
   await page.keyboard.down('KeyX');
   await page.waitForTimeout(120);
   await page.keyboard.up('KeyX');
+  await page.waitForFunction(() => window.__fcw.match.carrier === null, null, { timeout: 5000 });
   s = await snap(page);
   assert.equal(s.carrier, -1, 'ball leaves the foot on cross');
   assert.ok(s.crossTarget, 'cross target set');
@@ -281,6 +282,7 @@ if (!ONLY || ONLY === 'gameplay') await step('gameplay: sprint stamina, cross, f
   await page.keyboard.down('KeyX');
   await page.waitForTimeout(140);
   await page.keyboard.up('KeyX');
+  await page.waitForFunction(() => window.__fcw.match.freekick, null, { timeout: 5000 });
   s = await snap(page);
   assert.ok(s.freekick, 'free kick given');
   assert.equal(s.freekick.team, 1, 'free kick for the fouled team');
@@ -990,6 +992,190 @@ if (!ONLY || ONLY === 'touch') await step('touch: joystick moves and buttons pas
   await page.waitForTimeout(350);
   s = await snap(page);
   assert.ok(s.stats[0].shots > shots0, 'touch shoot button shot the ball');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+
+// ============================================================
+// 1.6.0: ULTIMATE TEAM, CAREER CLUB TAB, GOAL REPLAY
+// ============================================================
+if (!ONLY || ONLY === 'ultimate') await step('ultimate team: open a pack, build the squad, play a match, earn coins', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  assert.ok((await page.locator('#screen-menu .title').textContent()).replace(/\s+/g, ' ').includes('WRAITH'), 'new game name on the menu');
+  await page.click('[data-action="ultimate"]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#screen-ultimate').isVisible(), true, 'ultimate screen visible');
+  assert.equal(await page.locator('.ut-slot').count(), 5, 'five squad slots');
+  assert.ok((await page.locator('#ut-step').textContent()).includes('COINS 500'), 'starts with 500 coins');
+  assert.equal(await page.locator('.ut-card.gold').count(), 5, 'starter squad is all gold');
+  // open a bronze pack
+  await page.click('[data-pack="bronze"]');
+  await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
+  assert.equal(await page.locator('.ut-reveal-item').count(), 3, 'three cards in the pack');
+  await page.click('#btn-ut-reveal-ok');
+  await page.waitForTimeout(300);
+  let ut = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(ut.coins, 400, 'pack costs 100 coins');
+  assert.equal(ut.cards.length, 8, 'three new cards in the club');
+  assert.equal(ut.packs, 1, 'pack counter');
+  // pick a new card for its slot
+  const pick = await page.evaluate(() => {
+    const st = window.__fcw.ultimate;
+    const id = st.cards.find((c) => !st.squad.includes(c));
+    window.__fcw.utPick(id);
+    return id;
+  });
+  await page.waitForTimeout(300);
+  ut = await page.evaluate(() => window.__fcw.ultimate);
+  assert.ok(ut.squad.includes(pick), 'new card went into the squad');
+  // sell a spare card
+  const coinsBefore = ut.coins;
+  const spare = ut.cards.find((c) => !ut.squad.includes(c));
+  await page.evaluate((id) => window.__fcw.utSell(id), spare);
+  await page.waitForTimeout(200);
+  ut = await page.evaluate(() => window.__fcw.ultimate);
+  assert.ok(ut.coins > coinsBefore, 'selling a card gives coins');
+  // auto fill and play a match
+  await page.evaluate(() => window.__fcw.utAuto());
+  await page.waitForTimeout(200);
+  await page.click('#btn-ut-play');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__fcw.app.matchMode), 'ut', 'ultimate match started');
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('ULTIMATE'), 'hud shows ultimate team');
+  await sim(page, 2.5);
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await page.evaluate(() => window.__fcw.simulate(0.2));
+  await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  assert.equal(await page.locator('#result-kicker').textContent(), 'ULTIMATE TEAM', 'result kicker');
+  assert.ok((await page.locator('#result-note').textContent()).includes('coins'), 'result shows coins');
+  const after = await page.evaluate(() => ({ ut: window.__fcw.ultimate, career: window.__fcw.career.stats }));
+  assert.ok(after.ut.coins > ut.coins, 'win gives coins');
+  assert.equal(after.ut.wins, 1, 'win counted');
+  assert.equal(after.career.utWins, 1, 'career counts ultimate wins');
+  assert.equal(after.career.packs, 1, 'career counts packs');
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__fcw.app.state), 'ultimate', 'back to ultimate team');
+  // saved in the browser
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  const saved = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(saved.coins, after.ut.coins, 'coins saved');
+  assert.equal(saved.wins, 1, 'wins saved');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+if (!ONLY || ONLY === 'career') await step('career mode: club tab, training, contracts, academy, season end, history', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="season"]');
+  await page.waitForTimeout(400);
+  await page.click('#btn-season-start');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#season-tabs').isVisible(), true, 'career tabs visible');
+  assert.equal(await page.locator('.obj-row').count(), 3, 'three board objectives');
+  // club tab
+  await page.click('[data-stab="club"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.club-grid').isVisible(), true, 'club tab visible');
+  assert.equal(await page.locator('.train-btn').count(), 4, 'four training focuses');
+  assert.equal(await page.locator('.acad-row').count(), 2, 'two academy kids');
+  // training
+  const r0 = await page.evaluate(() => window.__fcw.season.squad[4].rating);
+  await page.click('[data-train="attack"]');
+  await page.waitForTimeout(300);
+  let s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.trained, 'attack', 'training focus saved');
+  assert.ok(s.squad[4].rating > r0, 'forward grew with attack training');
+  assert.equal(await page.locator('.train-btn:disabled').count(), 4, 'training locked for the round');
+  // renew a contract
+  const budget0 = s.budget;
+  await page.click('[data-renew="0"]');
+  await page.waitForTimeout(300);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.squad[0].contract, 3, 'contract renewed');
+  assert.ok(s.budget < budget0, 'renewal costs money');
+  // promote an academy kid
+  const prName = s.academy[0].name;
+  await page.click('[data-promote]');
+  await page.waitForTimeout(300);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.academy.length, 1, 'one kid left in the academy');
+  assert.ok(s.squad.some((p) => p.name === prName), 'kid joined the squad');
+  // play the season: win every round
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(() => window.__fcw.startSeasonMatch());
+    await page.waitForTimeout(500);
+    await sim(page, 2.5);
+    await page.evaluate(() => window.__fcw.forceGoal(1));
+    await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+    await page.evaluate(() => window.__fcw.simulate(0.2));
+    await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+    await page.click('#btn-rematch');
+    await page.waitForTimeout(500);
+  }
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.done, true, 'season finished');
+  assert.equal(s.history.length, 1, 'history has one season');
+  assert.ok(s.awards && s.awards.goldenBoot, 'awards saved');
+  assert.ok(s.offers.length >= 1, 'clubs sent offers');
+  assert.ok(s.market && s.market.length > 0, 'transfer window open');
+  await page.waitForTimeout(300);
+  assert.ok((await page.locator('#season-step').textContent()).includes('SEASON OVER'), 'season over header');
+  // accept an offer from the league tab
+  const offersBefore = s.offers.length;
+  await page.click('[data-accept]');
+  await page.waitForTimeout(300);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.offers.length, offersBefore - 1, 'offer accepted');
+  // history in the club tab
+  await page.click('[data-stab="club"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.hist-row').count(), 1, 'history row shown');
+  assert.ok((await page.locator('.hist-row').textContent()).includes('CHAMPIONS'), 'champion in history');
+  // next season keeps the story
+  await page.click('[data-stab="league"]');
+  await page.waitForTimeout(300);
+  await page.click('#btn-season-next');
+  await page.waitForTimeout(400);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.seasonNo, 2, 'season two');
+  assert.equal(s.history.length, 1, 'history kept');
+  assert.equal(s.done, false, 'new season running');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+if (!ONLY || ONLY === 'replay') await step('replay: goal shows the replay badge and a second camera, then kickoff', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.evaluate(() => window.__fcw.startMatch({ mode: 'solo' }));
+  await page.waitForTimeout(500);
+  await sim(page, 2.5);
+  await sim(page, 1.2);
+  const buf = await page.evaluate(() => window.__fcw.match.replayBuf.length);
+  assert.ok(buf > 30, 'replay buffer fills during play');
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await sim(page, 1.6);
+  await page.waitForFunction(() => window.__fcw.replay && window.__fcw.replay.active === true, null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => document.getElementById('replay-badge').classList.contains('show')), true, 'replay badge visible');
+  assert.ok((await page.locator('#replay-badge').textContent()).includes('REPLAY'), 'badge text');
+  assert.equal(await page.evaluate(() => window.__fcw.match.phase), 'goal', 'still in goal phase');
+  await sim(page, 1.9);
+  await page.waitForFunction(() => window.__fcw.replay === null, null, { timeout: 15000 });
+  assert.equal(await page.evaluate(() => document.getElementById('replay-badge').classList.contains('show')), false, 'badge hidden after the replay');
+  await page.waitForFunction(() => window.__fcw.match.phase === 'kickoff', null, { timeout: 8000 });
+  assert.equal(await page.evaluate(() => window.__fcw.replay), null, 'replay cleared on kickoff');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }

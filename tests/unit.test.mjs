@@ -1,7 +1,7 @@
 // Unit tests for physics, match rules, AI and input mapping. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION } from '../src/config.js';
+import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME } from '../src/config.js';
 import { createBall, stepBall } from '../src/physics.js';
 import { Match } from '../src/match.js';
 import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
@@ -9,7 +9,8 @@ import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
 import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, CAREER_KEY } from '../src/career.js';
 import { emptyProfile, loadProfile, saveProfile, xpForLevel, levelInfo, addXp, matchXp, trophyList, checkTrophies, setBall, TROPHIES, BALLS, PROFILE_KEY } from '../src/achievements.js';
-import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost } from '../src/season.js';
+import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, SEASON_KEY } from '../src/season.js';
+import { allCards, newUltimate, loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, teamRating, chemistry, utBoost, recordUtMatch, sellCard } from '../src/ultimate.js';
 import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
 
@@ -1222,4 +1223,180 @@ test('career: volley goals from the goal log', () => {
   assert.equal(volleyGoalsFromLog(log, 0), 2);
   assert.equal(volleyGoalsFromLog(log, 1), 1);
   assert.equal(volleyGoalsFromLog(null, 0), 0);
+});
+
+// ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
+test('config: game name and version 1.6.0', () => {
+  assert.equal(VERSION, '1.6.0');
+  assert.equal(GAME_NAME, 'WRAITH FC');
+});
+
+test('ultimate: cards, packs, squad, chemistry and coins', () => {
+  const cards = allCards();
+  assert.equal(cards.length, 120, 'ten cards per club');
+  const roles = new Set(cards.map((c) => c.role));
+  assert.deepEqual([...roles].sort(), ['DEF', 'FWD', 'GK', 'MID']);
+  for (const c of cards) {
+    assert.ok(c.rating >= 60 && c.rating <= 94);
+    assert.equal(c.tier, c.rating >= 80 ? 'gold' : c.rating >= 70 ? 'silver' : 'bronze');
+    assert.ok(c.pace > 30 && c.shoot > 30 && c.pass > 30 && c.def > 30 && c.phy > 30);
+  }
+  let st = newUltimate();
+  assert.equal(st.coins, 500);
+  assert.equal(st.squad.length, 5);
+  assert.ok(teamRating(st) > 80);
+  assert.equal(chemistry(st), 100, 'same club links give full chemistry');
+  assert.ok(utBoost(st) > 0.03);
+  const rng = makeRng(7);
+  const res = openPack(st, 'bronze', rng);
+  assert.ok(res);
+  assert.equal(res.state.coins, 400);
+  assert.equal(res.cards.length, 3);
+  assert.equal(res.state.packs, 1);
+  for (const c of res.cards) assert.ok(c.rating >= 60 && c.rating <= 73, 'bronze pack range');
+  assert.equal(res.fresh.every((f) => f === true), true, 'new cards are fresh');
+  st = res.state;
+  assert.equal(openPack(st, 'gold', rng), null, 'not enough coins');
+  const newCard = res.cards[0];
+  const slot = ['GK', 'DEF', 'DEF', 'MID', 'FWD'].indexOf(newCard.role);
+  const next = setSquadSlot(st, slot, newCard.id);
+  assert.ok(next);
+  assert.equal(next.squad[slot], newCard.id);
+  assert.equal(setSquadSlot(st, slot === 0 ? 4 : 0, newCard.id), null, 'wrong role is rejected');
+  const filled = autoFill(st);
+  assert.equal(filled.squad.length, 5);
+  assert.ok(teamRating(filled) >= teamRating(st));
+  const spare = st.cards.find((id) => !st.squad.includes(id));
+  const sold = sellCard(st, spare);
+  assert.ok(sold);
+  assert.ok(sold.coins > 0);
+  assert.equal(sold.state.cards.includes(spare), false);
+  assert.equal(sellCard(st, st.squad[0]), null, 'squad cards cannot be sold');
+  const win = recordUtMatch(st, 3, 1);
+  assert.equal(win.coins, 120);
+  assert.equal(win.win, true);
+  assert.equal(win.state.wins, 1);
+  assert.equal(win.state.matches, 1);
+  const draw = recordUtMatch(st, 1, 1);
+  assert.equal(draw.win, false);
+  assert.equal(draw.coins, 50);
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  saveUltimate(st, storage);
+  const loaded = loadUltimate(storage);
+  assert.equal(loaded.coins, st.coins);
+  assert.deepEqual(loaded.squad, st.squad);
+  assert.equal(loadUltimate({ getItem: () => null }).coins, 500);
+});
+
+test('career: training, contracts, academy, offers, money and history', () => {
+  const rng = makeRng(11);
+  let s = newSeason(0, 'night', rng);
+  assert.equal(s.objectives.length, 3);
+  assert.equal(s.academy.length, 2);
+  assert.equal(s.reputation, 40);
+  assert.ok(s.squad.every((p) => p.contract >= 2 && p.wage > 0 && p.form === 60 && p.injury === 0));
+  const before = s.squad.map((p) => p.rating);
+  const t = seasonTrain(s, 'attack');
+  assert.ok(t);
+  assert.equal(t.trained, 'attack');
+  assert.equal(seasonTrain(t, 'defense'), null, 'only one focus per round');
+  assert.ok(t.squad[4].rating > before[4], 'the forward grows with attack training');
+  s = t;
+  const budget0 = s.budget;
+  const r = seasonRenew(s, 0);
+  assert.ok(r);
+  assert.equal(r.squad[0].contract, 3);
+  assert.ok(r.budget < budget0);
+  s = r;
+  const pr = s.academy[0];
+  const p = seasonPromote(s, pr.id);
+  assert.ok(p);
+  assert.equal(p.academy.length, 1);
+  assert.ok(p.squad.some((x) => x.name === pr.name));
+  s = p;
+  const startBudget = s.budget;
+  let guard = 0;
+  while (!s.done && guard++ < 10) {
+    const res = finishSeasonRound(s, 2, 1, rng, { scorers: [{ name: s.squad[4].name, goals: 2 }] });
+    s = res.season;
+  }
+  assert.equal(s.done, true);
+  assert.equal(s.history.length, 1);
+  assert.ok(s.awards && s.awards.goldenBoot && s.awards.mvp);
+  assert.ok(s.finances.income > 0 && s.finances.wages > 0);
+  assert.ok(s.budget > startBudget, 'prizes and rewards grow the budget');
+  assert.ok(s.market && s.market.length > 0, 'transfer window opens');
+  assert.ok(s.offers.length >= 1, 'clubs send offers');
+  const offer = s.offers[0];
+  const acc = seasonAcceptOffer(s, offer.id, rng);
+  assert.ok(acc);
+  assert.ok(acc.budget > s.budget);
+  assert.equal(acc.offers.length, s.offers.length - 1);
+  if (acc.offers.length) {
+    const rej = seasonRejectOffer(acc, acc.offers[0].id);
+    assert.ok(rej);
+    assert.equal(rej.offers.length, acc.offers.length - 1);
+  }
+  const next = startNextSeason(s, rng);
+  assert.equal(next.seasonNo, 2);
+  assert.equal(next.history.length, 1);
+  assert.equal(next.reputation, s.reputation);
+  assert.equal(next.trained, null);
+  assert.equal(next.offers.length, 0);
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  const old = {
+    club: 0, division: 'night', seasonNo: 1, round: 0, teams: [0, 1, 2, 3, 4, 5],
+    fixtures: [[[0, 1], [2, 3], [4, 5]]],
+    table: [0, 1, 2, 3, 4, 5].map((c) => ({ club: c, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 })),
+    results: [], done: false, outcome: '', position: -1, nextDivision: 'night', history: [],
+    squad: newSquad(0, rng).map((p) => ({ name: p.name, role: p.role, rating: p.rating, age: p.age, goals: 0, apps: 0, growth: 0 })),
+    budget: 100, market: null, window: false, transfers: [], growth: [],
+  };
+  storage.setItem(SEASON_KEY, JSON.stringify(old));
+  const loaded = loadSeason(storage);
+  assert.equal(loaded.objectives.length, 3);
+  assert.equal(loaded.academy.length, 2);
+  assert.equal(loaded.reputation, 40);
+  assert.ok(loaded.squad.every((x) => x.contract >= 2 && x.wage > 0 && x.form === 60));
+});
+
+test('match: replay buffer keeps the last frames and the goal saves a replay', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 120, humanTeams: [true, false], rng: makeRng(3) });
+  run(m, 2.5);
+  assert.equal(m.phase, 'play');
+  run(m, 1.0);
+  assert.ok(m.replayBuf.length > 30, 'replay buffer fills during play');
+  assert.ok(m.replayBuf.length <= 150, 'replay buffer is capped');
+  const f = m.replayBuf[m.replayBuf.length - 1];
+  assert.equal(f.p.length, 10, 'ten players per frame');
+  assert.equal(f.b.length, 3);
+  assert.ok(f.p[0].length >= 8, 'frame keeps state time for the pose');
+  m.ball.z = PITCH.halfL + 0.6; m.ball.x = 0.5; m.lastTouch = m.teams[0].players[4];
+  m.onGoal(1);
+  assert.equal(m.phase, 'goal');
+  assert.ok(m.replay && m.replay.length > 20, 'goal saves the replay');
+  assert.ok(m.replay.length <= 140);
+  run(m, 4.0);
+  assert.equal(m.phase, 'kickoff', 'goal phase ends and kickoff starts');
+  assert.equal(m.replay, null, 'replay clears on kickoff');
+});
+
+test('match: sprint plus skill does a spin move (roulette)', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 120, humanTeams: [true, false], rng: makeRng(5) });
+  run(m, 2.5);
+  const p = m.teams[0].players[4];
+  m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
+  m.teams[1].players[1].x = p.x + 0.5; m.teams[1].players[1].z = p.z + 1.2;
+  const ok = m.skillMove(m.teams[0], { moveX: 0, moveY: 1, sprint: true });
+  assert.equal(ok, true);
+  assert.equal(p.state, 'roulette');
+  assert.equal(m.teams[1].players[1].state, 'stunned');
+  assert.ok(Math.hypot(p.vx, p.vz) > 9, 'spin move is fast');
+  run(m, 0.5);
+  assert.notEqual(p.state, 'roulette', 'spin move ends');
+  p.skillCd = 0; m.carrier = p;
+  assert.equal(m.skillMove(m.teams[0], { moveX: 0, moveY: 1 }), true);
+  assert.equal(p.state, 'skill');
 });

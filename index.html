@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>FC Wraith — Pocket Football</title>
-  <meta name="description" content="FC Wraith is a fast 3D football game that runs in your browser. Play solo, with a friend on one screen, or online with a room code." />
+  <title>WRAITH FC — Pocket Football</title>
+  <meta name="description" content="WRAITH FC is a fast 3D football game that runs in your browser. Play solo, build an Ultimate Team, run a full career, share the keyboard, or beat a friend online." />
   <meta name="theme-color" content="#060a12" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a12'/%3E%3Cpath d='M14 18h10l8 16 8-16h10L36 50h-8z' fill='%23c8ff2e'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <canvas id="stage" aria-label="FC Wraith game view"></canvas>
+  <canvas id="stage" aria-label="WRAITH FC game view"></canvas>
   <div id="vignette"></div>
   <div id="goal-flash"></div>
 
@@ -20,17 +20,21 @@
     <div id="hud" class="hidden">
       <div class="hud-top">
         <div class="hud-mode"><span class="dot"></span><span id="hud-mode-text">1 PLAYER · PRO</span></div>
-        <div class="scoreboard">
-          <div class="sb-team">
-            <span class="sb-crest" id="sb-crest-home"></span>
-            <span class="sb-name" id="sb-name-home">WRAITH</span>
+        <div class="sb-wrap">
+          <div class="sb-bug"><b>WFC</b><span>WRAITH FC</span></div>
+          <div class="sb-live"><i></i>LIVE</div>
+          <div class="scoreboard">
+            <div class="sb-team">
+              <span class="sb-crest" id="sb-crest-home"></span>
+              <span class="sb-name" id="sb-name-home">WRAITH</span>
+            </div>
+            <div class="sb-score"><span id="sb-score-home">0</span><i>:</i><span id="sb-score-away">0</span></div>
+            <div class="sb-team right">
+              <span class="sb-name" id="sb-name-away">HARBOR</span>
+              <span class="sb-crest" id="sb-crest-away"></span>
+            </div>
+            <div class="sb-clock"><span id="sb-time">0:00</span><span id="sb-half">1ST HALF</span></div>
           </div>
-          <div class="sb-score"><span id="sb-score-home">0</span><i>:</i><span id="sb-score-away">0</span></div>
-          <div class="sb-team right">
-            <span class="sb-name" id="sb-name-away">HARBOR</span>
-            <span class="sb-crest" id="sb-crest-away"></span>
-          </div>
-          <div class="sb-clock"><span id="sb-time">0:00</span><span id="sb-half">1ST HALF</span></div>
         </div>
         <div class="hud-btns">
           <button id="btn-mute" class="icon-btn" title="Sound on or off" aria-label="Sound">♪</button>
@@ -52,6 +56,7 @@
         <div class="minimap-wrap"><canvas id="minimap" width="180" height="120"></canvas></div>
       </div>
 
+      <div class="replay-badge" id="replay-badge"><span class="rb-dot"></span>REPLAY</div>
       <div class="hints" id="hints"></div>
       <div class="center-overlay" id="center-overlay"></div>
       <div class="toast" id="toast"></div>
@@ -74,13 +79,13 @@
     <section id="screen-menu" class="screen">
       <div class="menu-left">
         <div class="brand-row">
-          <span class="brand-mark">FCW</span>
+          <span class="brand-mark">WFC</span>
           <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.5.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
-          <h1 class="title"><span>FC</span><em>WRAITH</em></h1>
-          <p class="tagline">Fast 5v5 football in your browser. Cross, sprint, slide and score. Play solo, win the league, share the keyboard, or beat a friend online. Win trophies and unlock new balls.</p>
+          <h1 class="title"><span>WRAITH</span><em>FC</em></h1>
+          <p class="tagline">Fast 5v5 football in your browser. Open packs in Ultimate Team, run a full career with transfers and contracts, share the keyboard, or beat a friend online. Win trophies and unlock new balls.</p>
         </div>
         <nav class="menu-list" aria-label="Main menu">
           <button class="menu-btn" data-action="solo">
@@ -88,38 +93,43 @@
             <span class="mb-text"><span class="mb-title">SOLO MATCH</span><span class="mb-sub">Play against the computer</span></span>
             <span class="mb-arrow">→</span>
           </button>
-          <button class="menu-btn" data-action="season">
+          <button class="menu-btn" data-action="ultimate">
             <span class="mb-num">02</span>
-            <span class="mb-text"><span class="mb-title">LEAGUE SEASON</span><span class="mb-sub">Table, promotion and relegation</span></span>
+            <span class="mb-text"><span class="mb-title">ULTIMATE TEAM</span><span class="mb-sub">Packs, chemistry, coins and dream squads</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="season">
+            <span class="mb-num">03</span>
+            <span class="mb-text"><span class="mb-title">CAREER MODE</span><span class="mb-sub">Seasons, contracts, academy and history</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="cup">
-            <span class="mb-num">03</span>
+            <span class="mb-num">04</span>
             <span class="mb-text"><span class="mb-title">CUP RUN</span><span class="mb-sub">Knockout cup, vs computer or online</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="local">
-            <span class="mb-num">04</span>
+            <span class="mb-num">05</span>
             <span class="mb-text"><span class="mb-title">LOCAL 2P</span><span class="mb-sub">Two players, one screen</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="online">
-            <span class="mb-num">05</span>
+            <span class="mb-num">06</span>
             <span class="mb-text"><span class="mb-title">ONLINE 1v1</span><span class="mb-sub">Quick match, room code, ranking</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="stats">
-            <span class="mb-num">06</span>
+            <span class="mb-num">07</span>
             <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Record, trophies and top scorer</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="practice">
-            <span class="mb-num">07</span>
+            <span class="mb-num">08</span>
             <span class="mb-text"><span class="mb-title">PRACTICE</span><span class="mb-sub">Penalties, free kicks and skills</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="controls">
-            <span class="mb-num">08</span>
+            <span class="mb-num">09</span>
             <span class="mb-text"><span class="mb-title">CONTROLS</span><span class="mb-sub">Keys, gamepad and touch</span></span>
             <span class="mb-arrow">→</span>
           </button>
@@ -170,12 +180,27 @@
       <div class="select-head">
         <button class="btn-ghost" id="btn-season-back">← BACK</button>
         <div class="select-title">
-          <div class="kicker">LEAGUE SEASON</div>
-          <h2 id="season-title">THE LEAGUE</h2>
+          <div class="kicker">CAREER MODE</div>
+          <h2 id="season-title">YOUR CLUB</h2>
         </div>
         <div class="select-step" id="season-step">6 CLUBS · 5 ROUNDS</div>
       </div>
       <div class="select-body" id="season-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ ULTIMATE TEAM ============ -->
+    <section id="screen-ultimate" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-ut-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">ULTIMATE TEAM</div>
+          <h2>BUILD YOUR DREAM SQUAD</h2>
+        </div>
+        <div class="select-step" id="ut-step">COINS 500</div>
+      </div>
+      <div class="select-body" id="ut-body">
         <!-- filled by menu.js -->
       </div>
     </section>
@@ -276,7 +301,7 @@
   </div>
 
   <div id="boot">
-    <div class="boot-mark">FCW</div>
+    <div class="boot-mark">WFC</div>
     <div class="boot-text">WARMING UP THE FLOODLIGHTS…</div>
   </div>
 

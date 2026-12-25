@@ -63,8 +63,8 @@ export class Hud {
 
   update(match, dt, teamIndex = 0) {
     const [h, a] = match.teams;
-    if (this.scoreHome.textContent !== String(h.score)) this.scoreHome.textContent = String(h.score);
-    if (this.scoreAway.textContent !== String(a.score)) this.scoreAway.textContent = String(a.score);
+    if (this.scoreHome.textContent !== String(h.score)) { this.scoreHome.textContent = String(h.score); this.popScore(this.scoreHome); }
+    if (this.scoreAway.textContent !== String(a.score)) { this.scoreAway.textContent = String(a.score); this.popScore(this.scoreAway); }
     if (match.mode === 'penalty' && match.pen) {
       const pen = match.pen;
       this.timeEl.textContent = 'PENS';
@@ -113,6 +113,13 @@ export class Hud {
       if (this.toastTimer <= 0) this.toastEl.classList.remove('show');
     }
     this.drawMinimap(match);
+  }
+
+  popScore(el) {
+    if (!el) return;
+    el.classList.remove('pop');
+    void el.offsetWidth;
+    el.classList.add('pop');
   }
 
   commentary(text) {
@@ -281,6 +288,8 @@ export class Hud {
       const down = (e) => {
         e.preventDefault();
         input.touch.held[name] = true;
+        if (!input.touch.tapped) input.touch.tapped = {};
+        input.touch.tapped[name] = true;
         input.touch.active = true;
         input.lastDevice = 'touch';
         btn.classList.add('down');

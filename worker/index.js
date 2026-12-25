@@ -1,4 +1,4 @@
-// FC Wraith online rooms. A Cloudflare Worker with one Durable Object per room.
+// WRAITH FC online rooms. A Cloudflare Worker with one Durable Object per room.
 // The room object relays messages between the host and the guest.
 // The host runs the match and sends state. The guest sends input.
 // Sockets use the hibernation API, so we always look up peers with ctx.getWebSockets().

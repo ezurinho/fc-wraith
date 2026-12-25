@@ -17,6 +17,7 @@ const health = await fetch(LIVE + '/api/health').then((r) => r.json()).catch(() 
 check(!!health && health.ok === true, 'live health', JSON.stringify(health));
 const ver = await fetch(LIVE + '/version.json').then((r) => r.json()).catch(() => null);
 check(!!ver && !!ver.version, 'live version', JSON.stringify(ver));
+check(!!ver && ver.name === 'WRAITH FC', 'live name', JSON.stringify(ver && ver.name));
 
 const browser = await launchBrowser();
 try {
@@ -32,7 +33,7 @@ try {
   check(await page.locator('#screen-menu').isVisible(), 'home: menu visible');
   check(await page.locator('canvas').count() > 0, 'home: canvas present');
   const title = await page.title();
-  check(title.includes('FC Wraith'), 'home: title', title);
+  check(title.includes('WRAITH FC'), 'home: title', title);
   await shot(page, out, 'live-home.png');
   check(errors.length === 0, 'home: no console errors', errors.slice(0, 3).join(' | '));
   await ctx.close();
@@ -46,7 +47,7 @@ try {
   const resp = await page2.goto(LIVE + '/evolution.html', { waitUntil: 'load' });
   await page2.waitForTimeout(1200);
   check(resp && resp.ok(), 'evolution: loads', String(resp && resp.status()));
-  check((await page2.title()).includes('FC Wraith'), 'evolution: title', await page2.title());
+  check((await page2.title()).includes('WRAITH FC'), 'evolution: title', await page2.title());
   const imgs = await page2.evaluate(() => Array.from(document.images).map((i) => ({ src: i.getAttribute('src'), ok: i.complete && i.naturalWidth > 0 })));
   check(imgs.length > 0 && imgs.every((i) => i.ok), 'evolution: images loaded', JSON.stringify(imgs));
   await shot(page2, out, 'live-evolution.png');

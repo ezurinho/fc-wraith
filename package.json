@@ -1,9 +1,9 @@
 {
   "name": "fc-wraith",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
-  "description": "FC Wraith - a fast 3D football game that runs in the browser.",
+  "description": "WRAITH FC - a fast 3D football game that runs in the browser.",
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node scripts/build.mjs && node scripts/serve.mjs",

@@ -74,6 +74,8 @@ export class Match {
     this.kickoffGrace = 0;
     this.events.length = 0;
     this.goalLog = [];
+    this.replayBuf = [];
+    this.replay = null;
     for (const t of this.teams) {
       t.score = 0;
       t.attackDir = t.index === 0 ? 1 : -1;
@@ -96,6 +98,8 @@ export class Match {
     this.freekick = null;
     this.crossTarget = null;
     this.crossTimer = 0;
+    this.replayBuf = [];
+    this.replay = null;
     const b = this.ball;
     b.x = 0; b.y = PITCH.ballR; b.z = 0; b.vx = b.vy = b.vz = 0; b.spin = 0; b.inNet = false; b.goalSide = 0;
     for (const team of this.teams) {
@@ -206,6 +210,20 @@ export class Match {
     }
     if (this.carrier) this.teams[this.carrier.team].stats.possession += dt;
     this.tickTimers(dt);
+    this.recordReplay();
+  }
+
+  // Keep the last two seconds of play so the goal can be shown again.
+  recordReplay() {
+    const b = this.ball;
+    const frame = { b: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2)], p: [] };
+    for (const t of this.teams) {
+      for (const pl of t.players) {
+        frame.p.push([+pl.x.toFixed(2), +pl.z.toFixed(2), +pl.yaw.toFixed(2), pl.state, +pl.animPhase.toFixed(2), +pl.vx.toFixed(2), +pl.vz.toFixed(2), +pl.stateTime.toFixed(2), pl.diveDir || 1]);
+      }
+    }
+    this.replayBuf.push(frame);
+    if (this.replayBuf.length > 150) this.replayBuf.shift();
   }
 
   tickTimers(dt) {
@@ -221,7 +239,7 @@ export class Match {
         if (p.state === 'stunned' && p.stateTime > 0.45) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'slide' && p.stateTime > 0.62) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'kick' && p.stateTime > 0.34) { p.state = 'idle'; p.stateTime = 0; }
-        if (p.state === 'skill' && p.stateTime > HUMAN.skillTime) { p.state = 'idle'; p.stateTime = 0; }
+        if ((p.state === 'skill' || p.state === 'roulette') && p.stateTime > HUMAN.skillTime) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'volley' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'header' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'dive' && p.stateTime > 0.75) { p.state = 'idle'; p.stateTime = 0; }
@@ -702,7 +720,7 @@ export class Match {
     if (mag > 1) { ix /= mag; iy /= mag; }
     const wx = iy, wz = ix; // screen up = +X (away from camera), screen right = +Z
     const hasBall = this.carrier === ctrl;
-    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'volley' || ctrl.state === 'header';
+    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'roulette' || ctrl.state === 'volley' || ctrl.state === 'header';
 
     if (input.switch && team.switchCd <= 0) {
       team.switchCd = HUMAN.switchCooldown;
@@ -774,6 +792,7 @@ export class Match {
   skillMove(team, input) {
     const p = this.carrier;
     if (!p || p.team !== team.index || p.skillCd > 0) return false;
+    const spin = !!(input && input.sprint);
     let dx = input ? (input.moveX || 0) : 0;
     let dz = input ? (input.moveY || 0) : 0;
     if (Math.hypot(dx, dz) < 0.2) {
@@ -783,31 +802,32 @@ export class Match {
     }
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;
-    p.state = 'skill';
+    p.state = spin ? 'roulette' : 'skill';
     p.stateTime = 0;
-    p.skillCd = HUMAN.skillCooldown;
-    p.vx = dx * HUMAN.skillSpeed;
-    p.vz = dz * HUMAN.skillSpeed;
+    p.skillCd = HUMAN.skillCooldown * (spin ? 1.15 : 1);
+    p.vx = dx * (spin ? 10.6 : HUMAN.skillSpeed);
+    p.vz = dz * (spin ? 10.6 : HUMAN.skillSpeed);
     p.targetYaw = Math.atan2(dx, dz);
     p.yaw = p.targetYaw;
     p.charging = false; p.charge = 0;
     p.sprint = false;
     const b = this.ball;
     b.x = p.x + dx * 0.9; b.z = p.z + dz * 0.9; b.y = PITCH.ballR;
-    b.vx = dx * 7.5; b.vz = dz * 7.5; b.vy = 0; b.spin = 0;
+    b.vx = dx * (spin ? 8.4 : 7.5); b.vz = dz * (spin ? 8.4 : 7.5); b.vy = 0; b.spin = 0;
     const opp = this.teams[1 - team.index];
+    const reach = spin ? 2.7 : 2.3;
     for (const o of opp.players) {
       if (o.idx === 0) continue;
       const d = Math.hypot(o.x - p.x, o.z - p.z);
-      if (d < 2.3 && o.state !== 'slide') {
+      if (d < reach && o.state !== 'slide') {
         o.state = 'stunned'; o.stateTime = 0;
         o.vx *= 0.2; o.vz *= 0.2; o.tvx = 0; o.tvz = 0;
         o.charging = false; o.charge = 0;
       }
     }
     team.stats.skills++;
-    this.events.push({ type: 'skill', player: p, team: team.index });
-    this.events.push({ type: 'commentary', text: pick(COMMENTARY.skill) });
+    this.events.push({ type: 'skill', player: p, team: team.index, spin });
+    this.events.push({ type: 'commentary', text: pick(spin ? COMMENTARY.roulette : COMMENTARY.skill) });
     return true;
   }
 
@@ -1253,7 +1273,7 @@ export class Match {
         tx = carrier.x + (gx / gl) * 1.1;
         tz = carrier.z + (gz / gl) * 1.1;
         sprint = true;
-        if (carrier.state === 'skill' && carrier.stateTime < 0.3) {
+        if ((carrier.state === 'skill' || carrier.state === 'roulette') && carrier.stateTime < 0.3) {
           // the feint left him behind
         } else if (Math.hypot(p.x - carrier.x, p.z - carrier.z) < 1.75 && p.tackleCd <= 0) {
           p.tackleCd = 0.75 + this.rng() * 0.5;
@@ -1425,7 +1445,7 @@ export class Match {
       p.vx *= f; p.vz *= f;
       p.sprinting = false;
       p.stamina = Math.min(1, p.stamina + PHYS.staminaRecover * dt);
-    } else if (p.state === 'skill') {
+    } else if (p.state === 'skill' || p.state === 'roulette') {
       const f = Math.exp(-2.2 * dt);
       p.vx *= f; p.vz *= f;
       p.sprinting = false;
@@ -1554,7 +1574,7 @@ export class Match {
           continue;
         }
         if (this.carrier && this.carrier.team !== p.team) continue;
-        if (b.y > 0.85 && speed > 6 && p.kickCd <= 0 && p.state !== 'kick' && p.state !== 'stunned' && p.state !== 'volley' && p.state !== 'skill' && p.state !== 'header') {
+        if (b.y > 0.85 && speed > 6 && p.kickCd <= 0 && p.state !== 'kick' && p.state !== 'stunned' && p.state !== 'volley' && p.state !== 'skill' && p.state !== 'roulette' && p.state !== 'header') {
           this.header(p, team);
           return;
         }
@@ -1644,8 +1664,9 @@ export class Match {
     this.ball.goalSide = side;
     this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1, kind: this.lastShotKind || 'shot' });
     this.lastShotKind = null;
+    this.replay = this.replayBuf.slice(-110);
     this.events.push({ type: 'goal', team: team.index, scorer, side });
-    this.events.push({ type: 'commentary', text: pick(COMMENTARY.goal) });
+    this.events.push({ type: 'commentary', text: pick(COMMENTARY.goal) + ' ' + scorer.name.toUpperCase() + '!' });
     for (const p of team.players) {
       p.state = 'celebrate'; p.stateTime = 0;
       p.charging = false; p.charge = 0;

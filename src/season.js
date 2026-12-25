@@ -1,7 +1,7 @@
-// League season: 6 clubs, 5 rounds, a table, promotion and relegation. Pure logic.
+// Career mode: league seasons, contracts, training, academy, money, objectives and history. Pure logic.
 import { CLUBS } from './config.js';
 import { aiScore } from './cup.js';
-import { newSquad, growSquad, makeMarket, signPlayer, sellPlayer, prizeMoney, squadRating, clubBaseRating, BASE_BUDGET } from './squad.js';
+import { newSquad, growSquad, makeMarket, signPlayer, sellPlayer, prizeMoney, squadRating, effectiveRating, clubBaseRating, BASE_BUDGET, wageFor, makeAcademy, makeOffers, makeProspect } from './squad.js';
 
 export const SEASON_KEY = 'fcw_season_v1';
 export const SEASON_ROUNDS = 5;
@@ -9,6 +9,13 @@ export const SEASON_ROUNDS = 5;
 export const DIVISIONS = [
   { id: 'night', name: 'NIGHT LEAGUE', tier: 1, blurb: 'The top league. Finish last and you go down.' },
   { id: 'dawn', name: 'DAWN LEAGUE', tier: 2, blurb: 'The second league. Win it and you go up.' },
+];
+
+export const TRAINING = [
+  { id: 'attack', label: 'ATTACK', blurb: 'Shooters and midfielders grow faster this round.' },
+  { id: 'defense', label: 'DEFENSE', blurb: 'Keeper and defenders grow faster this round.' },
+  { id: 'fitness', label: 'FITNESS', blurb: 'The whole squad gets a small boost and better form.' },
+  { id: 'youth', label: 'YOUTH', blurb: 'The youngest player learns a lot.' },
 ];
 
 function shuffle(arr, rng) {
@@ -29,8 +36,6 @@ export function divisionClubs(division) {
 }
 
 // Six clubs for a season: the player's club plus five from the division.
-// If the player's club is not from this division, it takes the place of the
-// weakest club in the top league or the strongest club in the second league.
 export function seasonTeams(clubIdx, division) {
   const pool = divisionClubs(division).filter((i) => i !== clubIdx);
   if (pool.length > 5) {
@@ -61,6 +66,41 @@ export function emptyRow(club) {
   return { club, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
 }
 
+// What the board wants this season.
+export function makeObjectives(division, clubIdx) {
+  const r = CLUBS[clubIdx].rating;
+  const power = (r.att + r.mid + r.def) / 3;
+  const strong = power >= 84.5;
+  const posTarget = division === 'night' ? (strong ? 3 : 4) : (strong ? 1 : 2);
+  return [
+    { id: 'pos', text: `Finish in the top ${posTarget}`, type: 'position', target: posTarget, reward: 45 },
+    { id: 'wins', text: 'Win 3 league matches', type: 'wins', target: 3, reward: 30 },
+    { id: 'goals', text: 'Score 10 league goals', type: 'goals', target: 10, reward: 25 },
+  ];
+}
+
+export function objectiveProgress(season) {
+  const objs = season.objectives || [];
+  const sorted = sortTable(season.table || []);
+  const pos = season.done ? season.position + 1 : sorted.findIndex((r) => r.club === season.club) + 1;
+  const row = (season.table || []).find((r) => r.club === season.club) || { w: 0, gf: 0 };
+  return objs.map((o) => {
+    let cur = 0;
+    let done = false;
+    let pct = 0;
+    if (o.type === 'position') {
+      done = pos > 0 && pos <= o.target;
+      pct = done ? 100 : Math.round(Math.max(0, Math.min(100, ((7 - pos) / (7 - o.target)) * 100)));
+      cur = pos > 0 ? `#${pos}` : '-';
+    } else {
+      cur = o.type === 'wins' ? row.w : row.gf;
+      done = cur >= o.target;
+      pct = Math.min(100, Math.round((cur / o.target) * 100));
+    }
+    return { ...o, cur, done, pct };
+  });
+}
+
 export function newSeason(clubIdx, division = CLUBS[clubIdx].league, rng = Math.random, opts = {}) {
   const div = DIVISIONS.some((d) => d.id === division) ? division : CLUBS[clubIdx].league;
   const teams = seasonTeams(clubIdx, div);
@@ -86,6 +126,13 @@ export function newSeason(clubIdx, division = CLUBS[clubIdx].league, rng = Math.
     window: false,
     transfers: opts.transfers || [],
     growth: [],
+    objectives: makeObjectives(div, clubIdx),
+    academy: makeAcademy(rng),
+    offers: [],
+    trained: null,
+    reputation: opts.reputation ?? 40,
+    finances: { income: 0, wages: 0, lastNet: 0 },
+    awards: null,
   };
 }
 
@@ -118,12 +165,24 @@ function applyResult(table, a, b, ga, gb) {
 // Play the player's match for the current round and simulate the other two.
 export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) {
   const fx = playerFixture(season);
-  const next = { ...season, table: season.table.map((r) => ({ ...r })), results: season.results.slice(), history: season.history.slice() };
-  if (!fx) return { season: next, outcome: season.outcome || 'safe', position: season.position, nextDivision: season.nextDivision, growth: [] };
+  const next = {
+    ...season,
+    table: season.table.map((r) => ({ ...r })),
+    results: season.results.slice(),
+    history: season.history.slice(),
+    transfers: (season.transfers || []).slice(),
+    finances: { ...(season.finances || { income: 0, wages: 0, lastNet: 0 }) },
+  };
+  if (!fx) return { season: next, outcome: season.outcome || 'safe', position: season.position, nextDivision: season.nextDivision, growth: [], notes: [] };
   const squad = season.squad || newSquad(season.club, rng);
-  const grown = growSquad(squad, { scorers: opts.scorers || [], margin: gf - ga }, rng);
+  // A tired starter may get a knock and miss the next round.
+  let injure = null;
+  const fit = squad.filter((p) => (p.injury || 0) === 0);
+  if (fit.length > 1 && rng() < 0.12) injure = fit[Math.floor(rng() * fit.length)].name;
+  const grown = growSquad(squad, { scorers: opts.scorers || [], margin: gf - ga, training: season.trained || null, injure }, rng);
   next.squad = grown.squad;
   next.growth = grown.gains;
+  next.trained = null;
   applyResult(next.table, season.club, fx.opp, gf, ga);
   for (const [a, b] of next.fixtures[season.round]) {
     if (a === season.club || b === season.club) continue;
@@ -131,7 +190,16 @@ export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) 
     applyResult(next.table, a, b, sa, sb);
   }
   next.results.push({ round: season.round, opp: fx.opp, gf, ga, home: fx.home });
+  // Money: gate and results come in, wages go out.
+  const wages = Math.round(next.squad.reduce((n, p) => n + (p.wage || wageFor(p)), 0) / 5);
+  const income = 8 + (gf > ga ? 6 : gf === ga ? 3 : 0);
+  next.finances.income += income;
+  next.finances.wages += wages;
+  next.finances.lastNet = income - wages;
+  next.budget = Math.max(0, (season.budget ?? BASE_BUDGET) + income - wages);
   next.round = season.round + 1;
+  const notes = [];
+  if (injure) notes.push(`${injure} is hurt and misses the next round.`);
   if (next.round >= next.fixtures.length) {
     next.done = true;
     const sorted = sortTable(next.table);
@@ -149,12 +217,52 @@ export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) 
     next.outcome = outcome;
     next.nextDivision = nextDivision;
     next.titles = (season.titles || 0) + (outcome === 'champion' ? 1 : 0);
-    next.history.push({ seasonNo: season.seasonNo, division: season.division, pos, pts: sorted[pos].pts, outcome });
-    next.budget = (season.budget ?? BASE_BUDGET) + prizeMoney(pos, outcome);
+    const prog = objectiveProgress({ ...next, done: true, position: pos });
+    const doneCount = prog.filter((o) => o.done).length;
+    const bonus = prog.reduce((n, o) => n + (o.done ? o.reward : 0), 0);
+    next.budget += prizeMoney(pos, outcome) + bonus;
+    next.reputation = Math.max(0, Math.min(100, (season.reputation ?? 40) + (doneCount - 1) * 5 + (outcome === 'champion' ? 10 : outcome === 'relegated' ? -10 : 0)));
+    let boot = null;
+    for (const p of next.squad) if (!boot || p.goals > boot.goals) boot = p;
+    let mvp = null;
+    for (const p of next.squad) if (!mvp || p.rating > mvp.rating) mvp = p;
+    next.awards = {
+      goldenBoot: boot ? { name: boot.name, goals: boot.goals } : null,
+      mvp: mvp ? { name: mvp.name, rating: mvp.rating } : null,
+      objectives: doneCount,
+      objectiveBonus: bonus,
+    };
+    // Contracts lose one year. Players with no years left leave and a kid takes the place.
+    const leaves = [];
+    const squad2 = next.squad.map((p) => ({ ...p }));
+    const acad = (next.academy || []).slice();
+    for (let i = 0; i < squad2.length; i++) {
+      const p = squad2[i];
+      const c = (p.contract ?? 2) - 1;
+      if (c > 0) { p.contract = c; continue; }
+      leaves.push({ name: p.name, role: p.role });
+      let kidIdx = acad.findIndex((x) => x.role === p.role);
+      let kid;
+      if (kidIdx >= 0) { kid = acad[kidIdx]; acad.splice(kidIdx, 1); }
+      else { const pr = makeProspect(rng, p.role); kid = { ...pr, rating: Math.max(52, Math.round(p.rating - 9 - rng() * 4)) }; }
+      squad2[i] = { name: kid.name, role: p.role, rating: kid.rating, age: kid.age, goals: 0, apps: 0, growth: 0, contract: 3, wage: wageFor(kid), form: 60, injury: 0, potential: kid.potential || kid.rating + 10 };
+      next.transfers.push({ type: 'out', name: p.name, role: p.role, rating: p.rating, fee: 0, free: true, seasonNo: season.seasonNo });
+    }
+    next.squad = squad2;
+    next.academy = acad.length ? acad : makeAcademy(rng);
+    if (leaves.length) notes.push(`${leaves.map((l) => l.name).join(', ')} left at the end of the contract.`);
+    next.history.push({
+      seasonNo: season.seasonNo, division: season.division, pos, pts: sorted[pos].pts, outcome,
+      champion: CLUBS[sorted[0].club].short,
+      topScorer: boot ? { name: boot.name, goals: boot.goals } : null,
+      objectives: doneCount, objectivesTotal: prog.length,
+      budget: next.budget, reputation: next.reputation,
+    });
     next.market = makeMarket(next.squad, rng);
+    next.offers = makeOffers(next.squad, rng, 1 + (rng() < 0.4 ? 1 : 0));
     next.window = true;
   }
-  return { season: next, outcome: next.outcome || 'round', position: next.position, nextDivision: next.nextDivision, growth: grown.gains };
+  return { season: next, outcome: next.outcome || 'round', position: next.position, nextDivision: next.nextDivision, growth: grown.gains, notes };
 }
 
 export function startNextSeason(season, rng = Math.random) {
@@ -165,6 +273,7 @@ export function startNextSeason(season, rng = Math.random) {
     squad: season.squad,
     budget: season.budget,
     transfers: season.transfers || [],
+    reputation: season.reputation ?? 40,
   });
 }
 
@@ -173,7 +282,7 @@ export function seasonSign(season, offerId, rng = Math.random) {
   if (!season || !season.market) return null;
   const offer = season.market.find((o) => o.id === offerId);
   if (!offer) return null;
-  const res = signPlayer(season.squad, offer, season.budget ?? 0);
+  const res = signPlayer(season.squad, offer, season.budget ?? 0, rng);
   if (!res) return null;
   return {
     ...season,
@@ -197,10 +306,94 @@ export function seasonSell(season, idx, rng = Math.random) {
   };
 }
 
-// Small speed and accuracy boost from the squad rating against the club base rating.
+// One training focus per round.
+export function seasonTrain(season, focus) {
+  if (!season || season.done || season.trained || !TRAINING.some((t) => t.id === focus)) return null;
+  const squad = season.squad.map((p) => ({ ...p }));
+  if (focus === 'attack') {
+    for (const p of squad) if (p.role === 'FWD' || p.role === 'MID') p.rating = Math.min(99, Math.round((p.rating + 0.4) * 10) / 10);
+  } else if (focus === 'defense') {
+    for (const p of squad) if (p.role === 'GK' || p.role === 'DEF') p.rating = Math.min(99, Math.round((p.rating + 0.4) * 10) / 10);
+  } else if (focus === 'fitness') {
+    for (const p of squad) {
+      p.rating = Math.min(99, Math.round((p.rating + 0.15) * 10) / 10);
+      p.form = Math.min(100, (p.form ?? 60) + 6);
+    }
+  } else if (focus === 'youth') {
+    let y = squad[0];
+    for (const p of squad) if (p.age < y.age) y = p;
+    y.rating = Math.min(99, Math.round((y.rating + 0.7) * 10) / 10);
+    y.potential = Math.min(97, (y.potential || y.rating) + 2);
+  }
+  return { ...season, squad, trained: focus };
+}
+
+// New contract for a squad player.
+export function seasonRenew(season, idx) {
+  if (!season || season.done || !season.squad || !season.squad[idx]) return null;
+  const p = season.squad[idx];
+  const cost = Math.max(8, (p.wage || wageFor(p)) * 2);
+  if ((season.budget ?? 0) < cost) return null;
+  const squad = season.squad.map((x, i) => i === idx ? { ...x, contract: 3, form: Math.min(100, (x.form ?? 60) + 5) } : x);
+  return { ...season, squad, budget: season.budget - cost };
+}
+
+// Bring an academy kid into the squad. He takes the place of the weakest player in his role.
+export function seasonPromote(season, prospectId) {
+  if (!season || !season.squad) return null;
+  const list = season.academy || [];
+  const pr = list.find((x) => x.id === prospectId);
+  if (!pr || (season.budget ?? 0) < pr.price) return null;
+  let idx = -1;
+  for (let i = 0; i < season.squad.length; i++) {
+    if (season.squad[i].role !== pr.role) continue;
+    if (idx === -1 || season.squad[i].rating < season.squad[idx].rating) idx = i;
+  }
+  if (idx === -1) return null;
+  const squad = season.squad.slice();
+  squad[idx] = { name: pr.name, role: pr.role, rating: pr.rating, age: pr.age, goals: 0, apps: 0, growth: 0, contract: 3, wage: wageFor(pr), form: 65, injury: 0, potential: pr.potential };
+  return {
+    ...season,
+    squad,
+    budget: season.budget - pr.price,
+    academy: list.filter((x) => x.id !== prospectId),
+    transfers: [...(season.transfers || []), { type: 'in', name: pr.name, role: pr.role, rating: pr.rating, price: pr.price, seasonNo: season.seasonNo, youth: true }],
+  };
+}
+
+// Accept a bid from another club for one of your players.
+export function seasonAcceptOffer(season, offerId, rng = Math.random) {
+  if (!season || !season.offers) return null;
+  const offer = season.offers.find((o) => o.id === offerId);
+  if (!offer || !season.squad || !season.squad[offer.idx]) return null;
+  const p = season.squad[offer.idx];
+  const squad = season.squad.slice();
+  const acad = (season.academy || []).slice();
+  let kidIdx = acad.findIndex((x) => x.role === p.role);
+  let kid;
+  if (kidIdx >= 0) { kid = acad[kidIdx]; acad.splice(kidIdx, 1); }
+  else { const pr = makeProspect(rng, p.role); kid = { ...pr, rating: Math.max(52, Math.round(p.rating - 8 - rng() * 4)) }; }
+  squad[offer.idx] = { name: kid.name, role: p.role, rating: kid.rating, age: kid.age, goals: 0, apps: 0, growth: 0, contract: 3, wage: wageFor(kid), form: 60, injury: 0, potential: kid.potential || kid.rating + 10 };
+  return {
+    ...season,
+    squad,
+    academy: acad,
+    budget: (season.budget ?? 0) + offer.fee,
+    offers: season.offers.filter((o) => o.id !== offerId),
+    transfers: [...(season.transfers || []), { type: 'out', name: p.name, role: p.role, rating: p.rating, fee: offer.fee, seasonNo: season.seasonNo, clubIdx: offer.clubIdx }],
+  };
+}
+
+export function seasonRejectOffer(season, offerId) {
+  if (!season || !season.offers) return null;
+  if (!season.offers.some((o) => o.id === offerId)) return null;
+  return { ...season, offers: season.offers.filter((o) => o.id !== offerId) };
+}
+
+// Small speed and accuracy boost from the match day squad rating against the club base rating.
 export function seasonBoost(season) {
   if (!season || !season.squad) return 0;
-  const diff = squadRating(season.squad) - clubBaseRating(season.club);
+  const diff = effectiveRating(season.squad) - clubBaseRating(season.club);
   return Math.max(-0.06, Math.min(0.06, diff * 0.006));
 }
 
@@ -211,9 +404,24 @@ export function loadSeason(storage) {
     const s = JSON.parse(raw);
     if (!s || typeof s.club !== 'number' || !Array.isArray(s.table) || !Array.isArray(s.fixtures)) return null;
     if (!Array.isArray(s.squad)) s.squad = newSquad(s.club);
+    s.squad = s.squad.map((p) => ({
+      ...p,
+      contract: p.contract ?? 2,
+      wage: p.wage ?? wageFor(p),
+      form: p.form ?? 60,
+      injury: p.injury ?? 0,
+      potential: p.potential ?? Math.min(95, p.rating + (p.age <= 22 ? 8 : 3)),
+    }));
     if (s.budget === undefined) s.budget = BASE_BUDGET;
     if (!Array.isArray(s.transfers)) s.transfers = [];
     if (!Array.isArray(s.growth)) s.growth = [];
+    if (!Array.isArray(s.objectives) || !s.objectives.length) s.objectives = makeObjectives(s.division, s.club);
+    if (!Array.isArray(s.academy)) s.academy = makeAcademy();
+    if (!Array.isArray(s.offers)) s.offers = [];
+    if (s.trained === undefined) s.trained = null;
+    if (s.reputation === undefined) s.reputation = 40;
+    if (!s.finances) s.finances = { income: 0, wages: 0, lastNet: 0 };
+    if (s.awards === undefined) s.awards = null;
     return s;
   } catch (e) {
     return null;

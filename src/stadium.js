@@ -33,12 +33,27 @@ function makePitchTexture() {
     g.fillStyle = i % 2 ? '#2e9e58' : '#278d4d';
     g.fillRect((i * W) / bands, 0, W / bands + 1, H);
   }
-  // grass noise
-  for (let i = 0; i < 14000; i++) {
-    const x = Math.random() * W, y = Math.random() * H;
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.04)';
-    g.fillRect(x, y, 2 + Math.random() * 3, 2 + Math.random() * 3);
+  // soft light on each band so the cut grass looks real
+  for (let i = 0; i < bands; i++) {
+    const gr = g.createLinearGradient((i * W) / bands, 0, ((i + 1) * W) / bands, 0);
+    gr.addColorStop(0, 'rgba(255,255,255,0.05)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.06)');
+    g.fillStyle = gr;
+    g.fillRect((i * W) / bands, 0, W / bands + 1, H);
   }
+  // grass noise: short blades and specks
+  for (let i = 0; i < 26000; i++) {
+    const x = Math.random() * W, y = Math.random() * H;
+    const r = Math.random();
+    g.fillStyle = r < 0.42 ? 'rgba(255,255,255,0.035)' : r < 0.84 ? 'rgba(0,0,0,0.05)' : 'rgba(190,230,120,0.05)';
+    g.fillRect(x, y, 1 + Math.random() * 2, 2 + Math.random() * 5);
+  }
+  // mowing sheen lines
+  g.globalAlpha = 0.05;
+  g.fillStyle = '#ffffff';
+  for (let y = 0; y < H; y += 46) g.fillRect(0, y, W, 2);
+  g.globalAlpha = 1;
   // worn spots
   const wear = (cx, cz, rx, rz, a) => {
     const gr = g.createRadialGradient(X(cx), Z(cz), 2, X(cx), Z(cz), rx * sx);
@@ -103,7 +118,7 @@ function makePitchTexture() {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#ffffff';
-  g.fillText('FCW', X(0), Z(0) + 4);
+  g.fillText('WFC', X(0), Z(0) + 4);
   g.restore();
 
   return tex(c, { aniso: 16 });
@@ -135,7 +150,7 @@ function makeBoardTexture() {
   g.font = 'italic 800 40px "Barlow Condensed", Arial, sans-serif';
   g.textBaseline = 'middle';
   const parts = [
-    ['FC WRAITH', '#c8ff2e'],
+    ['WRAITH FC', '#c8ff2e'],
     ['  ★  ', '#39d5ff'],
     ['PLAY BEAUTIFUL FOOTBALL', '#f2f6ee'],
     ['  ★  ', '#39d5ff'],
@@ -199,7 +214,7 @@ function drawJumbo(jumbo, home, away, clock, half) {
   g.font = 'italic 800 54px "Barlow Condensed", Arial, sans-serif';
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  g.fillText('FC WRAITH', 40, 66);
+  g.fillText('WRAITH FC', 40, 66);
   g.fillStyle = '#8fa0b8';
   g.font = '600 30px "Barlow", Arial, sans-serif';
   g.textAlign = 'right';
@@ -590,6 +605,54 @@ export function buildStadium(scene, renderer) {
   }
   root.add(screenGrp);
 
+  // ---------- stand name sign + fan flags ----------
+  {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 96;
+    const g = c.getContext('2d');
+    g.fillStyle = '#070d18';
+    g.fillRect(0, 0, 1024, 96);
+    g.fillStyle = '#c8ff2e';
+    g.fillRect(0, 0, 1024, 6);
+    g.fillRect(0, 90, 1024, 6);
+    g.font = 'italic 800 62px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = '#f2f6ee';
+    g.fillText('WRAITH FC', 512, 50);
+    g.fillStyle = '#c8ff2e';
+    g.font = 'italic 800 30px "Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+    g.fillText('NIGHT LEAGUE', 140, 52);
+    g.fillText('EST. 2026', 884, 52);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(34, 2.2), new THREE.MeshBasicMaterial({ map: t, fog: false }));
+    sign.position.set(wx + 2.5 - 1.25, 16.4, 0);
+    sign.rotation.y = -Math.PI / 2;
+    root.add(sign);
+  }
+  const fanFlags = [];
+  {
+    const cols = [0xc8ff2e, 0xff3b4e, 0xf6f1e7, 0x2f7bff, 0xffb020, 0x8b5cf6, 0x10b981, 0x39d5ff];
+    for (let i = 0; i < 14; i++) {
+      const far = i < 8;
+      const row = 3 + (i % 4);
+      const along = (Math.random() - 0.5) * (far ? 46 : 30);
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.05), new THREE.MeshBasicMaterial({ color: cols[i % cols.length], side: THREE.DoubleSide }));
+      if (far) {
+        f.position.set(wx + 2.5 + 1.2 + row * 0.95, 1.1 + row * 0.56 + 1.1, along);
+        f.rotation.y = -Math.PI / 2;
+      } else {
+        const sz = i % 2 ? 1 : -1;
+        f.position.set(along, 1.1 + row * 0.56 + 1.1, sz * (wz + 2.5 + 1.2 + row * 0.95));
+        f.rotation.y = sz > 0 ? Math.PI : 0;
+      }
+      root.add(f);
+      fanFlags.push({ f, phase: Math.random() * 6, baseY: f.position.y });
+    }
+  }
+
   // ---------- corner flags ----------
   const flags = [];
   for (const sx of [-1, 1]) {
@@ -710,6 +773,10 @@ export function buildStadium(scene, renderer) {
       crowdUniforms.uTime.value = t;
       crowdUniforms.uJump.value += (excitement - crowdUniforms.uJump.value) * Math.min(1, dt * 3);
       for (const f of flags) f.flag.rotation.y = Math.sin(t * 3.2 + f.phase) * 0.45;
+      for (const ff of fanFlags) {
+        ff.f.rotation.z = Math.sin(t * 2.6 + ff.phase) * 0.22;
+        ff.f.position.y = ff.baseY + Math.sin(t * 2.1 + ff.phase) * 0.12 + excitement * 0.35 * Math.abs(Math.sin(t * 6 + ff.phase));
+      }
       if (rain.visible) {
         for (const d of drops) {
           d.y -= d.v * dt;

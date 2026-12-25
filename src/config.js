@@ -1,6 +1,7 @@
-// FC Wraith - game settings and data. All words are simple English.
+// WRAITH FC - game settings and data. All words are simple English.
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
+export const GAME_NAME = 'WRAITH FC';
 
 export const PITCH = {
   halfW: 22,
@@ -267,6 +268,9 @@ export const COMMENTARY = {
   skill: ['Stepover! He is past his man!', 'What a feint!', 'Quick feet! The defender is lost!', 'A little skill and he is free!'],
   filtered: ['Filtered pass!', 'Split the defence!', 'Threaded through the gap!', 'What a ball!'],
   volley: ['What a volley!', 'First time! He hits it on the volley!', 'Volley! That is a strike!', 'Out of the air!'],
+  roulette: ['A full spin! The defender is dizzy!', 'Roulette! He turns and he is gone!', 'Spin move! What a turn!'],
+  replay: ['Let us see that again.', 'Watch this from another angle.', 'Here is the replay.'],
+  intro: ['Welcome to WRAITH FC. The night is loud and the pitch is fast.', 'WRAITH FC is back. Five a side, full speed.', 'Good evening from the Wraith Arena.'],
 };
 
 export const TEAM_NAMES = ['HOME', 'AWAY'];

@@ -53,6 +53,8 @@ export class InputManager {
     this.kb2 = emptyState('keyboard');
     this.padStates = [null, null, null, null];
     this.padPrev = new Map();
+    this.padTapped = new Map();
+    this.padReleased = new Map();
     this.padIds = new Map();
     this.lastDevice = 'keyboard';
     this.touch = { active: false, moveX: 0, moveY: 0, held: {}, edges: {}, released: {} };
@@ -84,8 +86,77 @@ export class InputManager {
       if (!e.gamepad) return;
       this.padIds.delete(e.gamepad.index);
       this.padPrev.delete(e.gamepad.index);
+      this.padTapped.delete(e.gamepad.index);
+      this.padReleased.delete(e.gamepad.index);
       this.onGamepadChange?.(e.gamepad, false);
     });
+    // Poll pads on a fast timer too, so a quick tap is never lost between slow frames.
+    if (!this._padTimer && typeof setInterval === 'function') {
+      this._padTimer = setInterval(() => this.pollPads(), 10);
+    }
+  }
+
+  pollPads() {
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < 4; i++) {
+      const pad = pads && pads[i];
+      if (!pad || !pad.connected) {
+        if (this.padIds.has(i)) {
+          this.padIds.delete(i);
+          this.padPrev.delete(i);
+          this.padTapped.delete(i);
+          this.padReleased.delete(i);
+          this.onGamepadChange?.({ index: i, id: '' }, false);
+        }
+        this.padStates[i] = null;
+        continue;
+      }
+      if (!this.padIds.has(i)) {
+        this.padIds.set(i, pad.id);
+        this.onGamepadChange?.(pad, true);
+      }
+      const prev = this.padPrev.get(i) || [];
+      const cur = [];
+      for (let n = 0; n < 17; n++) {
+        const b = pad.buttons && pad.buttons[n];
+        cur.push(!!(b && (b.pressed || b.value > 0.5)));
+      }
+      const tapped = this.padTapped.get(i) || new Set();
+      const releasedSet = this.padReleased.get(i) || new Set();
+      for (let n = 0; n < 17; n++) {
+        if (cur[n] && !prev[n]) tapped.add(n);
+        if (!cur[n] && prev[n]) releasedSet.add(n);
+      }
+      const ax = (pad.axes && pad.axes[0]) || 0;
+      const ay = (pad.axes && pad.axes[1]) || 0;
+      const dz = 0.18;
+      let mx = Math.abs(ax) > dz ? (ax - Math.sign(ax) * dz) / (1 - dz) : 0;
+      let my = Math.abs(ay) > dz ? (ay - Math.sign(ay) * dz) / (1 - dz) : 0;
+      if (cur[14]) mx = -1;
+      if (cur[15]) mx = 1;
+      if (cur[12]) my = -1;
+      if (cur[13]) my = 1;
+      const pressed = (n) => tapped.has(n);
+      const released = (n) => releasedSet.has(n);
+      const st = {
+        kind: 'pad', index: i, padId: pad.id, padKind: padKind(pad.id),
+        moveX: mx, moveY: -my,
+        pass: pressed(0), shoot: pressed(1), shootHeld: cur[1], shootReleased: released(1),
+        tackle: pressed(2), through: pressed(3), skill: pressed(11) || pressed(10),
+        switchPrev: pressed(4), switchNext: pressed(5),
+        switch: pressed(4) || pressed(5),
+        sprint: cur[7] || cur[6],
+        pause: pressed(9),
+      };
+      if (cur.some(Boolean) || Math.hypot(mx, my) > 0.35) {
+        this.lastDevice = 'gamepad';
+        this.onAny?.('gamepad');
+      }
+      this.padStates[i] = st;
+      this.padPrev.set(i, cur);
+      this.padTapped.set(i, tapped);
+      this.padReleased.set(i, releasedSet);
+    }
   }
 
   readKeys(map, prevHeld, which) {
@@ -124,76 +195,31 @@ export class InputManager {
     this.kb2 = this.readKeys(KEYS.p2, this.kbHeld.p2, 'p2');
     this.tapped.clear();
 
-    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-    for (let i = 0; i < 4; i++) {
-      const pad = pads && pads[i];
-      if (!pad || !pad.connected) {
-        if (this.padIds.has(i)) {
-          this.padIds.delete(i);
-          this.padPrev.delete(i);
-          this.onGamepadChange?.({ index: i, id: '' }, false);
-        }
-        this.padStates[i] = null;
-        continue;
-      }
-      if (!this.padIds.has(i)) {
-        this.padIds.set(i, pad.id);
-        this.onGamepadChange?.(pad, true);
-      }
-      const prev = this.padPrev.get(i) || [];
-      const cur = [];
-      for (let n = 0; n < 17; n++) {
-        const b = pad.buttons && pad.buttons[n];
-        cur.push(!!(b && (b.pressed || b.value > 0.5)));
-      }
-      const ax = (pad.axes && pad.axes[0]) || 0;
-      const ay = (pad.axes && pad.axes[1]) || 0;
-      const dz = 0.18;
-      let mx = Math.abs(ax) > dz ? (ax - Math.sign(ax) * dz) / (1 - dz) : 0;
-      let my = Math.abs(ay) > dz ? (ay - Math.sign(ay) * dz) / (1 - dz) : 0;
-      if (cur[14]) mx = -1;
-      if (cur[15]) mx = 1;
-      if (cur[12]) my = -1;
-      if (cur[13]) my = 1;
-      const pressed = (n) => cur[n] && !prev[n];
-      const released = (n) => !cur[n] && prev[n];
-      const st = {
-        kind: 'pad', index: i, padId: pad.id, padKind: padKind(pad.id),
-        moveX: mx, moveY: -my,
-        pass: pressed(0), shoot: pressed(1), shootHeld: cur[1], shootReleased: released(1),
-        tackle: pressed(2), through: pressed(3), skill: pressed(11) || pressed(10),
-        switchPrev: pressed(4), switchNext: pressed(5),
-        switch: pressed(4) || pressed(5),
-        sprint: cur[7] || cur[6],
-        pause: pressed(9),
-      };
-      if (cur.some(Boolean) || Math.hypot(mx, my) > 0.35) {
-        this.lastDevice = 'gamepad';
-        this.onAny?.('gamepad');
-      }
-      this.padStates[i] = st;
-      this.padPrev.set(i, cur);
-    }
+    this.pollPads();
+    this.padTapped.clear();
+    this.padReleased.clear();
 
     // touch
     const t = this.touch;
     const held = t.held;
     const prevT = this.touchPrev || {};
+    const tap = t.tapped || {};
     const ts = {
       kind: 'touch',
       moveX: t.moveX, moveY: t.moveY,
-      pass: !!held.pass && !prevT.pass,
-      shoot: !!held.shoot && !prevT.shoot,
+      pass: (!!held.pass && !prevT.pass) || !!tap.pass,
+      shoot: (!!held.shoot && !prevT.shoot) || !!tap.shoot,
       shootHeld: !!held.shoot,
-      shootReleased: !held.shoot && !!prevT.shoot,
-      tackle: !!held.tackle && !prevT.tackle,
-      through: !!held.through && !prevT.through,
-      skill: !!held.skill && !prevT.skill,
-      switch: !!held.switch && !prevT.switch,
+      shootReleased: (!held.shoot && !!prevT.shoot) || !!tap.shoot,
+      tackle: (!!held.tackle && !prevT.tackle) || !!tap.tackle,
+      through: (!!held.through && !prevT.through) || !!tap.through,
+      skill: (!!held.skill && !prevT.skill) || !!tap.skill,
+      switch: (!!held.switch && !prevT.switch) || !!tap.switch,
       switchPrev: false, switchNext: false,
       sprint: !!held.sprint,
-      pause: !!held.pause && !prevT.pause,
+      pause: (!!held.pause && !prevT.pause) || !!tap.pause,
     };
+    t.tapped = {};
     this.touchPrev = { ...held };
     this.touchState = ts;
   }
