@@ -1,0 +1,395 @@
+// Unit tests for physics, match rules, AI and input mapping. Run: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION } from '../src/config.js';
+import { createBall, stepBall } from '../src/physics.js';
+import { Match } from '../src/match.js';
+import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
+import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
+
+const DT = 1 / 60;
+
+function run(match, seconds, inputs = [null, null], onStep = null) {
+  const n = Math.round(seconds / DT);
+  for (let i = 0; i < n; i++) {
+    match.step(DT, inputs);
+    if (onStep) onStep(match, i);
+  }
+}
+
+test('config: clubs, difficulty and lengths are complete', () => {
+  assert.equal(CLUBS.length, 6);
+  const ids = new Set(CLUBS.map((c) => c.id));
+  assert.equal(ids.size, 6);
+  for (const c of CLUBS) {
+    assert.match(c.colors.primary, /^#[0-9a-f]{6}$/i);
+    assert.equal(c.players.length, 5);
+    assert.ok(c.rating.att > 50 && c.rating.def > 50);
+  }
+  assert.deepEqual(Object.keys(DIFFICULTY), ['rookie', 'pro', 'legend']);
+  assert.equal(LENGTHS.length, 3);
+  assert.equal(FORMATION.length, 5);
+});
+
+test('utils: clock, segment distance, angle diff', () => {
+  assert.equal(formatClock(125), '2:05');
+  assert.equal(formatClock(0), '0:00');
+  const seg = pointSegment(0, 5, -10, 0, 10, 0);
+  assert.equal(seg.d, 5);
+  assert.ok(Math.abs(angleDiff(3.1, -3.1)) < 0.1);
+});
+
+test('physics: ball falls, bounces and settles', () => {
+  const b = createBall();
+  b.y = 3;
+  let bounced = false;
+  for (let i = 0; i < 300; i++) {
+    const ev = stepBall(b, DT);
+    if (ev.bounce) bounced = true;
+  }
+  assert.ok(bounced, 'ball should bounce');
+  assert.ok(b.y >= PITCH.ballR - 0.001);
+  assert.ok(Math.abs(b.vy) < 0.5);
+});
+
+test('physics: rolling ball slows down and stops', () => {
+  const b = createBall();
+  b.vx = 8;
+  for (let i = 0; i < 600; i++) stepBall(b, DT);
+  assert.ok(Math.hypot(b.vx, b.vz) < 0.2);
+});
+
+test('physics: side boards bounce the ball back', () => {
+  const b = createBall();
+  b.x = 21; b.vx = 12;
+  let wall = false;
+  for (let i = 0; i < 60; i++) {
+    const ev = stepBall(b, DT);
+    if (ev.wall) wall = true;
+  }
+  assert.ok(wall);
+  assert.ok(b.x <= PITCH.wallX - PITCH.wallT / 2 - PITCH.ballR + 0.001);
+  assert.ok(b.vx < 0);
+});
+
+test('physics: goal inside the mouth, no goal outside', () => {
+  const b = createBall();
+  b.z = 33; b.vz = 10; b.y = 0.2;
+  let goal = 0;
+  for (let i = 0; i < 30; i++) {
+    const ev = stepBall(b, DT);
+    if (ev.goal) goal = ev.goal;
+  }
+  assert.equal(goal, 1);
+  assert.equal(b.inNet, true);
+  assert.ok(b.z <= PITCH.halfL + PITCH.goalD);
+
+  const b2 = createBall();
+  b2.x = 5; b2.z = 33; b2.vz = 10; b2.y = 0.2;
+  let goal2 = 0;
+  for (let i = 0; i < 60; i++) {
+    const ev = stepBall(b2, DT);
+    if (ev.goal) goal2 = ev.goal;
+  }
+  assert.equal(goal2, 0);
+  assert.equal(b2.inNet, false);
+  assert.ok(b2.z <= PITCH.wallZ);
+});
+
+test('physics: post and crossbar hit', () => {
+  const b = createBall();
+  b.x = PITCH.goalW / 2; b.z = 33; b.vz = 10; b.y = 0.5;
+  let post = false;
+  for (let i = 0; i < 30; i++) {
+    const ev = stepBall(b, DT);
+    if (ev.post) post = true;
+  }
+  assert.ok(post, 'post should be hit');
+
+  const b2 = createBall();
+  b2.x = 0; b2.z = 33; b2.vz = 10; b2.y = PITCH.goalH;
+  let bar = false;
+  for (let i = 0; i < 30; i++) {
+    const ev = stepBall(b2, DT);
+    if (ev.post) bar = true;
+  }
+  assert.ok(bar, 'crossbar should be hit');
+});
+
+test('physics: spin curves the ball', () => {
+  const a = createBall();
+  a.z = 0; a.vz = 20; a.y = 0.5;
+  const c = createBall();
+  c.z = 0; c.vz = 20; c.y = 0.5; c.spin = 1.5;
+  for (let i = 0; i < 30; i++) { stepBall(a, DT); stepBall(c, DT); }
+  assert.ok(Math.abs(c.x - a.x) > 0.2, 'spin should move the ball sideways');
+});
+
+test('match: kickoff countdown then play with the ball at the center', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(7) });
+  assert.equal(m.phase, 'kickoff');
+  run(m, 2.0);
+  assert.equal(m.phase, 'kickoff');
+  run(m, 0.5);
+  assert.equal(m.phase, 'play');
+  assert.ok(m.carrier, 'a player should have the ball');
+  assert.equal(m.carrier.team, 0);
+  assert.ok(Math.hypot(m.ball.x, m.ball.z) < 1.5);
+});
+
+test('match: human moves, passes, shoots and slides', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(11) });
+  run(m, 2.5);
+  const active = m.teams[0].players[m.teams[0].active];
+  const z0 = active.z;
+  const move = { ...emptyState('keyboard'), moveX: 1, moveY: 0 };
+  run(m, 0.8, [move, null]);
+  assert.ok(active.z > z0 + 2, 'player should move to the right');
+
+  // shoot: hold then release (make sure the active player has the ball and no rival is close)
+  for (const o of m.teams[1].players) { o.x = 0; o.z = -24; o.vx = 0; o.vz = 0; o.tackleCd = 5; }
+  const shooter = m.teams[0].players[m.teams[0].active];
+  shooter.state = 'idle'; shooter.stateTime = 0;
+  m.carrier = shooter;
+  m.ball.x = shooter.x; m.ball.z = shooter.z + 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const hold = { ...emptyState('keyboard'), shoot: true, shootHeld: true };
+  m.step(DT, [hold, null]);
+  assert.ok(shooter.charging, 'charging should start');
+  run(m, 0.4, [{ ...emptyState('keyboard'), shootHeld: true }, null]);
+  assert.ok(shooter.charge > 0.4);
+  const rel = { ...emptyState('keyboard'), shootReleased: true };
+  m.step(DT, [rel, null]);
+  assert.equal(m.carrier, null, 'ball is loose after the shot');
+  assert.ok(Math.hypot(m.ball.vx, m.ball.vz) > 15, 'shot should be fast');
+  assert.ok(m.teams[0].stats.shots >= 1);
+
+  // pass: give the ball back and press pass
+  run(m, 1.0);
+  m.carrier = m.teams[0].players[3];
+  m.carrier.x = 0; m.carrier.z = 0; m.ball.x = 0; m.ball.z = 0.5; m.ball.vx = 0; m.ball.vz = 0;
+  m.teams[0].active = 3;
+  const pass = { ...emptyState('keyboard'), pass: true };
+  m.step(DT, [pass, null]);
+  assert.ok(m.teams[0].stats.passes >= 1, 'pass counted');
+  assert.notEqual(m.carrier, m.teams[0].players[3]);
+
+  // slide tackle when not carrying
+  run(m, 0.6);
+  m.carrier = null;
+  m.teams[0].active = 4;
+  const p = m.teams[0].players[4];
+  p.state = 'idle'; p.tackleCd = 0;
+  const slide = { ...emptyState('keyboard'), tackle: true, moveX: 1 };
+  m.step(DT, [slide, null]);
+  assert.equal(p.state, 'slide');
+});
+
+test('match: a clean shot scores, then kickoff for the other team', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(3) });
+  run(m, 2.5);
+  const shooter = m.teams[0].players[4];
+  const gk = m.teams[1].players[0];
+  // put the shooter in front of the goal, keeper out of the way
+  shooter.x = 0; shooter.z = 24; shooter.yaw = 0;
+  m.ball.x = 0; m.ball.z = 24.6; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  m.carrier = shooter;
+  gk.x = 2.8; gk.z = -33.2;
+  m.shoot(shooter, 1, { human: true, aimY: -0.6, curve: 0 });
+  let goalEv = null;
+  for (let i = 0; i < 120 && !goalEv; i++) {
+    m.step(DT, [null, null]);
+    goalEv = m.events.find((e) => e.type === 'goal') || null;
+  }
+  assert.ok(goalEv, 'goal event should fire');
+  assert.equal(m.teams[0].score, 1);
+  assert.equal(m.phase, 'goal');
+  run(m, 3.8);
+  assert.equal(m.phase, 'kickoff');
+  assert.equal(m.kickoffTeam, 1, 'conceding team kicks off');
+});
+
+test('match: half time swaps sides, full time ends the match', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 120, humanTeams: [true, false], rng: makeRng(5) });
+  run(m, 2.5);
+  m.time = 59.9;
+  run(m, 0.2);
+  assert.equal(m.phase, 'halftime');
+  const dir0 = m.teams[0].attackDir;
+  m.startSecondHalf();
+  assert.equal(m.half, 2);
+  assert.equal(m.teams[0].attackDir, -dir0);
+  assert.equal(m.phase, 'kickoff');
+  run(m, 2.5);
+  m.time = 119.9;
+  run(m, 0.2);
+  assert.equal(m.phase, 'fulltime');
+});
+
+test('match: AI vs AI plays a full match without breaking', () => {
+  const m = new Match({ home: 2, away: 4, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: makeRng(42) });
+  let guard = 0;
+  while (m.phase !== 'fulltime' && guard < 40000) {
+    m.step(DT, [null, null]);
+    if (m.phase === 'halftime') m.startSecondHalf();
+    guard++;
+    if (guard % 300 === 0) {
+      for (const t of m.teams) {
+        for (const p of t.players) {
+          assert.ok(Number.isFinite(p.x) && Number.isFinite(p.z), 'player position is finite');
+          assert.ok(Math.abs(p.x) <= PITCH.wallX && Math.abs(p.z) <= PITCH.halfL + 0.01, 'player stays on the pitch');
+        }
+      }
+      assert.ok(Number.isFinite(m.ball.x) && Number.isFinite(m.ball.y) && Number.isFinite(m.ball.z));
+      assert.ok(Math.abs(m.ball.x) <= PITCH.wallX + 0.1);
+      assert.ok(Math.abs(m.ball.z) <= PITCH.halfL + PITCH.goalD + 0.1);
+    }
+  }
+  assert.equal(m.phase, 'fulltime');
+  const totalShots = m.teams[0].stats.shots + m.teams[1].stats.shots;
+  const totalPasses = m.teams[0].stats.passes + m.teams[1].stats.passes;
+  assert.ok(totalShots > 0, 'AI should shoot');
+  assert.ok(totalPasses > 0, 'AI should pass');
+  const poss = m.possession();
+  assert.equal(poss[0] + poss[1], 100);
+});
+
+test('match: pass target follows the stick direction', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(9) });
+  run(m, 2.5);
+  const passer = m.teams[0].players[3];
+  passer.x = 0; passer.z = 0;
+  const mates = m.teams[0].players;
+  mates[1].x = -8; mates[1].z = 0; mates[1].vx = 0; mates[1].vz = 0;
+  mates[2].x = 8; mates[2].z = 0; mates[2].vx = 0; mates[2].vz = 0;
+  mates[4].x = 0; mates[4].z = 10; mates[4].vx = 0; mates[4].vz = 0;
+  const right = m.findPassTarget(passer, m.teams[0], { dirX: 1, dirZ: 0 });
+  assert.equal(right.mate.idx, 2, 'stick right picks the +Z mate');
+  const left = m.findPassTarget(passer, m.teams[0], { dirX: -1, dirZ: 0 });
+  assert.equal(left.mate.idx, 1, 'stick left picks the -Z mate');
+  const up = m.findPassTarget(passer, m.teams[0], { dirX: 0, dirZ: 1 });
+  assert.equal(up.mate.idx, 4, 'stick up picks the +X mate');
+});
+
+test('match: snapshot round trip keeps the state', () => {
+  const a = new Match({ home: 1, away: 3, difficulty: 'legend', seconds: 240, humanTeams: [true, false], rng: makeRng(21) });
+  run(a, 2.5);
+  run(a, 3.0, [{ ...emptyState('keyboard'), moveX: 1, moveY: 0.4 }, null]);
+  const snap = a.getSnapshot();
+  const b = new Match({ home: 1, away: 3, difficulty: 'legend', seconds: 240, humanTeams: [true, true], rng: makeRng(22) });
+  b.applySnapshot(snap);
+  assert.ok(Math.abs(b.time - a.time) < 0.02);
+  assert.equal(b.phase, a.phase);
+  assert.deepEqual(b.teams.map((t) => t.score), a.teams.map((t) => t.score));
+  assert.ok(Math.abs(b.ball.x - a.ball.x) < 0.02);
+  assert.ok(Math.abs(b.ball.z - a.ball.z) < 0.02);
+  for (let i = 0; i < 5; i++) {
+    assert.ok(Math.abs(b.teams[0].players[i].x - a.teams[0].players[i].x) < 0.02);
+    assert.ok(Math.abs(b.teams[1].players[i].z - a.teams[1].players[i].z) < 0.02);
+  }
+  assert.equal(b.carrier ? b.carrier.id : -1, a.carrier ? a.carrier.id : -1);
+});
+
+test('match: keeper saves a shot straight at him', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(31) });
+  run(m, 2.5);
+  const gk = m.teams[1].players[0];
+  gk.x = 0; gk.z = -33.0;
+  m.ball.x = 0; m.ball.z = -20; m.ball.y = 0.4; m.ball.vx = 0; m.ball.vz = -18; m.ball.vy = 0.5; m.ball.spin = 0;
+  m.carrier = null;
+  let saved = false;
+  for (let i = 0; i < 90; i++) {
+    m.step(DT, [null, null]);
+    if (m.events.some((e) => e.type === 'save')) saved = true;
+  }
+  assert.ok(saved, 'keeper should save');
+  assert.ok(m.teams[1].stats.saves >= 1);
+  assert.equal(m.teams[0].score, 0);
+});
+
+test('input: gamepad kind and glyphs', () => {
+  assert.equal(padKind('DualSense Wireless Controller'), 'ps');
+  assert.equal(padKind('Sony PLAYSTATION(R)3 Controller'), 'ps');
+  assert.equal(padKind('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'xbox');
+  assert.equal(padKind('Standard Gamepad'), 'xbox');
+  for (const k of ['keyboard', 'keyboard2', 'xbox', 'ps', 'touch']) {
+    for (const key of ['pass', 'shoot', 'through', 'tackle', 'switch', 'sprint', 'pause', 'move']) {
+      assert.ok(GLYPHS[k][key], `${k}.${key} glyph exists`);
+    }
+  }
+});
+
+test('input: gamepad buttons map to the right actions (FIFA style)', () => {
+  const mgr = new InputManager();
+  const mkPad = (id, pressed = {}, axes = [0, 0]) => ({
+    id, index: 0, connected: true, axes,
+    buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: !!pressed[i], value: pressed[i] ? 1 : 0 })),
+  });
+  const origNav = globalThis.navigator;
+  let pad = mkPad('Xbox Wireless Controller', {}, [0, 0]);
+  Object.defineProperty(globalThis, 'navigator', { value: { getGamepads: () => [pad] }, configurable: true });
+  try {
+    mgr.poll();
+    assert.equal(mgr.padStates[0].padKind, 'xbox');
+    assert.equal(mgr.padStates[0].moveX, 0);
+
+    // left stick right + up
+    pad = mkPad('Xbox Wireless Controller', {}, [1, -1]);
+    mgr.poll();
+    assert.ok(mgr.padStates[0].moveX > 0.9);
+    assert.ok(mgr.padStates[0].moveY > 0.9);
+
+    // A = pass edge
+    pad = mkPad('Xbox Wireless Controller', { 0: true });
+    mgr.poll();
+    assert.equal(mgr.padStates[0].pass, true);
+    mgr.poll();
+    assert.equal(mgr.padStates[0].pass, false, 'pass is edge triggered');
+
+    // B = shoot hold then release
+    pad = mkPad('Xbox Wireless Controller', { 1: true });
+    mgr.poll();
+    assert.equal(mgr.padStates[0].shoot, true);
+    assert.equal(mgr.padStates[0].shootHeld, true);
+    mgr.poll();
+    assert.equal(mgr.padStates[0].shoot, false);
+    assert.equal(mgr.padStates[0].shootHeld, true);
+    pad = mkPad('Xbox Wireless Controller', {});
+    mgr.poll();
+    assert.equal(mgr.padStates[0].shootReleased, true);
+
+    // X = tackle, Y = through, LB/RB = switch, RT = sprint, Start = pause
+    pad = mkPad('Xbox Wireless Controller', { 2: true, 3: true, 4: true, 7: true, 9: true });
+    mgr.poll();
+    const s = mgr.padStates[0];
+    assert.equal(s.tackle, true);
+    assert.equal(s.through, true);
+    assert.equal(s.switch, true);
+    assert.equal(s.switchPrev, true);
+    assert.equal(s.sprint, true);
+    assert.equal(s.pause, true);
+
+    // PlayStation pad reports ps glyphs
+    pad = mkPad('DualSense Wireless Controller', { 0: true });
+    mgr.poll();
+    assert.equal(mgr.padStates[0].padKind, 'ps');
+    assert.equal(mgr.padGlyphKind(0), 'ps');
+    assert.equal(GLYPHS[mgr.padGlyphKind(0)].pass, '✕');
+    assert.equal(GLYPHS[mgr.padGlyphKind(0)].shoot, '○');
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: origNav, configurable: true });
+  }
+});
+
+test('input: clearEdges keeps held state but drops one-shot presses', () => {
+  const s = { ...emptyState('keyboard'), moveX: 1, pass: true, shoot: true, shootHeld: true, shootReleased: true, tackle: true, through: true, switch: true, sprint: true };
+  const c = clearEdges(s);
+  assert.equal(c.moveX, 1);
+  assert.equal(c.shootHeld, true);
+  assert.equal(c.sprint, true);
+  assert.equal(c.pass, false);
+  assert.equal(c.shoot, false);
+  assert.equal(c.shootReleased, false);
+  assert.equal(c.tackle, false);
+  assert.equal(c.through, false);
+  assert.equal(c.switch, false);
+});

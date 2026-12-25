@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>FC Wraith — Pocket Football</title>
+  <meta name="description" content="FC Wraith is a fast 3D football game that runs in your browser. Play solo, with a friend on one screen, or online with a room code." />
+  <meta name="theme-color" content="#060a12" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a12'/%3E%3Cpath d='M14 18h10l8 16 8-16h10L36 50h-8z' fill='%23c8ff2e'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./fonts/fonts.css" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="stage" aria-label="FC Wraith game view"></canvas>
+  <div id="vignette"></div>
+
+  <div id="ui">
+    <!-- ============ HUD ============ -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-mode"><span class="dot"></span><span id="hud-mode-text">1 PLAYER · PRO</span></div>
+        <div class="scoreboard">
+          <div class="sb-team">
+            <span class="sb-crest" id="sb-crest-home"></span>
+            <span class="sb-name" id="sb-name-home">WRAITH</span>
+          </div>
+          <div class="sb-score"><span id="sb-score-home">0</span><i>:</i><span id="sb-score-away">0</span></div>
+          <div class="sb-team right">
+            <span class="sb-name" id="sb-name-away">HARBOR</span>
+            <span class="sb-crest" id="sb-crest-away"></span>
+          </div>
+          <div class="sb-clock"><span id="sb-time">0:00</span><span id="sb-half">1ST HALF</span></div>
+        </div>
+        <div class="hud-btns">
+          <button id="btn-mute" class="icon-btn" title="Sound on or off" aria-label="Sound">♪</button>
+          <button id="btn-pause" class="icon-btn" title="Pause" aria-label="Pause">❚❚</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="player-card" id="player-card">
+          <div class="pc-num" id="pc-num">9</div>
+          <div class="pc-info">
+            <div class="pc-name" id="pc-name">ZED VANTA</div>
+            <div class="pc-role" id="pc-role">FWD · WRAITH FC</div>
+            <div class="pc-power"><div class="pc-power-fill" id="pc-power"></div></div>
+          </div>
+        </div>
+        <div class="commentary" id="commentary"><span class="c-live">LIVE</span><span id="commentary-text">Welcome to the Night League.</span></div>
+        <div class="minimap-wrap"><canvas id="minimap" width="180" height="120"></canvas></div>
+      </div>
+
+      <div class="hints" id="hints"></div>
+      <div class="center-overlay" id="center-overlay"></div>
+      <div class="toast" id="toast"></div>
+
+      <!-- touch controls -->
+      <div class="touch-ui" id="touch-ui">
+        <div class="stick-zone" id="stick-zone"><div class="stick-base"><div class="stick-knob" id="stick-knob"></div></div></div>
+        <div class="touch-btns">
+          <button class="tbtn t-swap" data-touch="switch">SWAP</button>
+          <button class="tbtn t-thru" data-touch="through">THRU</button>
+          <button class="tbtn t-slide" data-touch="tackle">SLIDE</button>
+          <button class="tbtn t-pass" data-touch="pass">PASS</button>
+          <button class="tbtn t-shoot" data-touch="shoot">SHOOT</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ MAIN MENU ============ -->
+    <section id="screen-menu" class="screen">
+      <div class="menu-left">
+        <div class="brand-row">
+          <span class="brand-mark">FCW</span>
+          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.0.0</b></span>
+        </div>
+        <div class="hero">
+          <div class="kicker">POCKET FOOTBALL</div>
+          <h1 class="title"><span>FC</span><em>WRAITH</em></h1>
+          <p class="tagline">Fast 5v5 football in your browser. Play solo, share the keyboard, or beat a friend online with a room code.</p>
+        </div>
+        <nav class="menu-list" aria-label="Main menu">
+          <button class="menu-btn" data-action="solo">
+            <span class="mb-num">01</span>
+            <span class="mb-text"><span class="mb-title">SOLO MATCH</span><span class="mb-sub">Play against the computer</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="local">
+            <span class="mb-num">02</span>
+            <span class="mb-text"><span class="mb-title">LOCAL 2P</span><span class="mb-sub">Two players, one screen</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="online">
+            <span class="mb-num">03</span>
+            <span class="mb-text"><span class="mb-title">ONLINE 1v1</span><span class="mb-sub">Room code, any friend</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="controls">
+            <span class="mb-num">04</span>
+            <span class="mb-text"><span class="mb-title">CONTROLS</span><span class="mb-sub">Keys, gamepad and touch</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+        </nav>
+        <div class="menu-foot">
+          <button class="chip-btn" id="btn-sound-menu">SOUND: ON</button>
+          <button class="chip-btn" id="btn-quality-menu">QUALITY: HIGH</button>
+          <span class="foot-note">No install. No download. Just play.</span>
+        </div>
+      </div>
+      <div class="menu-right">
+        <div class="pad-pill" id="pad-pill"><span class="pad-dot"></span><span id="pad-pill-text">Keyboard ready</span></div>
+      </div>
+    </section>
+
+    <!-- ============ TEAM SELECT ============ -->
+    <section id="screen-select" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-select-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker" id="select-kicker">SOLO MATCH</div>
+          <h2 id="select-title">CHOOSE YOUR CLUB</h2>
+        </div>
+        <div class="select-step" id="select-step">STEP 1 / 2</div>
+      </div>
+      <div class="select-body" id="select-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ ONLINE ============ -->
+    <section id="screen-online" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-online-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">ONLINE 1v1</div>
+          <h2>PLAY A FRIEND</h2>
+        </div>
+        <div class="select-step" id="online-status">OFFLINE</div>
+      </div>
+      <div class="online-body" id="online-body">
+        <!-- filled by online.js -->
+      </div>
+    </section>
+
+    <!-- ============ PAUSE ============ -->
+    <div id="screen-pause" class="modal hidden">
+      <div class="modal-card">
+        <div class="kicker">MATCH PAUSED</div>
+        <h2 class="modal-title">PAUSED</h2>
+        <div class="modal-score" id="pause-score">0 : 0</div>
+        <div class="modal-btns">
+          <button class="btn-primary" id="btn-resume">RESUME</button>
+          <button class="btn-ghost" id="btn-restart">RESTART</button>
+          <button class="btn-ghost" id="btn-pause-controls">CONTROLS</button>
+          <button class="btn-ghost" id="btn-quit">QUIT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ RESULT ============ -->
+    <div id="screen-result" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="kicker" id="result-kicker">FULL TIME</div>
+        <h2 class="modal-title" id="result-title">FULL TIME</h2>
+        <div class="result-score">
+          <div class="rs-team"><span class="rs-crest" id="res-crest-home"></span><span id="res-name-home">WRAITH</span></div>
+          <div class="rs-nums"><span id="res-score-home">0</span><i>:</i><span id="res-score-away">0</span></div>
+          <div class="rs-team right"><span id="res-name-away">HARBOR</span><span class="rs-crest" id="res-crest-away"></span></div>
+        </div>
+        <div class="result-stats" id="result-stats"></div>
+        <div class="modal-btns row">
+          <button class="btn-primary" id="btn-rematch">REMATCH</button>
+          <button class="btn-ghost" id="btn-change-teams">CHANGE TEAMS</button>
+          <button class="btn-ghost" id="btn-result-menu">MENU</button>
+        </div>
+        <div class="result-note" id="result-note"></div>
+      </div>
+    </div>
+
+    <!-- ============ CONTROLS ============ -->
+    <div id="screen-controls" class="modal hidden">
+      <div class="modal-card wide">
+        <div class="kicker">HOW TO PLAY</div>
+        <h2 class="modal-title">CONTROLS</h2>
+        <div class="controls-grid" id="controls-grid"></div>
+        <div class="modal-btns">
+          <button class="btn-primary" id="btn-controls-close">GOT IT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="boot">
+    <div class="boot-mark">FCW</div>
+    <div class="boot-text">WARMING UP THE FLOODLIGHTS…</div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,523 @@
+// End to end tests in a headless browser: solo, keyboard, gamepad, local 2P, touch, online.
+// Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer, launchBrowser, newGamePage } from './helpers.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ONLINE_URL = process.env.ONLINE_URL || 'http://127.0.0.1:8787';
+const results = [];
+let failed = 0;
+
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    await fn();
+    results.push(`PASS  ${name} (${Date.now() - t0}ms)`);
+    console.log(`PASS  ${name}`);
+  } catch (e) {
+    failed++;
+    results.push(`FAIL  ${name}: ${e.message}`);
+    console.log(`FAIL  ${name}: ${e.message}`);
+  }
+}
+
+const PAD_INIT = () => {
+  window.__mockPad = {
+    id: 'Xbox Wireless Controller (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard',
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  };
+  window.__padConnected = false;
+  Object.defineProperty(navigator, 'getGamepads', {
+    configurable: true,
+    value: () => (window.__padConnected ? [window.__mockPad] : [null, null, null, null]),
+  });
+  window.__pad = {
+    connect(id) {
+      window.__mockPad.id = id || window.__mockPad.id;
+      window.__mockPad.connected = true;
+      window.__padConnected = true;
+      window.dispatchEvent(new Event('gamepadconnected'));
+    },
+    set(buttons, axes) {
+      if (buttons) buttons.forEach((v, i) => { window.__mockPad.buttons[i] = { pressed: !!v, value: v ? 1 : 0 }; });
+      if (axes) window.__mockPad.axes = axes;
+    },
+    disconnect() {
+      window.__padConnected = false;
+      window.dispatchEvent(new Event('gamepaddisconnected'));
+    },
+  };
+};
+
+const snap = (page) => page.evaluate(() => window.__fcw.snapshot());
+const sim = (page, seconds) => page.evaluate((s) => window.__fcw.simulate(s), seconds);
+
+const srv = await startServer(path.join(root, 'dist'));
+const FAST = '/?fast=1';
+
+// ============================================================
+// 1. SOLO MATCH: menu -> select -> kickoff -> play -> goal -> half time -> full time -> rematch
+// ============================================================
+await step('solo: menu, team select, kickoff, play, goal, half time, full time, rematch', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  assert.equal(await page.locator('#screen-menu').isVisible(), true, 'menu visible');
+  assert.ok((await page.locator('.menu-btn').count()) >= 4, 'menu buttons');
+
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#screen-select').isVisible(), true, 'select visible');
+  assert.equal(await page.locator('#grid-home .team-card').count(), 6, 'six clubs');
+  // pick North Peak and Legend
+  await page.click('#grid-home .team-card[data-team="2"]');
+  await page.waitForTimeout(150);
+  await page.click('#diff-row .pill[data-diff="legend"]');
+  await page.waitForTimeout(150);
+  await page.click('#len-row .pill[data-len="2"]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#grid-home .team-card.sel').getAttribute('data-team'), '2');
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#hud').isVisible(), true, 'hud visible');
+  assert.equal(await page.locator('#sb-name-home').textContent(), 'PEAK');
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('LEGEND'));
+
+  // fast forward past kickoff
+  await sim(page, 2.5);
+  let s = await snap(page);
+  assert.equal(s.phase, 'play', 'phase play');
+  assert.equal(s.carrier, 4, 'human forward has the ball');
+
+  // keyboard: move right (D)
+  const z0 = s.players[0][4].z;
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(1400);
+  await page.keyboard.up('KeyD');
+  s = await snap(page);
+  assert.ok(s.players[0][s.active[0]].z > z0 + 0.4 || s.players[0][4].z > z0 + 0.4, `player moved right with D (${z0.toFixed(2)} -> ${s.players[0][s.active[0]].z.toFixed(2)})`);
+
+  // keyboard: shoot with K (hold then release)
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0;
+    m.carrier = p;
+    m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+    for (const o of m.teams[1].players) { o.x = 0; o.z = -26; o.tackleCd = 5; }
+  });
+  await page.keyboard.down('KeyK');
+  await page.waitForTimeout(450);
+  const charging = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    return { charging: p.charging, charge: p.charge, power: document.getElementById('pc-power').style.width };
+  });
+  assert.equal(charging.charging, true, 'K starts charging');
+  assert.ok(charging.charge > 0.2, 'charge grows');
+  await page.keyboard.up('KeyK');
+  await page.waitForTimeout(350);
+  s = await snap(page);
+  assert.equal(s.carrier, -1, 'ball left the player after release');
+  assert.ok(s.stats[0].shots >= 1, 'shot counted');
+
+  // goal + scoreboard + banner
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#sb-score-home').textContent(), '1', 'scoreboard shows 1');
+  assert.ok((await page.locator('#center-overlay').textContent()).includes('GOAL'), 'goal banner');
+  await sim(page, 3.8);
+  s = await snap(page);
+  assert.equal(s.phase, 'kickoff', 'kickoff after goal');
+  await sim(page, 2.5);
+
+  // half time
+  await page.evaluate(() => { window.__fcw.match.time = window.__fcw.match.totalSeconds / 2 - 0.05; });
+  await sim(page, 0.2);
+  s = await snap(page);
+  assert.equal(s.phase, 'halftime', 'half time');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#btn-second-half').isVisible(), true, 'second half button');
+  await page.click('#btn-second-half');
+  await page.waitForTimeout(300);
+  await sim(page, 2.5);
+  s = await snap(page);
+  assert.equal(s.phase, 'play', 'second half playing');
+  assert.equal(s.half, 2, 'second half');
+
+  // full time
+  await page.evaluate(() => { window.__fcw.match.time = window.__fcw.match.totalSeconds - 0.05; });
+  await sim(page, 0.2);
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#screen-result').isVisible(), true, 'result modal');
+  assert.equal(await page.locator('#res-score-home').textContent(), '1');
+  assert.ok((await page.locator('#result-note').textContent()).length > 3, 'result note');
+
+  // rematch
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(500);
+  s = await snap(page);
+  assert.equal(s.phase, 'kickoff', 'rematch starts at kickoff');
+  assert.deepEqual(s.score, [0, 0], 'score reset');
+  assert.equal(await page.locator('#screen-result').isVisible(), false, 'result closed');
+
+  // pause / resume
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#screen-pause').isVisible(), true, 'pause modal');
+  await page.click('#btn-resume');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#screen-pause').isVisible(), false, 'resumed');
+
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 2. GAMEPAD: virtual Xbox pad + PlayStation pad glyphs
+// ============================================================
+await step('gamepad: stick moves, A pass, B shoot hold, X slide, Y through, LB/RB switch, Start pause', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.evaluate(PAD_INIT);
+  await page.evaluate(() => window.__pad.connect('Xbox Wireless Controller (STANDARD GAMEPAD)'));
+  await page.waitForTimeout(400);
+  assert.ok((await page.locator('#pad-pill-text').textContent()).includes('Xbox'), 'menu shows Xbox pad');
+
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(400);
+  await sim(page, 2.5);
+
+  // move the stick right: active player should move +Z
+  let s = await snap(page);
+  const p0 = s.players[0][s.active[0]];
+  await page.evaluate(() => window.__pad.set(null, [1, 0, 0, 0]));
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
+  s = await snap(page);
+  const p1 = s.players[0][s.active[0]];
+  assert.ok(p1.z > p0.z + 0.4, `stick right moved player (${p0.z.toFixed(2)} -> ${p1.z.toFixed(2)})`);
+  // hints switched to gamepad glyphs
+  const hints = await page.locator('#hints').textContent();
+  assert.ok(hints.includes('L-STICK') && hints.includes('A') && hints.includes('B'), 'gamepad hints shown');
+
+  // A = pass
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0;
+    m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
+    for (const o of m.teams[1].players) { o.x = 0; o.z = -26; o.tackleCd = 5; }
+  });
+  const passesBefore = (await snap(page)).stats[0].passes;
+  await page.evaluate(() => window.__pad.set([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(350);
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(250);
+  s = await snap(page);
+  assert.ok(s.stats[0].passes > passesBefore, 'A button passed the ball');
+
+  // B = shoot (hold, then release)
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0;
+    m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
+  });
+  const shotsBefore = (await snap(page)).stats[0].shots;
+  await page.evaluate(() => window.__pad.set([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(500);
+  const ch = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    return { charging: p.charging, charge: p.charge };
+  });
+  assert.equal(ch.charging, true, 'B starts charging');
+  assert.ok(ch.charge > 0.2, 'B charge grows while held');
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(400);
+  s = await snap(page);
+  assert.ok(s.stats[0].shots > shotsBefore, 'B release shot the ball');
+
+  // X = slide tackle (when not carrying)
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.carrier = null;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0; p.tackleCd = 0;
+  });
+  await page.evaluate(() => window.__pad.set([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(120);
+  const slideState = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return m.teams[0].players[m.teams[0].active].state;
+  });
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  assert.equal(slideState, 'slide', 'X button slides');
+
+  // Y = through ball
+  await page.waitForTimeout(700);
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0;
+    m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
+  });
+  const passes2 = (await snap(page)).stats[0].passes;
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(350);
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(200);
+  s = await snap(page);
+  assert.ok(s.stats[0].passes > passes2, 'Y button played a through ball');
+
+  // LB / RB = switch player
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.carrier = null;
+    m.teams[0].switchLock = 0; m.teams[0].switchCd = 0;
+    m.teams[0].players[1].x = 0; m.teams[0].players[1].z = 0.5;
+    m.teams[0].players[2].x = 0; m.teams[0].players[2].z = 5;
+    m.teams[0].players[3].x = 0; m.teams[0].players[3].z = 9;
+    m.teams[0].players[4].x = 0; m.teams[0].players[4].z = 14;
+    m.ball.x = 0; m.ball.z = 0; m.ball.vx = 0; m.ball.vz = 0;
+    m.teams[0].active = 1;
+  });
+  const act0 = (await snap(page)).active[0];
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(150);
+  const act1 = (await snap(page)).active[0];
+  assert.notEqual(act1, act0, 'RB switched the active player');
+
+  // Start = pause
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(350);
+  await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#screen-pause').isVisible(), true, 'Start button paused the match');
+  await page.click('#btn-resume');
+  await page.waitForTimeout(200);
+
+  // PlayStation pad: glyphs change to shapes
+  await page.evaluate(() => { window.__pad.disconnect(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__pad.connect('DualSense Wireless Controller'));
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__pad.set(null, [0.9, 0, 0, 0]));
+  await page.waitForTimeout(350);
+  await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
+  const psHints = await page.locator('#hints').textContent();
+  assert.ok(psHints.includes('✕') && psHints.includes('○') && psHints.includes('△') && psHints.includes('□'), `PS glyphs shown: ${psHints.slice(0, 80)}`);
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 3. LOCAL 2P: keyboard P1 + gamepad P2
+// ============================================================
+await step('local 2P: P1 keyboard and P2 gamepad both control their teams', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.evaluate(PAD_INIT);
+  await page.evaluate(() => window.__pad.connect('Xbox Wireless Controller (STANDARD GAMEPAD)'));
+  await page.waitForTimeout(300);
+  await page.click('[data-action="local"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#select-body .team-grid').count(), 2, 'two team grids');
+  // P1 picks Solaris (3), P2 picks Emerald (5)
+  await page.click('.team-grid[data-who="1"] .team-card[data-team="3"]');
+  await page.waitForTimeout(200);
+  await page.click('.team-grid[data-who="2"] .team-card[data-team="5"]');
+  await page.waitForTimeout(200);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(400);
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('LOCAL 2P'));
+  await sim(page, 2.5);
+  let s = await snap(page);
+  assert.equal(s.phase, 'play');
+  assert.equal(s.carrier, 4, 'P1 kicks off');
+
+  // P1 moves with keyboard (D)
+  const p1z0 = s.players[0][4].z;
+  await page.keyboard.down('KeyD');
+  await page.waitForTimeout(1400);
+  await page.keyboard.up('KeyD');
+  s = await snap(page);
+  assert.ok(s.players[0][s.active[0]].z > p1z0 + 0.4, 'P1 moved with keyboard');
+
+  // P2 moves with gamepad stick (left = -Z)
+  const p2z0 = s.players[1][s.active[1]].z;
+  await page.evaluate(() => window.__pad.set(null, [-1, 0, 0, 0]));
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
+  s = await snap(page);
+  assert.ok(s.players[1][s.active[1]].z < p2z0 - 0.4, `P2 moved with gamepad (${p2z0.toFixed(2)} -> ${s.players[1][s.active[1]].z.toFixed(2)})`);
+
+  // hints show both players
+  const hints = await page.locator('#hints').textContent();
+  assert.ok(hints.includes('P1') && hints.includes('P2'), 'hints for both players');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 4. TOUCH: joystick + buttons
+// ============================================================
+await step('touch: joystick moves and buttons pass/shoot', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900, touch: true, mobile: true, viewport: { width: 900, height: 500 } });
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(300);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#touch-ui').isVisible(), true, 'touch controls visible');
+  await sim(page, 2.5);
+  let s = await snap(page);
+  const z0 = s.players[0][s.active[0]].z;
+
+  // drag the stick to the right with pointer events
+  const box = await page.locator('.stick-base').boundingBox();
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 45, cy, { steps: 4 });
+  await page.waitForTimeout(1400);
+  await page.mouse.up();
+  s = await snap(page);
+  assert.ok(s.players[0][s.active[0]].z > z0 + 0.4, `touch stick moved player (${z0.toFixed(2)} -> ${s.players[0][s.active[0]].z.toFixed(2)})`);
+
+  // shoot button: hold then release
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[m.teams[0].active];
+    p.state = 'idle'; p.stateTime = 0;
+    m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
+    for (const o of m.teams[1].players) { o.x = 0; o.z = -26; o.tackleCd = 5; }
+  });
+  const shots0 = (await snap(page)).stats[0].shots;
+  const sb = await page.locator('.t-shoot').boundingBox();
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.up();
+  await page.waitForTimeout(350);
+  s = await snap(page);
+  assert.ok(s.stats[0].shots > shots0, 'touch shoot button shot the ball');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 5. ONLINE 1v1: room code, lobby, match sync, guest input, goal sync, rematch
+// ============================================================
+await step('online 1v1: create room, join by link, start, sync state, guest input, goal, rematch', async () => {
+  const hb = await launchBrowser();
+  const gb = await launchBrowser();
+  try {
+  const host = await newGamePage(hb, ONLINE_URL + FAST, { settle: 900 });
+  const guest = await newGamePage(gb, ONLINE_URL + FAST, { settle: 600 });
+  await host.page.click('[data-action="online"]');
+  await host.page.waitForTimeout(300);
+  await host.page.click('#btn-create-room');
+  await host.page.waitForFunction(() => !!document.getElementById('room-code'), null, { timeout: 15000 });
+  const code = (await host.page.locator('#room-code').textContent()).trim();
+  assert.match(code, /^[A-Z0-9]{4}$/, 'room code looks right');
+
+  // guest opens the link with ?room=CODE
+  await guest.page.goto(`${ONLINE_URL}/?room=${code}&fast=1`, { waitUntil: 'load' });
+  await guest.page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  await guest.page.waitForTimeout(600);
+  assert.equal(await guest.page.locator('#join-code').inputValue(), code, 'code filled from link');
+  await guest.page.click('#btn-join-room');
+  await guest.page.waitForFunction(() => !!document.getElementById('guest-picks'), null, { timeout: 15000 });
+  await host.page.waitForFunction(() => !document.getElementById('btn-online-start').disabled, null, { timeout: 15000 });
+
+  // host picks Wraith (0), guest picks Harbor (1)
+  await host.page.click('#host-picks .pick-crest[data-hostpick="0"]');
+  await host.page.waitForTimeout(300);
+  await guest.page.click('#guest-picks .pick-crest[data-guestpick="1"]');
+  await guest.page.waitForTimeout(500);
+  // host sees the guest pick
+  assert.ok((await host.page.locator('#guest-pick-label').textContent()).includes('Harbor'), 'host sees guest club');
+
+  await host.page.click('#btn-online-start');
+  await host.page.waitForTimeout(800);
+  await guest.page.waitForTimeout(800);
+  let hs = await snap(host.page);
+  let gs = await snap(guest.page);
+  assert.equal(hs.state, 'match', 'host in match');
+  assert.equal(gs.state, 'match', 'guest in match');
+  assert.equal(hs.role, 'host');
+  assert.equal(gs.role, 'guest');
+
+  // host fast forwards past kickoff and sends state
+  await sim(host.page, 2.5);
+  await host.page.waitForTimeout(700);
+  gs = await snap(guest.page);
+  assert.equal(gs.phase, 'play', `guest sees play phase (got ${gs.phase})`);
+  assert.equal(gs.carrier, 4, 'guest sees the kickoff taker');
+
+  // guest input reaches the host: hold stick right on the guest page
+  hs = await snap(host.page);
+  const gz0 = hs.players[1][hs.active[1]].z;
+  await guest.page.keyboard.down('KeyD');
+  await guest.page.waitForTimeout(1600);
+  await guest.page.keyboard.up('KeyD');
+  await host.page.waitForTimeout(300);
+  hs = await snap(host.page);
+  assert.ok(hs.players[1][hs.active[1]].z > gz0 + 0.3, `guest input moved team 1 on host (${gz0.toFixed(2)} -> ${hs.players[1][hs.active[1]].z.toFixed(2)})`);
+
+  // host scores: guest sees the score and the goal banner
+  await host.page.evaluate(() => window.__fcw.forceGoal(1));
+  await host.page.waitForTimeout(800);
+  gs = await snap(guest.page);
+  assert.deepEqual(gs.score, [1, 0], 'guest sees the goal');
+  assert.equal(await guest.page.locator('#sb-score-home').textContent(), '1', 'guest scoreboard updated');
+
+  // host reaches full time: guest sees the result
+  await host.page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.time = m.totalSeconds - 0.05; });
+  await sim(host.page, 0.2);
+  await host.page.waitForTimeout(900);
+  assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host result modal');
+  assert.equal(await guest.page.locator('#screen-result').isVisible(), true, 'guest result modal');
+  assert.equal(await guest.page.locator('#btn-rematch').isDisabled(), true, 'guest waits for host rematch');
+
+  // host rematch: both restart
+  await host.page.click('#btn-rematch');
+  await host.page.waitForTimeout(900);
+  hs = await snap(host.page);
+  gs = await snap(guest.page);
+  assert.equal(hs.phase, 'kickoff', 'host rematch kickoff');
+  assert.equal(gs.phase, 'kickoff', 'guest rematch kickoff');
+  assert.deepEqual(gs.score, [0, 0], 'guest score reset');
+
+  // guest leaves: host sees opponent left
+  await guest.ctx.close();
+  await host.page.waitForTimeout(1200);
+  assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host sees opponent left');
+  assert.ok((await host.page.locator('#result-title').textContent()).includes('OPPONENT LEFT'), 'opponent left title');
+  assert.deepEqual(host.errors, [], 'no host page errors');
+  await host.ctx.close();
+  } finally { await hb.close(); await gb.close(); }
+});
+
+await srv.close();
+console.log('\n==== SUMMARY ====');
+for (const r of results) console.log(r);
+console.log(failed === 0 ? 'ALL E2E TESTS PASSED' : `${failed} E2E TEST(S) FAILED`);
+process.exit(failed === 0 ? 0 : 1);

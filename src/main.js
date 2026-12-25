@@ -1,0 +1,855 @@
+// FC Wraith - main app. Ties the match, the 3D world, the HUD and the menus together.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION } from './config.js';
+import { clamp, damp, lerp, smoothstep } from './utils.js';
+import { Match } from './match.js';
+import { buildStadium } from './stadium.js';
+import { buildPlayer, animatePlayer } from './player.js';
+import { createBall, updateBallVisual } from './ball.js';
+import { createFx } from './fx.js';
+import { GameAudio } from './audio.js';
+import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
+import { Hud, hintHtml } from './hud.js';
+import { initMenu, renderSelect, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initOnline, serializeEvent } from './net.js';
+
+const $ = (id) => document.getElementById(id);
+
+// ---------- renderer + scene ----------
+const canvas = $('stage');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(37, window.innerWidth / window.innerHeight, 0.4, 420);
+camera.position.set(-46, 24, 0);
+camera.lookAt(0, 1, 0);
+
+const stadium = buildStadium(scene, renderer);
+const fx = createFx(scene);
+const ballObj = createBall();
+scene.add(ballObj.group);
+
+let composer = null;
+let bloomPass = null;
+let useComposer = true;
+function setupComposer() {
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.42, 0.55, 0.82);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+}
+setupComposer();
+
+// ---------- app state ----------
+const audio = new GameAudio();
+const input = new InputManager();
+input.attach(window);
+const hud = new Hud(input);
+
+const app = {
+  state: 'menu',
+  mode: 'solo',
+  matchMode: 'solo',
+  onlineRole: null,
+  onlineConfig: null,
+  paused: false,
+  quality: 'high',
+  selection: { home: 0, away: 1, difficulty: 'pro', length: '4' },
+  match: null,
+  localTeam: 0,
+  pendingRoom: '',
+  audio, input, hud,
+};
+
+let playerMeshes = [];
+let camPos = new THREE.Vector3(-46, 24, 0);
+let camLook = new THREE.Vector3(0, 1, 0);
+let shake = 0;
+let menuTime = 0;
+let lastCountdown = -1;
+let overlayKind = '';
+let lastHintKey = '';
+let lastPadKey = '';
+let pendingNetEvents = [];
+let goalFlashT = 0;
+
+function disposeMesh(root) {
+  root.traverse((o) => {
+    if (o.isMesh) {
+      if (o.geometry) o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m) continue;
+        if (m.map) m.map.dispose();
+        m.dispose();
+      }
+    }
+  });
+}
+
+function buildPlayerMeshes(match) {
+  for (const m of playerMeshes) {
+    scene.remove(m);
+    disposeMesh(m);
+  }
+  playerMeshes = [];
+  for (const t of match.teams) {
+    for (const p of t.players) {
+      const mesh = buildPlayer(t.club, p.idx, { seed: t.index * 3 + 1, number: p.number });
+      scene.add(mesh);
+      p.mesh = mesh;
+      playerMeshes.push(mesh);
+    }
+  }
+}
+
+function makeMenuMatch() {
+  const m = new Match({ home: app.selection.home, away: app.selection.away === -1 ? 1 : app.selection.away, difficulty: 'pro', seconds: 240, mode: 'ai', humanTeams: [false, false] });
+  m.phase = 'menu';
+  for (const t of m.teams) {
+    for (const p of t.players) {
+      const slot = FORMATION[p.idx];
+      p.x = slot.x * 0.9;
+      p.z = slot.z * t.attackDir * 0.9;
+      p.yaw = t.attackDir > 0 ? 0 : Math.PI;
+      p.targetYaw = p.yaw;
+      p.state = 'idle';
+    }
+  }
+  m.ball.x = 0; m.ball.z = 0; m.ball.y = PITCH.ballR;
+  return m;
+}
+
+// ---------- input helpers ----------
+function hasActivity(s) {
+  if (!s) return false;
+  return Math.hypot(s.moveX || 0, s.moveY || 0) > 0.12 || s.pass || s.shoot || s.shootHeld || s.tackle || s.through || s.switch || s.sprint || s.pause;
+}
+
+function mergeStates(list) {
+  for (const s of list) if (hasActivity(s)) return s;
+  return list[0] || emptyState();
+}
+
+function localInput() {
+  const pads = input.padStates;
+  const states = [input.kb1];
+  if (pads[0]) states.push(pads[0]);
+  if (input.touch.active) states.push(input.touchState);
+  return mergeStates(states);
+}
+
+function buildInputs() {
+  const pads = input.padStates;
+  if (app.matchMode === 'local') {
+    const padCount = (pads[0] ? 1 : 0) + (pads[1] ? 1 : 0);
+    const p1 = padCount >= 2 ? mergeStates([input.kb1, pads[0]]) : mergeStates([input.kb1]);
+    const p2 = padCount >= 2 ? mergeStates([pads[1], input.kb2]) : mergeStates([pads[0], input.kb2]);
+    return [p1, p2];
+  }
+  if (app.matchMode === 'online') {
+    if (app.onlineRole === 'host') return [localInput(), app.net.guestInput];
+    return [localInput(), null];
+  }
+  return [localInput(), null];
+}
+
+function clearInputEdges(list) {
+  for (let i = 0; i < list.length; i++) {
+    if (list[i]) list[i] = clearEdges(list[i]);
+  }
+  if (app.matchMode === 'online' && app.onlineRole === 'host') app.net.clearGuestEdges();
+}
+
+// ---------- match lifecycle ----------
+function applyMatchVisuals(match) {
+  buildPlayerMeshes(match);
+  updateBallVisual(ballObj, match.ball, 0);
+  for (const t of match.teams) for (const p of t.players) syncPlayerMesh(p, match, 0);
+}
+
+function syncPlayerMesh(p, match, dt) {
+  const mesh = p.mesh;
+  if (!mesh) return;
+  mesh.position.set(p.x, 0, p.z);
+  mesh.rotation.y = p.yaw;
+  const parts = mesh.userData.parts;
+  const team = match.teams[p.team];
+  const isActive = team.human && p.idx === team.active && p.idx !== 0 && app.state === 'match';
+  parts.ring.visible = isActive;
+  parts.arrow.visible = isActive;
+  if (isActive) {
+    const col = p.team === 0 ? 0xc8ff2e : 0xff3b4e;
+    parts.ring.material.color.setHex(col);
+    parts.arrow.material.color.setHex(col);
+    const pulse = 1 + Math.sin(performance.now() * 0.006) * 0.08;
+    parts.ring.scale.setScalar(pulse);
+    parts.arrow.position.y = 2.3 + Math.sin(performance.now() * 0.004) * 0.08;
+  }
+  animatePlayer(p, dt);
+}
+
+function enterMatch(match, opts) {
+  app.match = match;
+  app.matchMode = opts.matchMode;
+  app.onlineRole = opts.onlineRole || null;
+  app.localTeam = opts.localTeam ?? 0;
+  app.state = 'match';
+  app.paused = false;
+  app.mode = opts.matchMode;
+  lastCountdown = -1;
+  overlayKind = '';
+  pendingNetEvents = [];
+  shake = 0;
+  applyMatchVisuals(match);
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  hidePause();
+  hideResult();
+  hud.show();
+  hud.setMatch(match, { modeLabel: opts.modeLabel, p2Active: app.localTeam === 1 });
+  audio.resume();
+  audio.setMusic('match');
+  audio.startCrowd();
+  audio.setCrowd(0.3);
+  updateHints(true);
+  camPos.set(-42.5, 27.5, 0);
+  camLook.set(0, 0.4, 0);
+}
+
+app.startMatch = ({ mode }) => {
+  const sel = app.selection;
+  let away = sel.away;
+  if (away === -1 || away === sel.home) {
+    const pool = CLUBS.map((_, i) => i).filter((i) => i !== sel.home);
+    away = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+  const matchMode = mode === 'local' ? 'local' : 'solo';
+  const humanTeams = matchMode === 'local' ? [true, true] : [true, false];
+  const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: matchMode, humanTeams });
+  const diff = DIFFICULTY[sel.difficulty];
+  enterMatch(match, {
+    matchMode,
+    localTeam: 0,
+    modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label}`,
+  });
+};
+
+app.startOnlineMatch = (config, role) => {
+  app.onlineConfig = config;
+  const match = new Match({ home: config.home, away: config.away, difficulty: config.difficulty || 'pro', seconds: config.seconds || 240, mode: 'online', humanTeams: [true, true] });
+  enterMatch(match, {
+    matchMode: 'online',
+    onlineRole: role,
+    localTeam: role === 'host' ? 0 : 1,
+    modeLabel: role === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY',
+  });
+};
+
+app.onlineRematchStart = () => {
+  if (!app.onlineConfig) return;
+  hideResult();
+  const match = new Match({ home: app.onlineConfig.home, away: app.onlineConfig.away, difficulty: app.onlineConfig.difficulty || 'pro', seconds: app.onlineConfig.seconds || 240, mode: 'online', humanTeams: [true, true] });
+  enterMatch(match, {
+    matchMode: 'online',
+    onlineRole: app.onlineRole,
+    localTeam: app.onlineRole === 'host' ? 0 : 1,
+    modeLabel: app.onlineRole === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY',
+  });
+};
+
+app.onlinePeerLeft = () => {
+  if (app.state !== 'match') return;
+  app.paused = true;
+  showResult(app, { kicker: 'ONLINE 1V1', title: 'OPPONENT LEFT', note: 'The other player closed the game.', rematchDisabled: true, hideChange: true });
+};
+
+app.openSelect = (mode) => {
+  app.mode = mode;
+  app.state = 'select';
+  $('screen-menu').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-select').classList.remove('hidden');
+  renderSelect(app, mode);
+};
+
+app.openOnline = () => {
+  app.state = 'online';
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  app.onlineUI.open();
+};
+
+app.leaveOnline = () => {
+  app.net.close();
+  app.pendingRoom = '';
+  app.goMenu();
+};
+
+app.goMenu = () => {
+  app.state = 'menu';
+  app.paused = false;
+  hidePause();
+  hideResult();
+  hud.hide();
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-menu').classList.remove('hidden');
+  audio.setMusic('menu');
+  audio.stopCrowd();
+  audio.setCrowd(0.15);
+  // put the players back on the pitch for the menu background
+  const m = makeMenuMatch();
+  app.match = m;
+  applyMatchVisuals(m);
+  updateMenuChips(app);
+};
+
+app.pause = () => {
+  if (app.state !== 'match' || app.paused) return;
+  app.paused = true;
+  showPause(app);
+  audio.ui();
+  if (app.matchMode === 'online') {
+    $('btn-restart').classList.add('hidden');
+  } else {
+    $('btn-restart').classList.remove('hidden');
+  }
+};
+
+app.resume = () => {
+  if (app.state !== 'match') return;
+  app.paused = false;
+  hidePause();
+};
+
+app.restart = () => {
+  hidePause();
+  app.paused = false;
+  if (app.matchMode === 'online') {
+    if (app.onlineRole === 'host') {
+      app.net.send({ k: 'rematch' });
+      app.onlineRematchStart();
+    }
+    return;
+  }
+  app.startMatch({ mode: app.matchMode });
+};
+
+app.rematch = () => {
+  hideResult();
+  if (app.matchMode === 'online') {
+    if (app.onlineRole === 'host') {
+      app.net.send({ k: 'rematch' });
+      app.onlineRematchStart();
+    }
+    return;
+  }
+  app.startMatch({ mode: app.matchMode });
+};
+
+app.changeTeams = () => {
+  hideResult();
+  if (app.matchMode === 'online') {
+    app.state = 'online';
+    hud.hide();
+    $('screen-online').classList.remove('hidden');
+    if (app.onlineRole === 'host') app.onlineUI.renderHost();
+    else app.onlineUI.renderGuest();
+    return;
+  }
+  const mode = app.matchMode === 'local' ? 'local' : 'solo';
+  app.openSelect(mode);
+};
+
+app.quitToMenu = () => {
+  if (app.matchMode === 'online' && app.net) {
+    app.net.send({ k: 'quit' });
+    app.net.close();
+  }
+  app.goMenu();
+};
+
+app.toggleSound = () => {
+  audio.setMuted(!audio.muted);
+  updateMenuChips(app);
+  hud.muteBtn.classList.toggle('off', audio.muted);
+};
+
+app.toggleQuality = () => {
+  app.quality = app.quality === 'high' ? 'low' : 'high';
+  applyQuality();
+  updateMenuChips(app);
+};
+
+function applyQuality() {
+  const high = app.quality === 'high';
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
+  useComposer = high && !app.fast;
+  const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
+  if (key) {
+    const size = high ? 2048 : 1024;
+    if (key.shadow.mapSize.x !== size) {
+      key.shadow.mapSize.set(size, size);
+      if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
+    }
+  }
+  onResize();
+}
+
+// ---------- events from the match ----------
+function findPlayer(id) {
+  if (id == null || !app.match) return null;
+  return app.match.teams[id >= 5 ? 1 : 0].players[id % 5];
+}
+
+function processEvents(events, remote = false) {
+  const m = app.match;
+  if (!m) return;
+  for (const ev of events) {
+    switch (ev.type) {
+      case 'whistle': audio.whistle(ev.kind || 'short'); break;
+      case 'kick': audio.kick(ev.power ?? 0.6); fx.puff(m.ball.x, 0.12, m.ball.z, 0xdfe8d0, 3, 0.8); break;
+      case 'pass': audio.pass(); break;
+      case 'shot': audio.kick(ev.power ?? 0.8); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 5, 1.2); break;
+      case 'bounce': audio.bounce(ev.power ?? 0.4); break;
+      case 'wall': audio.wall(ev.power ?? 0.4); break;
+      case 'post': audio.post(); audio.crowdOoh(); break;
+      case 'save': audio.save(); audio.crowdOoh(); break;
+      case 'tackle': audio.tackle(); break;
+      case 'slide': {
+        audio.slide();
+        const p = ev.player || findPlayer(ev.playerId);
+        if (p) fx.puff(p.x, 0.06, p.z, 0x9fd08a, 4, 0.9);
+        break;
+      }
+      case 'switch': audio.ui(); break;
+      case 'commentary': hud.commentary(ev.text); break;
+      case 'goal': onGoal(ev); break;
+      case 'halftime': onHalftime(); break;
+      case 'fulltime': onFulltime(); break;
+    }
+  }
+}
+
+function onGoal(ev) {
+  const m = app.match;
+  const team = m.teams[ev.team];
+  const scorer = ev.scorer || findPlayer(ev.scorerId) || team.players[4];
+  const side = ev.side ?? m.goalSide;
+  audio.goal();
+  fx.confetti(0, 4.5, side * (PITCH.halfL - 2), [team.club.colors.primary, team.club.colors.secondary, '#c8ff2e', '#ffffff']);
+  stadium.ripple(side);
+  hud.goalBanner(team, scorer);
+  shake = 0.7;
+  goalFlashT = 0.5;
+  overlayKind = 'goal';
+}
+
+function onHalftime() {
+  const m = app.match;
+  overlayKind = 'halftime';
+  const [h, a] = m.teams;
+  if (app.matchMode === 'online' && app.onlineRole === 'guest') {
+    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short} · WAITING FOR HOST</p></div>`);
+  } else {
+    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short}</p><button class="btn-primary" id="btn-second-half" style="margin-top:16px;pointer-events:auto">START SECOND HALF</button></div>`);
+    const btn = $('btn-second-half');
+    if (btn) btn.addEventListener('click', () => {
+      audio.uiBig();
+      hud.clearOverlay();
+      overlayKind = '';
+      m.startSecondHalf();
+    });
+  }
+}
+
+function onFulltime() {
+  const m = app.match;
+  overlayKind = 'fulltime';
+  hud.clearOverlay();
+  audio.fulltimeCheer();
+  audio.setMusic('menu');
+  const [h, a] = m.teams;
+  let title = 'FULL TIME';
+  let note = '';
+  if (app.matchMode === 'online') {
+    if (app.onlineRole === 'host') note = 'Press REMATCH to play again.';
+    else note = 'Waiting for the host to start a rematch…';
+  } else if (app.matchMode === 'local') {
+    note = h.score === a.score ? 'Draw game!' : h.score > a.score ? 'Player 1 wins!' : 'Player 2 wins!';
+  } else {
+    note = h.score === a.score ? 'Draw game!' : h.score > a.score ? `${h.club.name} win!` : `${a.club.name} win!`;
+  }
+  showResult(app, {
+    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : 'SOLO MATCH',
+    title,
+    note,
+    rematchDisabled: app.matchMode === 'online' && app.onlineRole === 'guest',
+    hideChange: false,
+  });
+}
+
+// ---------- hints ----------
+function updateHints(force = false) {
+  const pads = input.connectedPads();
+  const dev = input.lastDevice;
+  const key = [app.matchMode, app.onlineRole, dev, pads.length, pads[0]?.padKind, pads[1]?.padKind].join('|');
+  if (!force && key === lastHintKey) return;
+  lastHintKey = key;
+  if (document.body.classList.contains('touch-on')) { hud.setHints(''); return; }
+  const padGlyphs = (i) => GLYPHS[pads[i]?.padKind === 'ps' ? 'ps' : 'xbox'];
+  const padCls = (i) => `pad ${pads[i]?.padKind === 'ps' ? 'ps' : ''}`;
+  if (app.matchMode === 'local') {
+    const twoPads = pads.length >= 2;
+    const p1 = twoPads && dev === 'gamepad' ? hintHtml(padGlyphs(0), 'P1', padCls(0)) : hintHtml(GLYPHS.keyboard, 'P1', 'p1');
+    const p2keys = ['move', 'pass', 'shoot', 'through', 'slide', 'switch'];
+    const p2 = pads.length >= 1 && !twoPads ? hintHtml(padGlyphs(0), 'P2', padCls(0), p2keys) : twoPads ? hintHtml(padGlyphs(1), 'P2', padCls(1), p2keys) : hintHtml(GLYPHS.keyboard2, 'P2', 'p2', p2keys);
+    hud.setHints(p1 + p2);
+    return;
+  }
+  if (dev === 'gamepad' && pads.length) {
+    hud.setHints(hintHtml(padGlyphs(0), '', padCls(0)));
+  } else {
+    hud.setHints(hintHtml(GLYPHS.keyboard, '', ''));
+  }
+}
+
+// ---------- camera ----------
+function updateCamera(dt, now) {
+  if (app.photo) {
+    camPos.set(app.photo.pos[0], app.photo.pos[1], app.photo.pos[2]);
+    camLook.set(app.photo.look[0], app.photo.look[1], app.photo.look[2]);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    return;
+  }
+  if (app.state !== 'match') {
+    menuTime += dt;
+    const a = menuTime * 0.07 + 0.6;
+    const px = -12 + Math.cos(a) * 58;
+    const pz = Math.sin(a) * 64;
+    const py = 30 + Math.sin(menuTime * 0.21) * 4;
+    camPos.x = damp(camPos.x, px, 1.2, dt);
+    camPos.y = damp(camPos.y, py, 1.2, dt);
+    camPos.z = damp(camPos.z, pz, 1.2, dt);
+    camLook.x = damp(camLook.x, 3, 1.5, dt);
+    camLook.y = damp(camLook.y, 1.5, 1.5, dt);
+    camLook.z = damp(camLook.z, -7, 1.5, dt);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    return;
+  }
+  const m = app.match;
+  const b = m.ball;
+  if (m.phase === 'goal' && m.goalScorer) {
+    const s = m.goalScorer;
+    const a = m.phaseTime * 0.65 + 0.7;
+    const tx = clamp(s.x + Math.cos(a) * 7.5, -24.5, 24.5);
+    const tz = clamp(s.z + Math.sin(a) * 7.5, -37, 37);
+    camPos.x = damp(camPos.x, tx, 3.2, dt);
+    camPos.y = damp(camPos.y, 3.6, 3.2, dt);
+    camPos.z = damp(camPos.z, tz, 3.2, dt);
+    camLook.x = damp(camLook.x, s.x, 6, dt);
+    camLook.y = damp(camLook.y, 1.15, 6, dt);
+    camLook.z = damp(camLook.z, s.z, 6, dt);
+  } else {
+    const targetZ = clamp(b.z * 0.86 + b.vz * 0.2, -PITCH.halfL + 5, PITCH.halfL - 5);
+    const near = smoothstep(16, 31, Math.abs(b.z));
+    const px = -42.5 + near * 4.5;
+    const py = 27.5 - near * 3;
+    camPos.x = damp(camPos.x, px, 2.2, dt);
+    camPos.y = damp(camPos.y, py, 2.2, dt);
+    camPos.z = damp(camPos.z, targetZ, 3.2, dt);
+    camLook.x = damp(camLook.x, b.x * 0.45, 4, dt);
+    camLook.y = damp(camLook.y, 0.4, 4, dt);
+    camLook.z = damp(camLook.z, targetZ + b.vz * 0.08, 4, dt);
+  }
+  camera.position.copy(camPos);
+  if (shake > 0.001) {
+    shake = Math.max(0, shake - dt * 1.6);
+    camera.position.x += (Math.random() - 0.5) * shake * 0.8;
+    camera.position.y += (Math.random() - 0.5) * shake * 0.8;
+    camera.position.z += (Math.random() - 0.5) * shake * 0.8;
+  }
+  camera.lookAt(camLook);
+}
+
+// ---------- per-frame visuals ----------
+function updateVisuals(dt, now) {
+  const m = app.match;
+  if (!m) return;
+  for (const t of m.teams) {
+    for (const p of t.players) syncPlayerMesh(p, m, dt);
+  }
+  updateBallVisual(ballObj, m.ball, dt);
+
+  const halfEnd = m.half === 1 ? m.totalSeconds / 2 : m.totalSeconds;
+  const left = Math.max(0, halfEnd - m.time);
+  const mm = Math.floor(left / 60);
+  const ss = Math.floor(left % 60);
+  stadium.setScore(m.teams[0].score, m.teams[1].score, `${mm}:${ss < 10 ? '0' : ''}${ss}`, m.half);
+
+  // crowd excitement
+  const dGoal = Math.min(Math.abs(PITCH.halfL - m.ball.z), Math.abs(-PITCH.halfL - m.ball.z));
+  let excite = 1 - clamp(dGoal / 28, 0, 1);
+  if (m.phase === 'goal') excite = 1;
+  if (m.phase === 'halftime' || m.phase === 'fulltime') excite = 0.35;
+  stadium.setExcitement(excite * 0.9);
+  audio.setCrowd(0.22 + excite * 0.55);
+
+  // kickoff countdown
+  if (m.phase === 'kickoff') {
+    const rem = 2.3 - m.phaseTime;
+    const n = Math.max(1, Math.ceil(rem / 0.77));
+    if (n !== lastCountdown) {
+      lastCountdown = n;
+      hud.countdown(n);
+      audio.countdown(false);
+      overlayKind = 'countdown';
+    }
+  } else if (m.phase === 'play' && lastCountdown !== 0) {
+    lastCountdown = 0;
+    hud.countdown(0);
+    audio.countdown(true);
+    overlayKind = 'countdown';
+  }
+  if (overlayKind === 'halftime' && m.phase !== 'halftime') {
+    hud.clearOverlay();
+    overlayKind = '';
+  }
+  if (overlayKind === 'goal' && m.phase !== 'goal') {
+    overlayKind = '';
+  }
+  if (goalFlashT > 0) goalFlashT -= dt;
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+let acc = 0;
+const STEP = 1 / 60;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  last = now;
+  input.poll();
+  const padKey = input.connectedPads().map((p) => p.padKind).join(',') + '|' + input.padIds.size;
+  if (padKey !== lastPadKey) {
+    lastPadKey = padKey;
+    updatePadPill(app);
+  }
+
+  // gamepad start button toggles pause
+  for (const pad of input.padStates) {
+    if (pad && pad.pause && app.state === 'match') {
+      if (app.paused) app.resume(); else app.pause();
+    }
+  }
+
+  if (app.state === 'match') {
+    const m = app.match;
+    const online = app.matchMode === 'online';
+    const guest = online && app.onlineRole === 'guest';
+    const frozen = app.paused && !online;
+    if (!frozen) {
+      if (guest) {
+        const st = localInput();
+        app.net.sendInput(st);
+        const snap = app.net.sample(now);
+        if (snap) m.applySnapshot(snap);
+      } else {
+        acc += dt;
+        let steps = 0;
+        let inputs = buildInputs();
+        while (acc >= STEP && steps < 4) {
+          m.step(STEP, inputs);
+          processEvents(m.events);
+          if (online && app.onlineRole === 'host') {
+            for (const ev of m.events) pendingNetEvents.push(serializeEvent(ev));
+          }
+          if (steps === 0) {
+            clearInputEdges(inputs);
+            inputs = buildInputs();
+          }
+          acc -= STEP;
+          steps++;
+        }
+        if (steps === 4) acc = 0;
+        if (online && app.onlineRole === 'host' && now - app.net.lastStateSent > 50) {
+          app.net.lastStateSent = now;
+          app.net.sendState(m.getSnapshot(), pendingNetEvents);
+          pendingNetEvents = [];
+        }
+      }
+      updateVisuals(dt, now);
+      hud.update(m, dt, app.localTeam);
+      updateHints();
+    }
+    updateCamera(dt, now);
+  } else {
+    updateCamera(dt, now);
+    // gentle idle animation on the menu pitch
+    if (app.match) {
+      for (const t of app.match.teams) for (const p of t.players) syncPlayerMesh(p, app.match, dt);
+      updateBallVisual(ballObj, app.match.ball, dt);
+      stadium.setExcitement(0.15);
+    }
+  }
+
+  stadium.update(dt, now / 1000);
+  fx.update(dt);
+  audio.update(dt);
+
+  if (useComposer && composer) composer.render();
+  else renderer.render(scene, camera);
+}
+
+// ---------- resize ----------
+function onResize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false);
+  if (composer) composer.setSize(w, h);
+}
+window.addEventListener('resize', onResize);
+
+// ---------- auto update check ----------
+let updateShown = false;
+async function checkVersion() {
+  if (updateShown) return;
+  try {
+    const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.version && data.version !== VERSION) {
+      updateShown = true;
+      hud.toast('New version ready', 'RELOAD', () => location.reload(), 600000);
+    }
+  } catch (e) { /* offline is fine */ }
+}
+setInterval(checkVersion, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+
+// ---------- boot ----------
+function boot() {
+  initMenu(app);
+  initOnline(app);
+  updateMenuChips(app);
+  updatePadPill(app);
+
+  input.onGamepadChange = (pad, connected) => {
+    updatePadPill(app);
+    if (connected) {
+      const kind = pad && /054c|dualsense|dualshock|playstation|sony/i.test(pad.id || '') ? 'PlayStation' : 'Xbox';
+      hud.toast(`${kind} gamepad connected`, null, null, 2600);
+      audio.ui();
+    }
+    lastHintKey = '';
+    if (app.state === 'match') updateHints(true);
+  };
+
+  // touch detection
+  const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  if (coarse || /[?&]touch=1/.test(location.search)) document.body.classList.add('touch-on');
+  window.addEventListener('touchstart', () => {
+    if (!document.body.classList.contains('touch-on')) {
+      document.body.classList.add('touch-on');
+      input.lastDevice = 'touch';
+      updateHints(true);
+    }
+  }, { passive: true });
+
+  // room link
+  const params = new URLSearchParams(location.search);
+  const room = params.get('room');
+  if (room) app.pendingRoom = room.toUpperCase().slice(0, 4);
+
+  if (/[?&]low=1/.test(location.search)) app.quality = 'low';
+  if (/[?&]fast=1/.test(location.search)) {
+    app.quality = 'low';
+    app.fast = true;
+    renderer.shadowMap.enabled = false;
+  }
+  onResize();
+  applyQuality();
+  app.goMenu();
+  audio.setMusic('menu');
+
+  // first user gesture unlocks audio
+  const unlock = () => {
+    audio.resume();
+    audio.setMusic(app.state === 'match' ? 'match' : 'menu');
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock);
+  window.addEventListener('keydown', unlock);
+
+  if (room) {
+    app.openOnline();
+  }
+
+  // debug + test hooks
+  window.__fcw = {
+    app, input, audio, hud, stadium,
+    get match() { return app.match; },
+    startMatch: (o) => app.startMatch(o),
+    startOnlineMatch: (c, r) => app.startOnlineMatch(c, r),
+    photo(pos, look) { app.photo = pos ? { pos, look } : null; },
+    forceGoal(side) {
+      const m = app.match;
+      m.ball.z = side * (PITCH.halfL + 0.6);
+      m.ball.x = 0.8;
+      m.lastTouch = m.teams.find((t) => t.attackDir === side).players[4];
+      m.onGoal(side);
+      processEvents(m.events);
+    },
+    simulate(seconds, inputs) {
+      const m = app.match;
+      const inp = inputs || buildInputs();
+      const n = Math.round(seconds * 60);
+      for (let i = 0; i < n; i++) {
+        m.step(STEP, inp);
+        processEvents(m.events);
+        if (i === 0) clearInputEdges(inp);
+      }
+      return { phase: m.phase, score: m.teams.map((t) => t.score), time: m.time };
+    },
+    snapshot() {
+      const m = app.match;
+      return {
+        state: app.state, mode: app.matchMode, role: app.onlineRole, paused: app.paused,
+        phase: m.phase, half: m.half, time: m.time, score: m.teams.map((t) => t.score),
+        ball: { x: m.ball.x, y: m.ball.y, z: m.ball.z, vx: m.ball.vx, vz: m.ball.vz },
+        active: m.teams.map((t) => t.active),
+        carrier: m.carrier ? m.carrier.id : -1,
+        players: m.teams.map((t) => t.players.map((p) => ({ x: p.x, z: p.z, state: p.state }))),
+        stats: m.teams.map((t) => ({ ...t.stats })),
+      };
+    },
+  };
+  window.__fcwReady = true;
+
+  requestAnimationFrame((t) => {
+    last = t;
+    frame(t);
+    setTimeout(() => $('boot').classList.add('done'), 250);
+  });
+}
+
+boot();

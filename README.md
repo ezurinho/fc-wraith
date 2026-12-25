@@ -1,0 +1,123 @@
+# FC Wraith
+
+**Pocket football. Full stadium.** A fast 5v5 football game that runs in the browser. No install, no download, no outside assets.
+
+Play it here: **https://fc-wraith.workers.dev** (or your own deploy link)
+
+![FC Wraith](shots/01-menu.png)
+
+## What is in the game
+
+- **Night stadium in 3D**: mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps, floodlights, a big screen and a starry sky.
+- **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
+- **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
+- **Match rules**: kick off, goals, half time with side swap, full time, added stats (possession, shots, saves, passes, tackles).
+- **Three ways to play**:
+  - **Solo match** vs the computer (Rookie, Pro or Legend).
+  - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
+  - **Online 1v1** with a 4-letter room code or a link. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object.
+- **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
+- **Six clubs**, each with its own crest, kit colors, kit pattern and player names.
+- **Sound made in the browser**: menu music, match beat, crowd, whistle, kicks, post hit, saves, goal horn and roar.
+- **HUD**: scoreboard, clock, active player card, power bar, commentary line, minimap and control hints that match the device you are using.
+- **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
+
+## Controls
+
+| Action | Keyboard (P1) | Keyboard (P2) | Gamepad (Xbox / PS) | Touch |
+|---|---|---|---|---|
+| Move | W A S D | Arrow keys | Left stick | Left stick |
+| Pass | Space or J | , | A / ✕ | PASS |
+| Shoot (hold for power) | K | . | B / ○ | SHOOT |
+| Through ball | L or E | / | Y / △ | THRU |
+| Slide tackle | X or F | ; | X / □ | SLIDE |
+| Switch player | Q or Tab | ' | LB / RB (L1 / R1) | SWAP |
+| Sprint | Left Shift | Right Shift | RT / R2 | (auto) |
+| Pause | Esc or P | — | Start / Options | II button |
+
+Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. On defense, press SLIDE to lunge at the ball.
+
+## Play online
+
+1. Click **ONLINE 1v1** and then **CREATE ROOM**. You get a 4-letter code and a link.
+2. Send the code or link to a friend. They open the link, or click **ONLINE 1v1** and type the code.
+3. Pick your clubs. The host presses **START MATCH**.
+4. After the match the host can press **REMATCH**.
+
+## Run it locally
+
+```bash
+npm install
+npm run build      # builds dist/
+npm start          # serves dist/ at http://127.0.0.1:5173
+```
+
+For online rooms locally, run the worker in a second terminal:
+
+```bash
+npm run rooms      # wrangler dev on http://127.0.0.1:8787 (serves the game + rooms)
+```
+
+Then open http://127.0.0.1:8787.
+
+## Tests
+
+```bash
+npm test           # unit tests: physics, rules, AI, input mapping (no browser)
+npm run test:e2e   # headless browser: solo, gamepad, local 2P, touch, online
+npm run shots      # screenshots into shots/
+```
+
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL.
+
+## Deploy
+
+The game and the rooms worker deploy together as one Cloudflare Worker with static assets.
+
+```bash
+CLOUDFLARE_API_TOKEN=... npm run deploy
+```
+
+This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms.
+
+## How it is built
+
+- **Rendering**: Three.js (WebGL). ACES tone mapping, soft shadows, bloom on high quality. Low quality turns bloom off and lowers the shadow map.
+- **Simulation**: `src/match.js` runs at a fixed 60 Hz step. Players steer with acceleration and turn limits. AI reads roles, ball position and pressure to press, mark, pass, shoot or clear.
+- **Ball**: `src/physics.js` is plain math with no rendering, so it is easy to test.
+- **Players**: low-poly models built from simple shapes in `src/player.js`, with a run cycle, kick, slide, dive and celebration made in code.
+- **Stadium**: `src/stadium.js` draws the pitch texture, goals, boards, stands, crowd (one instanced mesh with a small shader), floodlights and big screen.
+- **Sound**: `src/audio.js` makes music, crowd and effects with WebAudio. No audio files.
+- **Online**: `worker/index.js` is a Durable Object per room that relays messages. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots.
+- **UI**: plain HTML, CSS and DOM. Fonts are Barlow and Barlow Condensed (SIL Open Font License), stored in `public/fonts`.
+
+## Project layout
+
+```
+index.html          page shell and screens
+src/
+  main.js           app loop, camera, input routing, events
+  match.js          rules, players, AI, snapshots
+  physics.js        ball physics
+  player.js         low-poly player model + animation
+  stadium.js        pitch, goals, boards, stands, crowd, lights
+  ball.js           ball mesh, trail, shadow
+  fx.js             confetti and dust puffs
+  audio.js          WebAudio music and effects
+  input.js          keyboard, gamepad, touch
+  hud.js            scoreboard, minimap, hints, overlays
+  menu.js           main menu, team select, pause, result
+  net.js            online client, interpolation, room lobby
+  config.js         clubs, difficulty, lengths, constants
+  crests.js         club crests as SVG
+  utils.js          small math helpers
+  styles.css        all UI styles
+worker/index.js     Cloudflare Worker + Room Durable Object
+scripts/            build, serve, deploy
+tests/              unit, e2e, screenshots
+docs/EVOLUTION.md   how the game grew (v1 -> v2 -> v3)
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
