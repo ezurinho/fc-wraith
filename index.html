@@ -73,12 +73,12 @@
       <div class="menu-left">
         <div class="brand-row">
           <span class="brand-mark">FCW</span>
-          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.2.0</b></span>
+          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.3.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
           <h1 class="title"><span>FC</span><em>WRAITH</em></h1>
-          <p class="tagline">Fast 5v5 football in your browser. Cross, sprint, slide and score. Play solo, share the keyboard, or beat a friend online with a room code.</p>
+          <p class="tagline">Fast 5v5 football in your browser. Cross, sprint, slide and score. Play solo, win the league, share the keyboard, or beat a friend online.</p>
         </div>
         <nav class="menu-list" aria-label="Main menu">
           <button class="menu-btn" data-action="solo">
@@ -86,28 +86,33 @@
             <span class="mb-text"><span class="mb-title">SOLO MATCH</span><span class="mb-sub">Play against the computer</span></span>
             <span class="mb-arrow">→</span>
           </button>
-          <button class="menu-btn" data-action="cup">
+          <button class="menu-btn" data-action="season">
             <span class="mb-num">02</span>
+            <span class="mb-text"><span class="mb-title">LEAGUE SEASON</span><span class="mb-sub">Table, promotion and relegation</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="cup">
+            <span class="mb-num">03</span>
             <span class="mb-text"><span class="mb-title">CUP RUN</span><span class="mb-sub">Knockout cup, three rounds</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="local">
-            <span class="mb-num">03</span>
+            <span class="mb-num">04</span>
             <span class="mb-text"><span class="mb-title">LOCAL 2P</span><span class="mb-sub">Two players, one screen</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="online">
-            <span class="mb-num">04</span>
-            <span class="mb-text"><span class="mb-title">ONLINE 1v1</span><span class="mb-sub">Room code, any friend</span></span>
+            <span class="mb-num">05</span>
+            <span class="mb-text"><span class="mb-title">ONLINE 1v1</span><span class="mb-sub">Quick match, room code, ranking</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="stats">
-            <span class="mb-num">05</span>
+            <span class="mb-num">06</span>
             <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Your record, cups and top scorer</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="controls">
-            <span class="mb-num">06</span>
+            <span class="mb-num">07</span>
             <span class="mb-text"><span class="mb-title">CONTROLS</span><span class="mb-sub">Keys, gamepad and touch</span></span>
             <span class="mb-arrow">→</span>
           </button>
@@ -149,6 +154,21 @@
         <div class="select-step" id="cup-step">8 CLUBS · 3 ROUNDS</div>
       </div>
       <div class="select-body" id="cup-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ LEAGUE SEASON ============ -->
+    <section id="screen-season" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-season-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">LEAGUE SEASON</div>
+          <h2 id="season-title">THE LEAGUE</h2>
+        </div>
+        <div class="select-step" id="season-step">6 CLUBS · 5 ROUNDS</div>
+      </div>
+      <div class="select-body" id="season-body">
         <!-- filled by menu.js -->
       </div>
     </section>

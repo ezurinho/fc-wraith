@@ -8,6 +8,10 @@ const out = path.join(root, 'shots');
 const srv = await startServer(path.join(root, 'dist'));
 const browser = await launchBrowser();
 const { page, errors } = await newGamePage(browser, srv.url, { settle: 2200 });
+const waitScreen = (id) => page.waitForFunction((id) => {
+  const el = document.getElementById(id);
+  return el && !el.classList.contains('hidden') && getComputedStyle(el).opacity === '1';
+}, id, { timeout: 8000 });
 
 // 1. menu
 await shot(page, out, '01-menu.png');
@@ -148,6 +152,69 @@ await page.waitForTimeout(700);
 await page.click('[data-action="stats"]');
 await page.waitForTimeout(800);
 await shot(page, out, '18-career.png');
+
+// 12. league season: table after one round (v1.3)
+await page.click('#btn-stats-back');
+await page.waitForTimeout(600);
+await page.click('[data-action="season"]');
+await page.waitForTimeout(600);
+await page.click('#season-league-tabs .pill[data-league="dawn"]');
+await page.waitForTimeout(300);
+await page.click('#season-grid .team-card[data-team="6"]');
+await page.waitForTimeout(250);
+await page.click('#season-div-row .pill[data-div="dawn"]');
+await page.waitForTimeout(250);
+await page.click('#btn-season-start');
+await page.waitForTimeout(500);
+await page.click('#btn-season-play');
+await page.waitForTimeout(500);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+await page.evaluate(() => window.__fcw.simulate(0.2));
+await page.waitForTimeout(500);
+await page.click('#btn-rematch');
+await waitScreen('screen-season');
+await page.waitForTimeout(400);
+await shot(page, out, '22-season.png');
+await page.click('#btn-season-back');
+await page.waitForTimeout(600);
+
+// 13. day stadium (v1.3)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#theme-row .pill[data-theme="day"]');
+await page.waitForTimeout(400);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.evaluate(() => window.__fcw.photo([-34, 17, -50], [0, 5, 0]));
+await page.waitForTimeout(900);
+await shot(page, out, '23-day.png');
+
+// 14. rain stadium + knee slide celebration (v1.3)
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(700);
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#theme-row .pill[data-theme="rain"]');
+await page.waitForTimeout(400);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.waitForTimeout(600);
+await shot(page, out, '24-rain.png');
+await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.match.celebration = 'slide'; });
+await page.evaluate(() => window.__fcw.simulate(2.3));
+await page.waitForTimeout(300);
+await page.evaluate(() => {
+  const s = window.__fcw.match.goalScorer;
+  const sx = Math.sign(s.x) || 1, sz = Math.sign(s.z) || 1;
+  document.getElementById('center-overlay').innerHTML = '';
+  window.__fcw.photo([s.x - sx * 3.4, 1.9, s.z - sz * 3.4], [s.x, 0.75, s.z]);
+});
+await page.waitForTimeout(800);
+await shot(page, out, '25-knee-slide.png');
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

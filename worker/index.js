@@ -120,9 +120,121 @@ export class Room {
   }
 }
 
+// ---------- quick match lobby ----------
+// One global object. A player waits here until a second player shows up.
+// Then both get a room code and connect to a normal Room.
+export class Lobby {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname !== '/ws' && url.pathname !== '/ws/quick') return new Response('Not found', { status: 404 });
+    let waiting = null;
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment() || {};
+      if (att.waiting && !att.paired) { waiting = ws; break; }
+    }
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.ctx.acceptWebSocket(server);
+    if (waiting) {
+      const code = makeCode();
+      const id = this.env.ROOMS.idFromName(code);
+      const stub = this.env.ROOMS.get(id);
+      await stub.fetch('https://room/init', { method: 'POST' });
+      try { waiting.serializeAttachment({ waiting: false, paired: true }); } catch (e) { /* ignore */ }
+      server.serializeAttachment({ waiting: false, paired: true });
+      try { waiting.send(JSON.stringify({ t: 'matched', code, role: 'host' })); } catch (e) { /* ignore */ }
+      try { server.send(JSON.stringify({ t: 'matched', code, role: 'guest' })); } catch (e) { /* ignore */ }
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    server.serializeAttachment({ waiting: true, paired: false });
+    server.send(JSON.stringify({ t: 'waiting' }));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, message) {
+    let msg;
+    try { msg = JSON.parse(message); } catch (e) { return; }
+    if (msg.t === 'ping') {
+      try { ws.send(JSON.stringify({ t: 'pong', ts: msg.ts })); } catch (e) { /* ignore */ }
+    }
+  }
+
+  async webSocketClose(ws) {
+    try { ws.close(1000, 'bye'); } catch (e) { /* ignore */ }
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
+  }
+}
+
+// ---------- online leaderboard ----------
+const CLUB_IDS = ['wraith', 'harbor', 'peak', 'solaris', 'violette', 'emerald', 'crown', 'redstone', 'azure', 'goldcrest', 'storm', 'ivory'];
+
+export class Board {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    if (url.pathname === '/list') {
+      const list = (await this.ctx.storage.get('board')) || [];
+      return json(list.slice(0, 20));
+    }
+    if (url.pathname === '/add' && req.method === 'POST') {
+      let body;
+      try { body = await req.json(); } catch (e) { return json({ ok: false }, 400); }
+      const clean = (s, max) => String(s == null ? '' : s).replace(/[^\w .\-]/g, '').trim().slice(0, max).toUpperCase() || 'PLAYER';
+      const winner = clean(body.winner, 12);
+      const loser = clean(body.loser, 12);
+      const winnerClub = CLUB_IDS.includes(body.winnerClub) ? body.winnerClub : '';
+      const loserClub = CLUB_IDS.includes(body.loserClub) ? body.loserClub : '';
+      const list = ((await this.ctx.storage.get('board')) || []).slice();
+      const find = (name) => list.find((e) => e.name === name);
+      let w = find(winner);
+      if (!w) { w = { name: winner, wins: 0, losses: 0, club: winnerClub, at: 0 }; list.push(w); }
+      w.wins++;
+      if (winnerClub) w.club = winnerClub;
+      w.at = Date.now();
+      let l = find(loser);
+      if (!l) { l = { name: loser, wins: 0, losses: 0, club: loserClub, at: 0 }; list.push(l); }
+      l.losses++;
+      if (loserClub) l.club = loserClub;
+      l.at = Date.now();
+      list.sort((a, b) => b.wins - a.wins || a.losses - b.losses || b.at - a.at);
+      const top = list.slice(0, 50);
+      await this.ctx.storage.put('board', top);
+      return json(top.slice(0, 20));
+    }
+    return new Response('Not found', { status: 404 });
+  }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    if (url.pathname === '/ws/quick') {
+      const id = env.LOBBY.idFromName('global');
+      return env.LOBBY.get(id).fetch(req);
+    }
+    if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
+      const stub = env.BOARD.get(env.BOARD.idFromName('global'));
+      const res = await stub.fetch('https://board/list');
+      return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === '/api/leaderboard' && req.method === 'POST') {
+      const stub = env.BOARD.get(env.BOARD.idFromName('global'));
+      const res = await stub.fetch('https://board/add', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
+      return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    }
     if (url.pathname === '/api/room' && req.method === 'POST') {
       const code = makeCode();
       const id = env.ROOMS.idFromName(code);

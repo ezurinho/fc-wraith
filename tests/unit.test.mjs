@@ -8,6 +8,7 @@ import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/in
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
 import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, CAREER_KEY } from '../src/career.js';
+import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams } from '../src/season.js';
 
 const DT = 1 / 60;
 
@@ -689,3 +690,116 @@ test('match: snapshot keeps stamina and free kick state', () => {
   assert.ok(Math.abs(b.freekick.t - 0.7) < 0.02);
 });
 
+
+test('season: six clubs, five rounds, every club plays once per round', () => {
+  const s = newSeason(0, 'night', makeRng(61));
+  assert.equal(s.teams.length, 6);
+  assert.equal(s.fixtures.length, 5);
+  assert.ok(s.teams.includes(0));
+  for (const round of s.fixtures) {
+    assert.equal(round.length, 3);
+    const seen = new Set();
+    for (const [a, b] of round) { seen.add(a); seen.add(b); }
+    assert.equal(seen.size, 6, 'every club plays once per round');
+  }
+  const pairs = new Set();
+  for (const round of s.fixtures) for (const [a, b] of round) pairs.add([Math.min(a, b), Math.max(a, b)].join('-'));
+  assert.equal(pairs.size, 15, 'every pair meets once');
+  assert.equal(s.table.length, 6);
+  assert.ok(playerFixture(s));
+});
+
+test('season: finishSeasonRound updates the table and simulates the other matches', () => {
+  const s = newSeason(0, 'night', makeRng(62));
+  const fx = playerFixture(s);
+  const res = finishSeasonRound(s, 3, 1, makeRng(63));
+  const row = res.season.table.find((r) => r.club === 0);
+  assert.equal(row.played, 1);
+  assert.equal(row.w, 1);
+  assert.equal(row.pts, 3);
+  assert.equal(row.gf, 3);
+  assert.equal(row.ga, 1);
+  const played = res.season.table.reduce((n, r) => n + r.played, 0);
+  assert.equal(played, 6, 'all three matches counted');
+  assert.equal(res.season.round, 1);
+  assert.equal(res.season.results.length, 1);
+  assert.equal(res.season.results[0].opp, fx.opp);
+  assert.equal(sortTable(res.season.table).length, 6);
+});
+
+test('season: win the Dawn League, go up to the Night League', () => {
+  let s = newSeason(6, 'dawn', makeRng(64));
+  assert.equal(s.division, 'dawn');
+  let res;
+  for (let i = 0; i < 5; i++) { res = finishSeasonRound(s, 4, 0, makeRng(65 + i)); s = res.season; }
+  assert.equal(s.done, true);
+  assert.equal(res.outcome, 'champion');
+  assert.equal(s.position, 0);
+  assert.equal(s.nextDivision, 'night');
+  assert.equal(s.titles, 1);
+  const next = startNextSeason(s, makeRng(70));
+  assert.equal(next.division, 'night');
+  assert.equal(next.seasonNo, 2);
+  assert.equal(next.teams.length, 6);
+  assert.ok(next.teams.includes(6));
+  assert.equal(next.titles, 1);
+  assert.equal(next.history.length, 1);
+});
+
+test('season: last place in the Night League sends you down', () => {
+  let s = newSeason(0, 'night', makeRng(71));
+  let res;
+  for (let i = 0; i < 5; i++) { res = finishSeasonRound(s, 0, 5, makeRng(72 + i)); s = res.season; }
+  assert.equal(s.done, true);
+  assert.equal(res.outcome, 'relegated');
+  assert.equal(s.position, 5);
+  assert.equal(s.nextDivision, 'dawn');
+  const next = startNextSeason(s, makeRng(80));
+  assert.equal(next.division, 'dawn');
+  assert.equal(next.teams.length, 6);
+  assert.ok(next.teams.includes(0));
+});
+
+test('season: a club from another league takes a place in the division', () => {
+  const teams = seasonTeams(0, 'dawn');
+  assert.equal(teams.length, 6);
+  assert.ok(teams.includes(0));
+  assert.equal(teams.filter((i) => CLUBS[i].league === 'dawn').length, 5);
+});
+
+test('season: save and load keeps the season', () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
+  let s = newSeason(2, 'night', makeRng(81));
+  s = finishSeasonRound(s, 2, 1, makeRng(82)).season;
+  saveSeason(s, storage);
+  const loaded = loadSeason(storage);
+  assert.equal(loaded.club, 2);
+  assert.equal(loaded.round, 1);
+  assert.equal(loaded.table.length, 6);
+  saveSeason(null, storage);
+  assert.equal(loadSeason(storage), null);
+});
+
+test('career: league title is counted', () => {
+  const c = recordMatch(emptyCareer(), { mode: 'season', clubIdx: 0, oppIdx: 1, gf: 2, ga: 0, scorers: [], title: true, at: 1 });
+  assert.equal(c.titles, 1);
+  assert.equal(c.recent[0].mode, 'season');
+  const c2 = recordMatch(c, { mode: 'season', clubIdx: 0, oppIdx: 2, gf: 1, ga: 0, scorers: [], at: 2 });
+  assert.equal(c2.titles, 1);
+});
+
+test('match: goal celebrations pick a style and the knee slide pose', () => {
+  const m = new Match({ home: 0, away: 1, seconds: 240, humanTeams: [false, false], rng: makeRng(83) });
+  m.phase = 'play';
+  m.time = 10;
+  m.ball.z = PITCH.halfL + 0.5;
+  m.ball.x = 0.5;
+  m.lastTouch = m.teams[0].players[4];
+  m.onGoal(1);
+  assert.ok(['corner', 'slide', 'group', 'jump'].includes(m.celebration));
+  m.celebration = 'slide';
+  m.phaseTime = 0;
+  for (let i = 0; i < 120; i++) m.step(DT, [null, null]);
+  assert.equal(m.goalScorer.state, 'knees', 'striker slides on his knees');
+});

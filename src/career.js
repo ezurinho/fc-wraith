@@ -8,7 +8,7 @@ export function emptyCareer() {
     matches: 0, wins: 0, draws: 0, losses: 0,
     goalsFor: 0, goalsAgainst: 0, cleanSheets: 0,
     bestWin: 0, bestWinText: '',
-    cups: 0, cupRuns: 0,
+    cups: 0, cupRuns: 0, titles: 0,
     topScorer: { name: '', goals: 0 },
     scorers: {},
     clubs: {},
@@ -80,6 +80,7 @@ export function recordMatch(career, info) {
   else cc.draws++;
   c.clubs[clubId] = cc;
   if (info.cup === 'champion') c.cups++;
+  if (info.title) c.titles = (c.titles || 0) + 1;
   c.recent.unshift({ mode: info.mode, club: info.clubIdx, opp: info.oppIdx, gf, ga, cup: info.cup || null, at: info.at || 0 });
   if (c.recent.length > 8) c.recent.length = 8;
   return c;

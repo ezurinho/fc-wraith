@@ -1,5 +1,5 @@
 // Online 1v1: WebSocket client, snapshot interpolation and the room lobby UI.
-import { CLUBS, LENGTHS } from './config.js';
+import { CLUBS, LENGTHS, THEMES } from './config.js';
 import { crestSvg } from './crests.js';
 import { clamp, lerp, angleDiff } from './utils.js';
 import { showResult } from './menu.js';
@@ -261,14 +261,25 @@ export function serializeEvent(ev) {
 }
 
 // ---------- lobby UI ----------
+const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cleanName = (s) => String(s == null ? '' : s).replace(/[^\w .\-]/g, '').trim().slice(0, 12).toUpperCase() || 'PLAYER';
+
 export function initOnline(app) {
   const net = new OnlineClient(app);
   app.net = net;
   const body = $('online-body');
   const statusEl = $('online-status');
-  const lobby = { hostTeam: app.selection.home, guestTeam: app.selection.away, length: app.selection.length };
+  const NAME_KEY = 'fcw_name';
+  const loadName = () => { try { return cleanName(window.localStorage.getItem(NAME_KEY) || ''); } catch (e) { return 'PLAYER'; } };
+  const saveName = (n) => { try { window.localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ } };
+  let myName = loadName();
+  const lobby = { hostTeam: app.selection.home, guestTeam: app.selection.away, length: app.selection.length, theme: app.selection.theme || 'night', hostName: myName, guestName: 'GUEST' };
   let view = 'choose';
   let errText = '';
+  let board = [];
+  let boardLoaded = false;
+  let quick = null;
+  let quickSearching = false;
 
   function setStatus(t) { statusEl.textContent = t; }
 
@@ -276,24 +287,129 @@ export function initOnline(app) {
     return CLUBS.map((c, i) => `<button class="pick-crest ${i === selected ? 'sel' : ''}" data-${attr}="${i}" type="button" title="${c.name}" ${disabled ? 'disabled' : ''}>${crestSvg(c.crest)}</button>`).join('');
   }
 
+  function themePills(id, selected) {
+    return `<div class="opt-row" id="${id}">${THEMES.map((t) => `<button class="pill ${t.id === selected ? 'sel' : ''}" data-theme="${t.id}" type="button">${t.label}</button>`).join('')}</div>`;
+  }
+
+  function boardHtml() {
+    if (!board.length) {
+      return `<p class="online-note">${boardLoaded ? 'No online wins yet. Be the first name on the board.' : 'Loading the board…'}</p>`;
+    }
+    return board.slice(0, 10).map((e, i) => {
+      const club = CLUBS.find((c) => c.id === e.club);
+      return `<div class="lb-row ${i === 0 ? 'first' : ''}"><span class="lb-pos">${i + 1}</span>${club ? `<span class="cup-crest">${crestSvg(club.crest)}</span>` : '<span class="cup-crest"></span>'}<b>${escHtml(e.name)}</b><span class="lb-w">${e.wins} W</span><span class="lb-l">${e.losses} L</span></div>`;
+    }).join('');
+  }
+
+  async function loadBoard() {
+    try {
+      const res = await fetch('/api/leaderboard', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) board = data;
+      }
+    } catch (e) { /* offline is fine */ }
+    boardLoaded = true;
+    const el = body.querySelector('.lb-list');
+    if (el && view === 'choose') el.innerHTML = boardHtml();
+  }
+
+  function cancelQuick() {
+    if (quick) {
+      const ws = quick.ws;
+      quick = null;
+      try { ws.onclose = null; ws.onmessage = null; ws.close(); } catch (e) { /* ignore */ }
+    }
+    quickSearching = false;
+  }
+
+  function startQuick() {
+    cancelQuick();
+    app.audio.resume();
+    app.audio.uiBig();
+    errText = '';
+    quickSearching = true;
+    renderChoose();
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${proto}//${location.host}/ws/quick`);
+    quick = { ws };
+    ws.onmessage = (e) => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch (err) { return; }
+      if (msg.t === 'matched' && msg.code) {
+        const role = msg.role === 'host' ? 'host' : 'guest';
+        cancelQuick();
+        lobby.hostTeam = app.selection.home;
+        lobby.guestTeam = app.selection.away === lobby.hostTeam ? (lobby.hostTeam + 1) % CLUBS.length : app.selection.away;
+        lobby.length = app.selection.length;
+        lobby.theme = app.selection.theme || 'night';
+        lobby.hostName = role === 'host' ? myName : 'HOST';
+        lobby.guestName = role === 'guest' ? myName : 'GUEST';
+        net.connect(msg.code, role);
+      }
+    };
+    ws.onclose = () => {
+      if (quick && quick.ws === ws && quickSearching) {
+        quick = null;
+        quickSearching = false;
+        errText = 'Quick match closed. Try again.';
+        renderChoose();
+      }
+    };
+    ws.onerror = () => { /* onclose handles it */ };
+  }
+
   function renderChoose() {
     view = 'choose';
-    setStatus('OFFLINE');
+    setStatus(quickSearching ? 'SEARCHING…' : 'OFFLINE');
     const pre = (app.pendingRoom || '').toUpperCase();
     body.className = 'online-body';
     body.innerHTML = `
       <div class="panel">
+        <div class="panel-title">QUICK MATCH <small>Play a random player</small></div>
+        ${quickSearching
+          ? `<div class="wait-line"><span class="spin"></span><span>Looking for another player…</span></div><button class="btn-ghost" id="btn-quick-cancel" type="button">CANCEL</button>`
+          : `<p class="online-note">Press PLAY and we find another player for you. No code needed. You get a room like normal.</p><button class="btn-primary" id="btn-quick" type="button">PLAY QUICK MATCH</button>`}
+        <div class="panel-title" style="margin-top:6px">YOUR NAME <small>Shown on the board</small></div>
+        <input class="name-input" id="player-name" maxlength="12" placeholder="PLAYER" autocomplete="off" spellcheck="false" value="${escHtml(myName)}" />
+        <div class="online-err" id="online-err">${escHtml(errText)}</div>
+      </div>
+      <div class="panel">
         <div class="panel-title">CREATE A ROOM <small>You get a code to share</small></div>
         <p class="online-note">Make a room and send the code (or the link) to a friend. They open this page, click ONLINE 1v1 and join. You are the home team and you start the match.</p>
         <button class="btn-primary" id="btn-create-room" type="button">CREATE ROOM</button>
-        <div class="online-err" id="online-err">${errText}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">HOW IT WORKS <small>Three easy steps</small></div>
+        <ol class="how-list">
+          <li><b>1</b><span>Type your name. It shows on the board.</span></li>
+          <li><b>2</b><span>Play quick match, or send a room code to a friend.</span></li>
+          <li><b>3</b><span>The host picks the clubs and starts. The winner goes on the board.</span></li>
+        </ol>
       </div>
       <div class="panel">
         <div class="panel-title">JOIN A ROOM <small>Type the 4-letter code</small></div>
         <input class="code-input" id="join-code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${pre}" />
         <button class="btn-primary" id="btn-join-room" type="button">JOIN ROOM</button>
         <p class="online-note">The room code has 4 letters or numbers. Ask your friend for it.</p>
+      </div>
+      <div class="panel wide">
+        <div class="panel-title">ONLINE RANKING <small>Top players by online wins</small></div>
+        <div class="lb-list">${boardHtml()}</div>
       </div>`;
+    const nameInput = $('player-name');
+    nameInput.addEventListener('input', (e) => {
+      const v = e.target.value.toUpperCase().replace(/[^A-Z0-9 .\-]/g, '').slice(0, 12);
+      e.target.value = v;
+      myName = cleanName(v);
+      saveName(myName);
+      if (net.connected) net.send({ k: 'name', name: myName });
+    });
+    if (quickSearching) {
+      $('btn-quick-cancel').addEventListener('click', () => { app.audio.ui(); cancelQuick(); renderChoose(); });
+    } else {
+      $('btn-quick').addEventListener('click', () => startQuick());
+    }
     $('btn-create-room').addEventListener('click', async () => {
       app.audio.resume(); app.audio.uiBig();
       errText = '';
@@ -302,6 +418,9 @@ export function initOnline(app) {
         lobby.hostTeam = app.selection.home;
         lobby.guestTeam = app.selection.away === lobby.hostTeam ? (lobby.hostTeam + 1) % CLUBS.length : app.selection.away;
         lobby.length = app.selection.length;
+        lobby.theme = app.selection.theme || 'night';
+        lobby.hostName = myName;
+        lobby.guestName = 'GUEST';
       } catch (e) {
         errText = e.message || 'Could not create a room';
         renderChoose();
@@ -322,6 +441,11 @@ export function initOnline(app) {
     $('btn-join-room').addEventListener('click', join);
     $('join-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
     $('join-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4); });
+    loadBoard();
+  }
+
+  function sendLobby() {
+    net.send({ k: 'lobby', hostTeam: lobby.hostTeam, guestTeam: lobby.guestTeam, length: lobby.length, theme: lobby.theme, hostName: myName });
   }
 
   function renderHost() {
@@ -338,12 +462,14 @@ export function initOnline(app) {
         <p class="online-note">Send the code or the link to your friend. You play as the home team. Press START MATCH when they are in.</p>
       </div>
       <div class="panel">
-        <div class="panel-title">YOUR CLUB <small>Home team</small></div>
+        <div class="panel-title">YOUR CLUB <small>Home team · ${escHtml(myName)}</small></div>
         <div class="pick-row" id="host-picks">${pickRow(lobby.hostTeam, false, 'hostpick')}</div>
-        <div class="panel-title">OPPONENT CLUB <small id="guest-pick-label">${net.peer ? CLUBS[lobby.guestTeam].name : 'Waiting…'}</small></div>
+        <div class="panel-title">OPPONENT CLUB <small id="guest-pick-label">${net.peer ? `${escHtml(lobby.guestName)} · ${CLUBS[lobby.guestTeam].name}` : 'Waiting…'}</small></div>
         <div class="pick-row" id="guest-picks">${pickRow(lobby.guestTeam, true, 'guestpick')}</div>
         <div class="panel-title">MATCH LENGTH</div>
         <div class="opt-row" id="online-len">${LENGTHS.map((l) => `<button class="pill ${l.id === lobby.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
+        <div class="panel-title">STADIUM</div>
+        ${themePills('online-theme', lobby.theme)}
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.hostTeam].crest)}</span>${CLUBS[lobby.hostTeam].short}<span class="vs">VS</span>${CLUBS[lobby.guestTeam].short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.guestTeam].crest)}</span></div>
           <button class="btn-primary" id="btn-online-start" type="button" ${net.peer ? '' : 'disabled'}>START MATCH</button>
@@ -366,7 +492,7 @@ export function initOnline(app) {
         app.audio.ui();
         lobby.hostTeam = Number(el.dataset.hostpick);
         if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = (lobby.hostTeam + 1) % CLUBS.length;
-        net.send({ k: 'lobby', hostTeam: lobby.hostTeam, guestTeam: lobby.guestTeam, length: lobby.length });
+        sendLobby();
         renderHost();
       });
     });
@@ -374,7 +500,15 @@ export function initOnline(app) {
       el.addEventListener('click', () => {
         app.audio.ui();
         lobby.length = el.dataset.len;
-        net.send({ k: 'lobby', hostTeam: lobby.hostTeam, guestTeam: lobby.guestTeam, length: lobby.length });
+        sendLobby();
+        renderHost();
+      });
+    });
+    body.querySelectorAll('#online-theme .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        lobby.theme = el.dataset.theme;
+        sendLobby();
         renderHost();
       });
     });
@@ -382,7 +516,7 @@ export function initOnline(app) {
       if (!net.peer) return;
       app.audio.uiBig();
       const len = LENGTHS.find((l) => l.id === lobby.length) || LENGTHS[1];
-      const config = { home: lobby.hostTeam, away: lobby.guestTeam, seconds: len.seconds, difficulty: 'pro' };
+      const config = { home: lobby.hostTeam, away: lobby.guestTeam, seconds: len.seconds, difficulty: 'pro', theme: lobby.theme, hostName: myName, guestName: lobby.guestName };
       net.send({ k: 'start', config });
       app.startOnlineMatch(config, 'host');
     });
@@ -392,17 +526,19 @@ export function initOnline(app) {
     view = 'guest';
     setStatus('CONNECTED');
     body.className = 'online-body';
+    const themeLabel = (THEMES.find((t) => t.id === lobby.theme) || THEMES[0]).label;
     body.innerHTML = `
       <div class="panel">
         <div class="panel-title">CONNECTED TO ROOM</div>
         <div class="room-code">${net.code}</div>
         <div class="wait-line"><span class="spin"></span><span id="guest-wait">Waiting for the host to start…</span></div>
         <p class="online-note">Pick your club. You play as the away team. The host starts the match when both players are ready.</p>
+        <div class="opt-blurb">Host: ${escHtml(lobby.hostName)} · Stadium: ${themeLabel}</div>
       </div>
       <div class="panel">
-        <div class="panel-title">YOUR CLUB <small>Away team</small></div>
+        <div class="panel-title">YOUR CLUB <small>Away team · ${escHtml(myName)}</small></div>
         <div class="pick-row" id="guest-picks">${pickRow(lobby.guestTeam, false, 'guestpick')}</div>
-        <div class="panel-title">HOST CLUB <small id="host-pick-label">${CLUBS[lobby.hostTeam].name}</small></div>
+        <div class="panel-title">HOST CLUB <small id="host-pick-label">${escHtml(lobby.hostName)} · ${CLUBS[lobby.hostTeam].name}</small></div>
         <div class="pick-row" id="host-picks">${pickRow(lobby.hostTeam, true, 'hostpick')}</div>
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.hostTeam].crest)}</span>${CLUBS[lobby.hostTeam].short}<span class="vs">VS</span>${CLUBS[lobby.guestTeam].short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.guestTeam].crest)}</span></div>
@@ -420,8 +556,15 @@ export function initOnline(app) {
 
   net.on('open', () => {
     if (app.state !== 'online') return;
-    if (net.role === 'host') renderHost();
-    else renderGuest();
+    if (net.role === 'host') {
+      lobby.hostName = myName;
+      renderHost();
+      sendLobby();
+    } else {
+      lobby.guestName = myName;
+      net.send({ k: 'name', name: myName });
+      renderGuest();
+    }
   });
   net.on('reconnected', () => {
     if (app.state === 'match' && app.matchMode === 'online') {
@@ -442,8 +585,10 @@ export function initOnline(app) {
       app.onlinePeerBack?.();
       return;
     }
-    if (view === 'host') renderHost();
-    else if (view === 'guest') renderGuest();
+    if (view === 'host') {
+      sendLobby();
+      renderHost();
+    } else if (view === 'guest') renderGuest();
   });
   net.on('peer-left', () => {
     if (app.state === 'match' && app.matchMode === 'online') {
@@ -460,12 +605,23 @@ export function initOnline(app) {
     lobby.hostTeam = d.hostTeam;
     lobby.guestTeam = d.guestTeam;
     lobby.length = d.length || lobby.length;
+    lobby.theme = d.theme || lobby.theme;
+    if (d.hostName) lobby.hostName = d.hostName;
     if (view === 'guest') renderGuest();
   });
   net.on('pick', (d) => {
     if (view === 'host') {
       lobby.guestTeam = d.team;
       renderHost();
+    }
+  });
+  net.on('name', (d) => {
+    if (net.role === 'host') {
+      lobby.guestName = cleanName(d.name);
+      if (view === 'host') renderHost();
+    } else {
+      lobby.hostName = cleanName(d.name);
+      if (view === 'guest') renderGuest();
     }
   });
   net.on('start', (d) => {
@@ -522,6 +678,7 @@ export function initOnline(app) {
       renderChoose();
     },
     close() {
+      cancelQuick();
       net.close();
       $('screen-online').classList.add('hidden');
     },

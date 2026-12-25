@@ -14,10 +14,11 @@ import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
-import { initMenu, renderSelect, renderCup, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initMenu, renderSelect, renderCup, renderSeason, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
 import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
 import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog } from './career.js';
+import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, DIVISIONS } from './season.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -82,12 +83,14 @@ const app = {
   onlineConfig: null,
   paused: false,
   quality: 'high',
-  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: 'night' },
+  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: 'night', theme: 'night', division: 'night' },
   match: null,
   localTeam: 0,
   pendingRoom: '',
   cup: loadCup(),
+  season: loadSeason(store),
   career: loadCareer(store),
+  onlineNames: { host: 'HOST', guest: 'GUEST' },
   audio, input, hud,
 };
 
@@ -239,6 +242,7 @@ function enterMatch(match, opts) {
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   hidePause();
   hideResult();
@@ -248,6 +252,9 @@ function enterMatch(match, opts) {
   audio.setMusic('match');
   audio.startCrowd();
   audio.setCrowd(0.3);
+  const theme = opts.theme || app.selection.theme || 'night';
+  stadium.setTheme(theme);
+  if (theme === 'rain') audio.startRain(); else audio.stopRain();
   updateHints(true);
   camPos.set(-42.5, 27.5, 0);
   camLook.set(0, 0.4, 0);
@@ -269,17 +276,20 @@ app.startMatch = ({ mode }) => {
     matchMode,
     localTeam: 0,
     modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label}`,
+    theme: app.selection.theme,
   });
 };
 
 app.startOnlineMatch = (config, role) => {
   app.onlineConfig = config;
+  app.onlineNames = { host: config.hostName || 'HOST', guest: config.guestName || 'GUEST' };
   const match = new Match({ home: config.home, away: config.away, difficulty: config.difficulty || 'pro', seconds: config.seconds || 240, mode: 'online', humanTeams: [true, true] });
   enterMatch(match, {
     matchMode: 'online',
     onlineRole: role,
     localTeam: role === 'host' ? 0 : 1,
     modeLabel: role === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY',
+    theme: config.theme || 'night',
   });
 };
 
@@ -292,6 +302,7 @@ app.onlineRematchStart = () => {
     onlineRole: app.onlineRole,
     localTeam: app.onlineRole === 'host' ? 0 : 1,
     modeLabel: app.onlineRole === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY',
+    theme: app.onlineConfig.theme || 'night',
   });
 };
 
@@ -323,7 +334,9 @@ app.onlineConnectionLost = () => {
 function leaveMatchUi() {
   hud.hide();
   audio.stopCrowd();
+  audio.stopRain();
   audio.setMusic('menu');
+  stadium.setTheme('night');
 }
 
 app.openSelect = (mode) => {
@@ -333,6 +346,7 @@ app.openSelect = (mode) => {
   $('screen-menu').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-select').classList.remove('hidden');
   renderSelect(app, mode);
@@ -344,6 +358,7 @@ app.openOnline = () => {
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   app.onlineUI.open();
 };
@@ -354,9 +369,57 @@ app.openCup = () => {
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-cup').classList.remove('hidden');
   renderCup(app);
+};
+
+app.openSeason = () => {
+  app.state = 'season';
+  leaveMatchUi();
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
+  $('screen-season').classList.remove('hidden');
+  renderSeason(app);
+};
+
+app.startNewSeason = (division) => {
+  const div = division || (app.season && (app.season.nextDivision || app.season.division)) || CLUBS[app.selection.home].league;
+  app.season = newSeason(app.selection.home, div);
+  saveSeason(app.season, store);
+  renderSeason(app);
+};
+
+app.abandonSeason = () => {
+  app.season = null;
+  saveSeason(null, store);
+  renderSeason(app);
+};
+
+app.nextSeason = () => {
+  if (!app.season) return;
+  app.season = startNextSeason(app.season);
+  saveSeason(app.season, store);
+  renderSeason(app);
+};
+
+app.startSeasonMatch = () => {
+  const s = app.season;
+  if (!s || s.done) return;
+  const fx = playerFixture(s);
+  if (!fx) return;
+  const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
+  const match = new Match({ home: s.club, away: fx.opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'season', humanTeams: [true, false] });
+  enterMatch(match, {
+    matchMode: 'season',
+    localTeam: 0,
+    modeLabel: `SEASON · ROUND ${s.round + 1}/${s.fixtures.length}`,
+    theme: app.selection.theme,
+  });
 };
 
 app.openStats = () => {
@@ -366,6 +429,7 @@ app.openStats = () => {
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.remove('hidden');
   renderStats(app);
 };
@@ -394,6 +458,7 @@ app.startCupMatch = () => {
     matchMode: 'cup',
     localTeam: 0,
     modeLabel: `CUP · ${roundName(cup)}`,
+    theme: app.selection.theme,
   });
 };
 
@@ -413,11 +478,14 @@ app.goMenu = () => {
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-menu').classList.remove('hidden');
   audio.setMusic('menu');
   audio.stopCrowd();
+  audio.stopRain();
   audio.setCrowd(0.15);
+  stadium.setTheme('night');
   // put the players back on the pitch for the menu background
   const m = makeMenuMatch();
   app.match = m;
@@ -454,6 +522,7 @@ app.restart = () => {
     return;
   }
   if (app.matchMode === 'cup') { app.startCupMatch(); return; }
+  if (app.matchMode === 'season') { app.startSeasonMatch(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
@@ -475,12 +544,14 @@ app.rematch = () => {
     return;
   }
   if (app.matchMode === 'cup') { app.openCup(); return; }
+  if (app.matchMode === 'season') { app.openSeason(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
 app.changeTeams = () => {
   hideResult();
   if (app.matchMode === 'cup') { app.openCup(); return; }
+  if (app.matchMode === 'season') { app.openSeason(); return; }
   if (app.matchMode === 'online') {
     app.state = 'online';
     hud.hide();
@@ -499,6 +570,11 @@ app.quitToMenu = () => {
     app.net.close();
   }
   app.goMenu();
+};
+
+app.previewTheme = (id) => {
+  app.selection.theme = id;
+  stadium.setTheme(id);
 };
 
 app.toggleSound = () => {
@@ -608,7 +684,7 @@ function onHalftime() {
   }
 }
 
-function recordCareerForMatch(m, cupOutcome) {
+function recordCareerForMatch(m, cupOutcome, titleWin = false) {
   const localTeam = app.localTeam ?? 0;
   const clubIdx = localTeam === 0 ? m.homeIdx : m.awayIdx;
   const oppIdx = localTeam === 0 ? m.awayIdx : m.homeIdx;
@@ -618,6 +694,7 @@ function recordCareerForMatch(m, cupOutcome) {
   app.career = recordMatch(app.career, {
     mode: app.matchMode, clubIdx, oppIdx, gf, ga, scorers,
     cup: cupOutcome === 'champion' ? 'champion' : null,
+    title: !!titleWin,
     at: Date.now(),
   });
   saveCareer(app.career, store);
@@ -636,7 +713,37 @@ function onFulltime() {
   let primaryLabel = 'REMATCH';
   let hideChange = false;
   let cupOutcome = null;
-  if (app.matchMode === 'cup' && app.cup) {
+  let seasonTitle = false;
+  if (app.matchMode === 'season' && app.season) {
+    const res = finishSeasonRound(app.season, h.score, a.score);
+    app.season = res.season;
+    saveSeason(app.season, store);
+    hideChange = true;
+    const divName = (DIVISIONS.find((d) => d.id === res.season.division) || { name: 'LEAGUE' }).name;
+    if (res.season.done) {
+      primaryLabel = 'VIEW TABLE';
+      if (res.outcome === 'champion') {
+        seasonTitle = true;
+        title = 'CHAMPIONS!';
+        const up = res.nextDivision !== res.season.division;
+        note = up ? `You won the ${divName} with ${h.club.name} and go up to the Night League!` : `You won the ${divName} with ${h.club.name}!`;
+        const party = ['#ffd23f', '#c8ff2e', '#ffffff', h.club.colors.primary];
+        fx.confetti(0, 5, 0, party);
+        fx.fireworks(0, 18, 0, party);
+      } else if (res.outcome === 'relegated') {
+        title = 'RELEGATED';
+        note = 'You finished last in the Night League. Next season you play in the Dawn League.';
+      } else {
+        title = 'SEASON OVER';
+        note = `You finished ${res.position + 1} of 6 in the ${divName}.`;
+      }
+    } else {
+      title = `ROUND ${res.season.round} DONE`;
+      const nextFx = playerFixture(res.season);
+      note = nextFx ? `Next: ${CLUBS[nextFx.opp].name} at home.` : '';
+      primaryLabel = 'CONTINUE';
+    }
+  } else if (app.matchMode === 'cup' && app.cup) {
     const res = finishRound(app.cup, h.score, a.score);
     app.cup = res.cup;
     saveCup();
@@ -663,16 +770,29 @@ function onFulltime() {
       note = `Out in the ${res.roundName.toLowerCase()}. Start a new cup and go again.`;
     }
   } else if (app.matchMode === 'online') {
-    if (app.onlineRole === 'host') note = 'Press REMATCH to play again. Your friend can ask too.';
-    else note = 'Press REMATCH to ask for another game.';
+    if (app.onlineRole === 'host') {
+      note = 'Press REMATCH to play again. Your friend can ask too.';
+      const names = app.onlineNames || { host: 'HOST', guest: 'GUEST' };
+      if (h.score !== a.score) {
+        const hw = h.score > a.score;
+        const body = JSON.stringify({
+          winner: hw ? names.host : names.guest,
+          loser: hw ? names.guest : names.host,
+          winnerClub: hw ? h.club.id : a.club.id,
+          loserClub: hw ? a.club.id : h.club.id,
+          score: `${Math.max(h.score, a.score)}-${Math.min(h.score, a.score)}`,
+        });
+        fetch('/api/leaderboard', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
+      }
+    } else note = 'Press REMATCH to ask for another game.';
   } else if (app.matchMode === 'local') {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? 'Player 1 wins!' : 'Player 2 wins!';
   } else {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? `${h.club.name} win!` : `${a.club.name} win!`;
   }
-  recordCareerForMatch(m, cupOutcome);
+  recordCareerForMatch(m, cupOutcome, seasonTitle);
   showResult(app, {
-    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : 'SOLO MATCH',
+    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'season' ? 'LEAGUE SEASON' : 'SOLO MATCH',
     title,
     note,
     primaryLabel,
@@ -1040,16 +1160,26 @@ function boot() {
         players: m.teams.map((t) => t.players.map((p) => ({ x: p.x, z: p.z, state: p.state, stamina: +p.stamina.toFixed(2), sprinting: !!p.sprinting }))),
         freekick: m.freekick ? { team: m.freekick.team, t: +m.freekick.t.toFixed(2) } : null,
         crossTarget: m.crossTarget ? { x: m.crossTarget.x, z: m.crossTarget.z, team: m.crossTarget.team } : null,
+        theme: stadium.getTheme(),
+        celebration: m.celebration || '',
         stats: m.teams.map((t) => ({ ...t.stats })),
       };
     },
     get cup() { return app.cup; },
     get career() { return app.career; },
+    get season() { return app.season; },
     openCup: () => app.openCup(),
     openStats: () => app.openStats(),
     startNewCup: () => app.startNewCup(),
     startCupMatch: () => app.startCupMatch(),
     abandonCup: () => app.abandonCup(),
+    openSeason: () => app.openSeason(),
+    startNewSeason: (div) => app.startNewSeason(div),
+    startSeasonMatch: () => app.startSeasonMatch(),
+    nextSeason: () => app.nextSeason(),
+    abandonSeason: () => app.abandonSeason(),
+    setTheme: (id) => { app.selection.theme = id; stadium.setTheme(id); },
+    get theme() { return stadium.getTheme(); },
   };
   window.__fcwReady = true;
 

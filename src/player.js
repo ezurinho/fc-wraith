@@ -257,6 +257,21 @@ export function animatePlayer(p, dt) {
     shR = -0.2 * down;
     elL = 0.5; elR = 0.5;
     lean = 0.1;
+  } else if (st === 'knees') {
+    const k = clamp(t / 0.35, 0, 1);
+    const down = smoothstep(0, 0.3, k);
+    hipY = 0.86 - 0.42 * down;
+    bodyRotX = -0.35 * down;
+    hipL = 1.15 * down;
+    hipR = 0.85 * down;
+    kneeL = 0.25;
+    kneeR = 0.55 * down;
+    shL = -2.4 * down;
+    shR = -2.4 * down;
+    elL = 0.25; elR = 0.25;
+    armOutL = 0.35 * down; armOutR = 0.35 * down;
+    lean = -0.12 * down;
+    headX = -0.2 * down;
   } else if (st === 'celebrate') {
     const jump = Math.abs(Math.sin(t * 8.5));
     bob = jump * 0.34;

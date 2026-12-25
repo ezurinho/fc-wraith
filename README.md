@@ -4,13 +4,13 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 5): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 6): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![FC Wraith](docs/renders/01-menu.png)
 
 ## What is in the game
 
-- **Night stadium in 3D**: mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, floodlights, a big screen with the live score and a starry sky.
+- **Stadium in 3D with four moods**: pick Night, Dusk, Day or Rain before a match. Night has floodlights and a starry sky. Dusk has a warm sunset. Day has a bright blue sky. Rain has falling drops, a wet pitch and rain sound. Every stadium has mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, and a big screen with the live score.
 - **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
 - **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
 - **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, fouls, saves, passes, tackles).
@@ -18,17 +18,18 @@ How it grew (stage 1 to 5): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 - **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
 - **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
 - **Fouls and free kicks**: a late slide that hits a player away from the ball is a foul. The ref blows the whistle, the crowd boos, and the other team gets a free kick.
-- **Four ways to play**:
+- **Five ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
+  - **League season**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. The table updates after every round and the other matches are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your season is saved in the browser.
   - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
-  - **Online 1v1** with a 4-letter room code or a link. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops.
-- **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, top scorer, clubs you played and your last 8 matches.
+  - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
+- **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
 - **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
-- **Goal show**: goal camera, confetti, fireworks over the stands, net ripple, screen shake and a GOAL banner with the scorer and the minute.
+- **Goal show**: goal camera, confetti, fireworks over the stands, net ripple, screen shake and a GOAL banner with the scorer and the minute. The scorer celebrates with a corner run, a knee slide, a team group hug or a jump.
 - **HUD**: scoreboard, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using.
 - **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
 
@@ -66,17 +67,26 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Stamina](docs/renders/19-stamina.png) | ![Cross](docs/renders/20-cross.png) |
 
-| Foul and free kick |
-|---|
-| ![Free kick](docs/renders/21-freekick.png) |
+| Foul and free kick | League season |
+|---|---|
+| ![Free kick](docs/renders/21-freekick.png) | ![League season](docs/renders/22-season.png) |
+
+| Day stadium | Rain stadium |
+|---|---|
+| ![Day stadium](docs/renders/23-day.png) | ![Rain stadium](docs/renders/24-rain.png) |
+
+| Knee slide | Online 1v1 |
+|---|---|
+| ![Knee slide](docs/renders/25-knee-slide.png) | ![Online 1v1](docs/renders/15-online.png) |
 
 ## Play online
 
-1. Click **ONLINE 1v1** and then **CREATE ROOM**. You get a 4-letter code and a link.
-2. Send the code or link to a friend. They open the link, or click **ONLINE 1v1** and type the code.
-3. Pick your clubs. The host presses **START MATCH**.
+1. Click **ONLINE 1v1** and type your name. It shows on the board.
+2. Press **PLAY QUICK MATCH** to play a random player, or press **CREATE ROOM** to get a 4-letter code and a link. To join a friend, open the link or type the code in **JOIN A ROOM**.
+3. Pick your clubs and the stadium. The host presses **START MATCH**.
 4. After the match either player can press **REMATCH**. If the guest asks, the host starts the new match right away.
 5. If the connection drops, the game reconnects by itself and the match keeps going. The other player sees a short "waiting for your friend" note instead of losing the game.
+6. When the match ends with a winner, the host sends the result to the **Online Ranking** board. The board shows the top players by wins.
 
 ## Run it locally
 
@@ -98,12 +108,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, cup, gamepad, local 2P, touch, online
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, cup, gamepad, local 2P, touch, online, quick match
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch` or `ONLY=online`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online` or `ONLY=quick`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -115,7 +125,7 @@ The game and the rooms worker deploy together as one Cloudflare Worker with stat
 CLOUDFLARE_API_TOKEN=... npm run deploy
 ```
 
-This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms.
+This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms, `/ws/quick` for quick match, and `/api/leaderboard` for the online ranking. The worker has three Durable Objects: Room (one per room), Lobby (quick match queue) and Board (online ranking).
 
 ## How it is built
 
@@ -125,7 +135,7 @@ This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and 
 - **Players**: low-poly models built from simple shapes in `src/player.js`, with a run cycle, kick, slide, dive and celebration made in code.
 - **Stadium**: `src/stadium.js` draws the pitch texture, goals, boards, stands, crowd (one instanced mesh with a small shader), floodlights and big screen.
 - **Sound**: `src/audio.js` makes music, crowd and effects with WebAudio. No audio files.
-- **Online**: `worker/index.js` is a Durable Object per room that relays messages. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots. A player who reconnects replaces their old socket, so the match goes on. The client retries with a short backoff and pings the room to keep the link alive.
+- **Online**: `worker/index.js` has a Durable Object per room that relays messages, a Lobby Durable Object that pairs quick match players, and a Board Durable Object that keeps the top 50 players. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots. A player who reconnects replaces their old socket, so the match goes on. The client retries with a short backoff and pings the room to keep the link alive.
 - **UI**: plain HTML, CSS and DOM. Fonts are Barlow and Barlow Condensed (SIL Open Font License), stored in `public/fonts`.
 
 ## Project layout
@@ -146,15 +156,16 @@ src/
   menu.js           main menu, team select, pause, result
   net.js            online client, interpolation, room lobby
   cup.js            cup run: draw, rounds, AI results, penalties
+  season.js         league season: fixtures, table, promotion and relegation
   career.js         career stats saved in the browser
   config.js         clubs, leagues, difficulty, lengths, constants
   crests.js         club crests as SVG
   utils.js          small math helpers
   styles.css        all UI styles
-worker/index.js     Cloudflare Worker + Room Durable Object
+worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.2)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.3)
 ```
 
 ## License

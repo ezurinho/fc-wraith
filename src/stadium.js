@@ -230,16 +230,18 @@ export function buildStadium(scene, renderer) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: {},
+    uniforms: {
+      uTop: { value: new THREE.Color().setRGB(0.010, 0.018, 0.055) },
+      uMid: { value: new THREE.Color().setRGB(0.035, 0.065, 0.18) },
+      uHor: { value: new THREE.Color().setRGB(0.12, 0.18, 0.40) },
+    },
     vertexShader: `varying vec3 vPos; void main(){ vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `varying vec3 vPos;
+      uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHor;
       void main(){
         float h = normalize(vPos).y;
-        vec3 top = vec3(0.010, 0.018, 0.055);
-        vec3 mid = vec3(0.035, 0.065, 0.18);
-        vec3 hor = vec3(0.12, 0.18, 0.40);
-        vec3 col = mix(hor, mid, smoothstep(0.0, 0.22, h));
-        col = mix(col, top, smoothstep(0.18, 0.7, h));
+        vec3 col = mix(uHor, uMid, smoothstep(0.0, 0.22, h));
+        col = mix(col, uTop, smoothstep(0.18, 0.7, h));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -247,6 +249,7 @@ export function buildStadium(scene, renderer) {
   root.add(sky);
 
   // stars
+  let stars;
   {
     const N = 700;
     const pos = new Float32Array(N * 3);
@@ -260,15 +263,25 @@ export function buildStadium(scene, renderer) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 1.5, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
+    stars = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xdfe9ff, size: 1.5, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false }));
     root.add(stars);
   }
   // moon
+  let moon;
   {
-    const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('rgba(235,242,255,1)', 'rgba(200,220,255,0)'), transparent: true, depthWrite: false, fog: false }));
+    moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('rgba(235,242,255,1)', 'rgba(200,220,255,0)'), transparent: true, depthWrite: false, fog: false }));
     moon.position.set(-110, 120, -190);
     moon.scale.set(46, 46, 1);
     root.add(moon);
+  }
+  // sun (day and dusk)
+  let sun;
+  {
+    sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('rgba(255,246,214,1)', 'rgba(255,190,90,0)'), transparent: true, depthWrite: false, fog: false }));
+    sun.position.set(120, 95, -170);
+    sun.scale.set(64, 64, 1);
+    sun.visible = false;
+    root.add(sun);
   }
 
   // ---------- ground + pitch ----------
@@ -521,6 +534,7 @@ export function buildStadium(scene, renderer) {
   const glowTex = makeGlowTexture('rgba(225,238,255,1)', 'rgba(180,210,255,0)');
   const panelTex = makePanelTexture();
   const coneMat = new THREE.MeshBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0.03, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide, fog: false });
+  const glowMats = [];
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x1b2438, roughness: 0.7, metalness: 0.3 });
   const towers = [
     [-(wx + 13), -(wz + 11)],
@@ -540,7 +554,9 @@ export function buildStadium(scene, renderer) {
     const panel = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 2.3), new THREE.MeshBasicMaterial({ map: panelTex, fog: false }));
     panel.position.z = 0.32;
     head.add(panel);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const glowMat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    glowMats.push(glowMat);
+    const glow = new THREE.Sprite(glowMat);
     glow.scale.set(22, 22, 1);
     glow.position.z = 0.6;
     head.add(glow);
@@ -611,6 +627,62 @@ export function buildStadium(scene, renderer) {
 
   scene.fog = new THREE.Fog(0x0a1226, 110, 300);
 
+  // ---------- rain ----------
+  const RAIN_N = 700;
+  const rainGeo = new THREE.BufferGeometry();
+  const rainPos = new Float32Array(RAIN_N * 6);
+  const drops = [];
+  for (let i = 0; i < RAIN_N; i++) {
+    drops.push({ x: (Math.random() - 0.5) * 60, y: Math.random() * 26, z: (Math.random() - 0.5) * 84, v: 18 + Math.random() * 10, len: 0.5 + Math.random() * 0.5 });
+  }
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const rainMat = new THREE.LineBasicMaterial({ color: 0xb8d4f0, transparent: true, opacity: 0.42, depthWrite: false });
+  const rain = new THREE.LineSegments(rainGeo, rainMat);
+  rain.frustumCulled = false;
+  rain.visible = false;
+  root.add(rain);
+  function writeRain() {
+    for (let i = 0; i < RAIN_N; i++) {
+      const d = drops[i];
+      const o = i * 6;
+      rainPos[o] = d.x; rainPos[o + 1] = d.y; rainPos[o + 2] = d.z;
+      rainPos[o + 3] = d.x + 0.14; rainPos[o + 4] = d.y - d.len; rainPos[o + 5] = d.z + 0.06;
+    }
+    rainGeo.attributes.position.needsUpdate = true;
+  }
+  writeRain();
+
+  // ---------- themes: night, dusk, day, rain ----------
+  const THEME_DEFS = {
+    night: { top: [0.010, 0.018, 0.055], mid: [0.035, 0.065, 0.18], hor: [0.12, 0.18, 0.40], hemiSky: 0x9fc0ff, hemiGround: 0x1d4a2c, hemiI: 0.95, keyC: 0xfff4e0, keyI: 2.5, fillC: 0x86b6ff, fillI: 0.75, fogC: 0x0a1226, fogN: 110, fogF: 300, stars: 0.85, moon: true, sun: 0, flood: 1, rain: false, pitch: 0xffffff, pitchRough: 0.95, runoff: 0x1a5e37, outer: 0x0a1512 },
+    dusk: { top: [0.05, 0.02, 0.12], mid: [0.22, 0.08, 0.24], hor: [0.85, 0.38, 0.18], hemiSky: 0xc09cff, hemiGround: 0x2a3a1c, hemiI: 0.9, keyC: 0xffb070, keyI: 2.2, fillC: 0x6a7cff, fillI: 0.6, fogC: 0x2a1a2e, fogN: 120, fogF: 300, stars: 0.35, moon: true, sun: 0.8, flood: 0.85, rain: false, pitch: 0xfff0e0, pitchRough: 0.95, runoff: 0x1a5e37, outer: 0x0a1512 },
+    day: { top: [0.05, 0.22, 0.62], mid: [0.20, 0.48, 0.85], hor: [0.62, 0.80, 0.95], hemiSky: 0xffffff, hemiGround: 0x3a6a3a, hemiI: 1.15, keyC: 0xfff6e0, keyI: 2.8, fillC: 0x9fc8ff, fillI: 0.5, fogC: 0xbfe0ff, fogN: 150, fogF: 340, stars: 0, moon: false, sun: 1, flood: 0.12, rain: false, pitch: 0xffffff, pitchRough: 0.95, runoff: 0x1f7a45, outer: 0x0c1a14 },
+    rain: { top: [0.03, 0.04, 0.055], mid: [0.07, 0.09, 0.12], hor: [0.14, 0.17, 0.20], hemiSky: 0x9fb0c0, hemiGround: 0x1d3a2c, hemiI: 0.85, keyC: 0xdfe8f0, keyI: 1.7, fillC: 0x7a90a8, fillI: 0.55, fogC: 0x2a3642, fogN: 70, fogF: 220, stars: 0, moon: false, sun: 0, flood: 0.8, rain: true, pitch: 0xa8c0b0, pitchRough: 0.32, runoff: 0x14502f, outer: 0x08120f },
+  };
+  let theme = 'night';
+  function setTheme(id) {
+    const d = THEME_DEFS[id] || THEME_DEFS.night;
+    theme = THEME_DEFS[id] ? id : 'night';
+    skyMat.uniforms.uTop.value.setRGB(d.top[0], d.top[1], d.top[2]);
+    skyMat.uniforms.uMid.value.setRGB(d.mid[0], d.mid[1], d.mid[2]);
+    skyMat.uniforms.uHor.value.setRGB(d.hor[0], d.hor[1], d.hor[2]);
+    hemi.color.setHex(d.hemiSky); hemi.groundColor.setHex(d.hemiGround); hemi.intensity = d.hemiI;
+    key.color.setHex(d.keyC); key.intensity = d.keyI;
+    fill.color.setHex(d.fillC); fill.intensity = d.fillI;
+    scene.fog.color.setHex(d.fogC); scene.fog.near = d.fogN; scene.fog.far = d.fogF;
+    stars.visible = d.stars > 0; stars.material.opacity = d.stars;
+    moon.visible = d.moon;
+    sun.visible = d.sun > 0; sun.material.opacity = d.sun;
+    coneMat.opacity = 0.03 * d.flood;
+    for (const m of glowMats) m.opacity = 0.95 * d.flood;
+    rain.visible = d.rain;
+    pitch.material.color.setHex(d.pitch);
+    pitch.material.roughness = d.pitchRough;
+    runoff.material.color.setHex(d.runoff);
+    outer.material.color.setHex(d.outer);
+  }
+  setTheme('night');
+
   let jumboTimer = 0;
   let lastScore = '';
   let excitement = 0;
@@ -618,6 +690,8 @@ export function buildStadium(scene, renderer) {
   return {
     root,
     crowdUniforms,
+    setTheme,
+    getTheme: () => theme,
     setExcitement(v) { excitement = v; },
     setScore(home, away, clock, half) {
       const key2 = `${home}-${away}-${clock}-${half}`;
@@ -636,6 +710,13 @@ export function buildStadium(scene, renderer) {
       crowdUniforms.uTime.value = t;
       crowdUniforms.uJump.value += (excitement - crowdUniforms.uJump.value) * Math.min(1, dt * 3);
       for (const f of flags) f.flag.rotation.y = Math.sin(t * 3.2 + f.phase) * 0.45;
+      if (rain.visible) {
+        for (const d of drops) {
+          d.y -= d.v * dt;
+          if (d.y < 0.1) { d.y = 24 + Math.random() * 4; d.x = (Math.random() - 0.5) * 60; d.z = (Math.random() - 0.5) * 84; }
+        }
+        writeRain();
+      }
       for (const f of flashes) {
         if (f.on > 0) {
           f.on -= dt;

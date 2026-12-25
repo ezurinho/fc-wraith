@@ -24,6 +24,7 @@ export class GameAudio {
     this.crowdLevel = 0.2;
     this.crowdTarget = 0.2;
     this.crowdNodes = null;
+    this.rainNodes = null;
     this.ready = false;
   }
 
@@ -301,6 +302,35 @@ export class GameAudio {
   }
   setCrowd(level) {
     this.crowdTarget = Math.max(0.08, Math.min(1, level));
+  }
+  startRain() {
+    if (!this.ctx || this.rainNodes) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1800;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 6500;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    src.connect(hp);
+    hp.connect(lp);
+    lp.connect(g);
+    g.connect(this.crowdBus);
+    src.start();
+    this.rainNodes = { src, g };
+    g.gain.setTargetAtTime(0.16, ctx.currentTime, 0.8);
+  }
+  stopRain() {
+    if (!this.rainNodes) return;
+    const { src, g } = this.rainNodes;
+    g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
+    try { src.stop(this.ctx.currentTime + 1.5); } catch (e) { /* ignore */ }
+    this.rainNodes = null;
   }
   update(dt) {
     this.crowdLevel += (this.crowdTarget - this.crowdLevel) * Math.min(1, dt * 2);

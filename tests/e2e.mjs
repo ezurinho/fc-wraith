@@ -1,4 +1,4 @@
-// End to end tests in a headless browser: solo, gameplay, cup, gamepad, local 2P, touch, online.
+// End to end tests in a headless browser: solo, gameplay, season, themes, cup, gamepad, local 2P, touch, online, quick match.
 // Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -299,6 +299,126 @@ if (!ONLY || ONLY === 'gameplay') await step('gameplay: sprint stamina, cross, f
   const statsText = await page.locator('#result-stats').textContent();
   assert.ok(statsText.includes('CROSSES'), 'stats show crosses');
   assert.ok(statsText.includes('FOULS'), 'stats show fouls');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 1a2. SEASON: league table, rounds, promotion, next season
+// ============================================================
+if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, win the table, go up to the Night League', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="season"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#screen-season').isVisible(), true, 'season screen');
+  await page.click('#season-league-tabs .pill[data-league="dawn"]');
+  await page.waitForTimeout(200);
+  await page.click('#season-grid .team-card[data-team="6"]');
+  await page.waitForTimeout(150);
+  await page.click('#season-div-row .pill[data-div="dawn"]');
+  await page.waitForTimeout(150);
+  await page.click('#btn-season-start');
+  await page.waitForTimeout(300);
+  let s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.division, 'dawn');
+  assert.equal(s.club, 6);
+  assert.equal(s.table.length, 6);
+  assert.equal(await page.locator('.tbl-row').count(), 7, 'header + six clubs');
+  assert.equal(await page.locator('.tbl-row.me').count(), 1, 'your club is highlighted');
+
+  const winRound = async (goals) => {
+    await page.click('#btn-season-play');
+    await page.waitForTimeout(400);
+    await sim(page, 2.5);
+    await page.evaluate((n) => { for (let i = 0; i < n; i++) window.__fcw.forceGoal(1); }, goals);
+    await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+    await sim(page, 0.2);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('#screen-result').isVisible(), true, 'round result');
+  };
+  await winRound(3);
+  assert.ok((await page.locator('#result-title').textContent()).includes('ROUND 1'), 'round 1 done title');
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(400);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.round, 1);
+  assert.equal(s.table.find((r) => r.club === 6).pts, 3, 'three points for the win');
+  assert.equal(s.table.reduce((n, r) => n + r.played, 0), 6, 'other matches simulated');
+
+  for (let r = 0; r < 4; r++) {
+    await winRound(4);
+    await page.click('#btn-rematch');
+    await page.waitForTimeout(400);
+  }
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.done, true, 'season done');
+  assert.equal(s.outcome, 'champion');
+  assert.equal(s.position, 0);
+  assert.equal(s.nextDivision, 'night');
+  assert.equal(s.titles, 1);
+  const bodyText = await page.locator('#season-body').textContent();
+  assert.ok(bodyText.includes('CHAMPIONS'), 'champions panel');
+  assert.ok(bodyText.includes('Night League'), 'promotion note');
+
+  await page.click('#btn-season-next');
+  await page.waitForTimeout(400);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.division, 'night');
+  assert.equal(s.seasonNo, 2);
+  assert.equal(s.done, false);
+  assert.equal(s.teams.length, 6);
+  const career = await page.evaluate(() => window.__fcw.career);
+  assert.ok(career.titles >= 1, 'career title counted');
+  assert.ok(career.matches >= 5, 'five season matches recorded');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fcw_season_v1')));
+  assert.equal(saved.division, 'night');
+  assert.equal(saved.seasonNo, 2);
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 1a3. THEMES: day and rain stadiums, celebration styles
+// ============================================================
+if (!ONLY || ONLY === 'themes') await step('themes: day and rain stadiums, knee slide celebration', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#theme-row .pill').count(), 4, 'four stadium themes');
+  await page.click('#theme-row .pill[data-theme="day"]');
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => window.__fcw.theme), 'day', 'preview switches to day');
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  let s = await snap(page);
+  assert.equal(s.theme, 'day', 'match uses the day stadium');
+  await sim(page, 2.5);
+  await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.match.celebration = 'slide'; });
+  await page.waitForTimeout(300);
+  s = await snap(page);
+  assert.equal(s.phase, 'goal');
+  assert.equal(s.celebration, 'slide');
+  await sim(page, 1.6);
+  s = await snap(page);
+  assert.equal(s.players[0][4].state, 'knees', 'striker slides on his knees');
+  await sim(page, 2.4);
+  await page.evaluate(() => window.__fcw.app.quitToMenu());
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__fcw.theme), 'night', 'menu goes back to night');
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#theme-row .pill[data-theme="rain"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  s = await snap(page);
+  assert.equal(s.theme, 'rain', 'match uses the rain stadium');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }
@@ -734,6 +854,63 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   assert.deepEqual(host.errors, [], 'no host page errors');
   assert.deepEqual(guest.errors, [], 'no guest page errors');
   await host.ctx.close();
+  } finally { await hb.close(); await gb.close(); }
+});
+
+// ============================================================
+// 7. QUICK MATCH + LEADERBOARD: two players get matched, play, result goes on the board
+// ============================================================
+if (!ONLY || ONLY === 'quick') await step('quick match: two players get matched, play, result goes on the leaderboard', async () => {
+  const hb = await launchBrowser();
+  const gb = await launchBrowser();
+  try {
+  const host = await newGamePage(hb, ONLINE_URL + FAST, { settle: 900 });
+  const guest = await newGamePage(gb, ONLINE_URL + FAST, { settle: 600 });
+  await host.page.click('[data-action="online"]');
+  await guest.page.click('[data-action="online"]');
+  await host.page.waitForTimeout(400);
+  await guest.page.waitForTimeout(400);
+  assert.equal(await host.page.locator('#btn-quick').isVisible(), true, 'quick match button');
+  assert.equal(await host.page.locator('.lb-list').count(), 1, 'leaderboard panel');
+  await host.page.fill('#player-name', 'TESTHOST');
+  await guest.page.fill('#player-name', 'TESTGUEST');
+  await host.page.waitForTimeout(200);
+  await guest.page.waitForTimeout(200);
+  await host.page.click('#btn-quick');
+  await host.page.waitForFunction(() => document.getElementById('online-status').textContent.includes('SEARCHING'), null, { timeout: 8000 });
+  await guest.page.click('#btn-quick');
+  await host.page.waitForFunction(() => !!document.getElementById('room-code') || !!document.getElementById('guest-picks'), null, { timeout: 15000 });
+  await guest.page.waitForFunction(() => !!document.getElementById('room-code') || !!document.getElementById('guest-picks'), null, { timeout: 15000 });
+  const hostIsHost = await host.page.evaluate(() => !!document.getElementById('room-code'));
+  const hostPage = hostIsHost ? host.page : guest.page;
+  const guestPage = hostIsHost ? guest.page : host.page;
+  await hostPage.waitForFunction(() => { const b = document.getElementById('btn-online-start'); return b && !b.disabled; }, null, { timeout: 15000 });
+  await hostPage.click('#host-picks .pick-crest[data-hostpick="0"]');
+  await hostPage.waitForTimeout(300);
+  await guestPage.click('#guest-picks .pick-crest[data-guestpick="1"]');
+  await hostPage.waitForTimeout(500);
+  await hostPage.click('#btn-online-start');
+  await hostPage.waitForTimeout(800);
+  await guestPage.waitForTimeout(800);
+  const hs = await hostPage.evaluate(() => window.__fcw.snapshot());
+  const gs = await guestPage.evaluate(() => window.__fcw.snapshot());
+  assert.equal(hs.state, 'match', 'host in match');
+  assert.equal(gs.state, 'match', 'guest in match');
+  await hostPage.evaluate(() => window.__fcw.forceGoal(1));
+  await hostPage.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await hostPage.evaluate(() => window.__fcw.simulate(0.2));
+  await hostPage.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  await guestPage.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  await hostPage.waitForTimeout(1500);
+  const board = await hostPage.evaluate(() => fetch('/api/leaderboard').then((r) => r.json()));
+  assert.ok(Array.isArray(board), 'leaderboard list');
+  const winnerName = hostIsHost ? 'TESTHOST' : 'TESTGUEST';
+  const entry = board.find((e) => e.name === winnerName);
+  assert.ok(entry && entry.wins >= 1, `winner on the board (${board.map((e) => e.name).join(',')})`);
+  assert.deepEqual(host.errors, [], 'no host errors');
+  assert.deepEqual(guest.errors, [], 'no guest errors');
+  await host.ctx.close();
+  await guest.ctx.close();
   } finally { await hb.close(); await gb.close(); }
 });
 

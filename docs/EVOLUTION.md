@@ -59,6 +59,17 @@ The match got more like real football, and the stadium got louder.
 - Online: quick rematch from either player, auto reconnect with backoff, keepalive ping, and a short grace before the game says the other player left.
 - New stats rows for crosses and fouls, and a stamina bar in the player card.
 
+## Stage 6 (v1.3) — The league
+
+The game got a real league, more stadium moods and a busier online world.
+
+- League season: 6 clubs, 5 rounds, one table. Win for 3 points, draw for 1. The other two matches of the round are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your season is saved in the browser.
+- Four stadium moods: Night, Dusk, Day and Rain. Pick one before a solo match, a cup round, a season round or an online match. Rain adds falling drops, a wet pitch and rain sound. Day has a bright sky and no floodlight glow.
+- Four goal celebrations: corner run, knee slide, team group hug and jump. The scorer picks one at random on every goal.
+- Online Quick Match: press PLAY QUICK MATCH and the Lobby Durable Object pairs you with another player. No code needed.
+- Online Ranking: type your name and the winner of each online match goes on the board. The Board Durable Object keeps the top 50 players.
+- Career screen now counts league titles too.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

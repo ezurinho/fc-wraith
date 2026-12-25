@@ -1,6 +1,6 @@
 // FC Wraith - game settings and data. All words are simple English.
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 export const PITCH = {
   halfW: 22,
@@ -218,6 +218,13 @@ export const DIFFICULTY = {
     speed: 1.06, react: 0.16, passErr: 0.05, shotErr: 0.5, press: 1.0, gkReach: 2.0, gkSpeed: 6.6, decision: 0.2, tackleRate: 0.85,
   },
 };
+
+export const THEMES = [
+  { id: 'night', label: 'NIGHT', blurb: 'Floodlights and a loud crowd.' },
+  { id: 'dusk', label: 'DUSK', blurb: 'Sunset sky over the stands.' },
+  { id: 'day', label: 'DAY', blurb: 'Clear blue sky and a bright pitch.' },
+  { id: 'rain', label: 'RAIN', blurb: 'Wet pitch, grey sky and heavy drops.' },
+];
 
 export const LENGTHS = [
   { id: '2', label: '2 MIN', seconds: 120 },

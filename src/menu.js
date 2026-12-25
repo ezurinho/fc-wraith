@@ -1,10 +1,28 @@
-// Menus: main menu, team select, cup run, career, controls, pause, result.
-import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, VERSION } from './config.js';
+// Menus: main menu, team select, cup run, league season, career, controls, pause, result.
+import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION } from './config.js';
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
+import { DIVISIONS, sortTable, playerFixture } from './season.js';
 
 const $ = (id) => document.getElementById(id);
+
+function themeRow(sel, id) {
+  const cur = THEMES.find((t) => t.id === sel.theme) || THEMES[0];
+  return `<div class="panel-title">STADIUM</div>
+    <div class="opt-row" id="${id}">${THEMES.map((t) => `<button class="pill ${t.id === cur.id ? 'sel' : ''}" data-theme="${t.id}" type="button">${t.label}</button>`).join('')}</div>
+    <div class="opt-blurb">${cur.blurb}</div>`;
+}
+
+function bindTheme(body, app, rerender) {
+  body.querySelectorAll('[data-theme]').forEach((el) => {
+    el.addEventListener('click', () => {
+      app.audio.ui();
+      app.previewTheme(el.dataset.theme);
+      rerender();
+    });
+  });
+}
 
 function statRow(label, val) {
   return `<div class="tc-stat"><span>${label}</span><span class="tc-bar"><i style="width:${val}%"></i></span><b>${val}</b></div>`;
@@ -80,6 +98,7 @@ export function initMenu(app) {
       app.audio.uiBig();
       const action = btn.dataset.action;
       if (action === 'solo') app.openSelect('solo');
+      else if (action === 'season') app.openSeason();
       else if (action === 'cup') app.openCup();
       else if (action === 'local') app.openSelect('local');
       else if (action === 'online') app.openOnline();
@@ -105,6 +124,10 @@ export function initMenu(app) {
     app.goMenu();
   });
   $('btn-cup-back').addEventListener('click', () => {
+    app.audio.ui();
+    app.goMenu();
+  });
+  $('btn-season-back').addEventListener('click', () => {
     app.audio.ui();
     app.goMenu();
   });
@@ -149,10 +172,12 @@ export function updateMenuChips(app) {
   const c = app.career;
   const line = $('menu-career');
   if (line) {
+    const s = app.season;
+    const seasonTxt = s && !s.done ? ` · SEASON R${s.round + 1}` : '';
     if (c && c.matches > 0) {
-      line.textContent = `CAREER: ${c.matches} MATCH${c.matches === 1 ? '' : 'ES'} · ${c.wins} WIN${c.wins === 1 ? '' : 'S'}${c.cups ? ` · ${c.cups} CUP${c.cups === 1 ? '' : 'S'}` : ''}`;
+      line.textContent = `CAREER: ${c.matches} MATCH${c.matches === 1 ? '' : 'ES'} · ${c.wins} WIN${c.wins === 1 ? '' : 'S'}${c.cups ? ` · ${c.cups} CUP${c.cups === 1 ? '' : 'S'}` : ''}${seasonTxt}`;
     } else {
-      line.textContent = 'No install. No download. Just play.';
+      line.textContent = s && !s.done ? `SEASON: ROUND ${s.round + 1} OF ${s.fixtures.length}` : 'No install. No download. Just play.';
     }
   }
 }
@@ -207,6 +232,7 @@ export function renderSelect(app, mode) {
         <div class="opt-row" id="len-row">
           ${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}
         </div>
+        ${themeRow(sel, 'theme-row')}
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">VS</span>${sel.away === -1 ? 'RANDOM' : away.short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(sel.away === -1 ? CLUBS[(sel.home + 1) % CLUBS.length].crest : away.crest)}</span></div>
           <button class="btn-primary" id="btn-kickoff" type="button">KICK OFF</button>
@@ -254,6 +280,7 @@ export function renderSelect(app, mode) {
         renderSelect(app, 'solo');
       });
     });
+    bindTheme(body, app, () => renderSelect(app, 'solo'));
     $('btn-kickoff').addEventListener('click', () => {
       app.audio.uiBig();
       app.startMatch({ mode: 'solo' });
@@ -394,6 +421,7 @@ export function renderCup(app) {
         <div class="opt-blurb" id="cup-diff-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
         <div class="panel-title">MATCH LENGTH</div>
         <div class="opt-row" id="cup-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
+        ${themeRow(sel, 'cup-theme-row')}
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+7</span>RIVALS</div>
           <button class="btn-primary" id="btn-cup-start" type="button">START CUP</button>
@@ -416,6 +444,7 @@ export function renderCup(app) {
     body.querySelectorAll('#cup-len-row .pill').forEach((el) => {
       el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderCup(app); });
     });
+    bindTheme(body, app, () => renderCup(app));
     $('btn-cup-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewCup(); });
     return;
   }
@@ -486,6 +515,136 @@ export function renderCup(app) {
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupMatch(); });
 }
 
+// ---------- league season ----------
+export function renderSeason(app) {
+  const body = $('season-body');
+  const sel = app.selection;
+  const s = app.season;
+  const step = $('season-step');
+  if (!s) {
+    step.textContent = '6 CLUBS · 5 ROUNDS';
+    body.className = 'select-body';
+    const home = CLUBS[sel.home];
+    const div = sel.division === 'dawn' ? 'dawn' : 'night';
+    const divInfo = DIVISIONS.find((d) => d.id === div) || DIVISIONS[0];
+    body.innerHTML = `
+      <div class="panel">
+        <div class="panel-title">YOUR CLUB <small>Pick the club you lead</small></div>
+        ${leagueTabs(sel, 'season-league-tabs')}
+        <div class="team-grid" id="season-grid">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">HOW IT WORKS <small>Five rounds, one table</small></div>
+        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your season is saved in the browser.</p>
+        <div class="panel-title">DIVISION</div>
+        <div class="opt-row" id="season-div-row">${DIVISIONS.map((d) => `<button class="pill ${d.id === div ? 'sel' : ''}" data-div="${d.id}" type="button">${d.name}</button>`).join('')}</div>
+        <div class="opt-blurb">${divInfo.blurb}</div>
+        <div class="panel-title">DIFFICULTY</div>
+        <div class="opt-row" id="season-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
+        <div class="opt-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
+        <div class="panel-title">MATCH LENGTH</div>
+        <div class="opt-row" id="season-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
+        ${themeRow(sel, 'season-theme-row')}
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+5</span>RIVALS</div>
+          <button class="btn-primary" id="btn-season-start" type="button">START SEASON</button>
+        </div>
+      </div>`;
+    body.querySelectorAll('#season-league-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.league = el.dataset.league;
+        if (CLUBS[sel.home].league !== sel.league) sel.home = clubsInLeague(sel.league)[0].i;
+        renderSeason(app);
+      });
+    });
+    body.querySelectorAll('#season-grid .team-card').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.home = Number(el.dataset.team); renderSeason(app); });
+    });
+    body.querySelectorAll('#season-div-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.division = el.dataset.div; renderSeason(app); });
+    });
+    body.querySelectorAll('#season-diff-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderSeason(app); });
+    });
+    body.querySelectorAll('#season-len-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderSeason(app); });
+    });
+    bindTheme(body, app, () => renderSeason(app));
+    $('btn-season-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewSeason(div); });
+    return;
+  }
+  const sorted = sortTable(s.table);
+  const fx = playerFixture(s);
+  const myClub = CLUBS[s.club];
+  const div = DIVISIONS.find((d) => d.id === s.division) || DIVISIONS[0];
+  step.textContent = s.done ? 'SEASON OVER' : `ROUND ${s.round + 1} / ${s.fixtures.length}`;
+  body.className = 'select-body';
+  const head = `<div class="tbl-row tbl-head"><span class="tbl-pos">#</span><span class="tbl-club">CLUB</span><span class="tbl-n">P</span><span class="tbl-n">W</span><span class="tbl-n">D</span><span class="tbl-n">L</span><span class="tbl-n">GD</span><span class="tbl-pts">PTS</span></div>`;
+  const rows = sorted.map((r, i) => {
+    const c = CLUBS[r.club];
+    const gd = r.gf - r.ga;
+    const posCls = i === 0 ? 'top' : i === sorted.length - 1 ? 'bottom' : '';
+    return `<div class="tbl-row ${r.club === s.club ? 'me' : ''} ${posCls}">
+      <span class="tbl-pos">${i + 1}</span>
+      <span class="tbl-club"><span class="cup-crest">${crestSvg(c.crest)}</span>${c.short}</span>
+      <span class="tbl-n">${r.played}</span><span class="tbl-n">${r.w}</span><span class="tbl-n">${r.d}</span><span class="tbl-n">${r.l}</span>
+      <span class="tbl-n">${gd > 0 ? '+' : ''}${gd}</span><span class="tbl-pts">${r.pts}</span>
+    </div>`;
+  }).join('');
+  let right;
+  if (s.done) {
+    const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'relegated' ? 'RELEGATED' : 'SEASON OVER';
+    const outNote = s.outcome === 'champion'
+      ? (s.nextDivision !== s.division ? `You won the ${div.name} and go up to the Night League next season.` : `You won the ${div.name} with ${myClub.name}.`)
+      : s.outcome === 'relegated' ? 'You finished last in the Night League. Next season you play in the Dawn League.'
+      : `You finished ${s.position + 1} of 6 in the ${div.name}.`;
+    const nextDiv = DIVISIONS.find((d) => d.id === s.nextDivision) || div;
+    right = `<div class="panel cup-final">
+      <div class="cup-trophy">${s.outcome === 'champion' ? '★' : s.outcome === 'relegated' ? '↓' : '●'}</div>
+      <div class="panel-title">${outTitle} <small>${myClub.name}</small></div>
+      <p class="online-note">${outNote}</p>
+      <div class="opt-blurb">Next season: ${nextDiv.name} · Season ${(s.seasonNo || 1) + 1}</div>
+      <div class="select-foot">
+        <button class="btn-ghost" id="btn-season-new" type="button">NEW SEASON</button>
+        <button class="btn-primary" id="btn-season-next" type="button">NEXT SEASON</button>
+      </div>
+    </div>`;
+  } else {
+    const opp = CLUBS[fx.opp];
+    const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
+    const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+    right = `<div class="panel">
+      <div class="panel-title">ROUND ${s.round + 1} <small>${div.name}</small></div>
+      <div class="cup-next">
+        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(myClub.crest)}</span><b>${myClub.short}</b></div>
+        <span class="vs">VS</span>
+        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
+      </div>
+      <div class="opt-blurb">${opp.name} · ${opp.city} · ${diff.label} · ${len.label}</div>
+      ${themeRow(sel, 'season-theme-row')}
+      <div class="select-foot">
+        <button class="btn-ghost" id="btn-season-new" type="button">NEW SEASON</button>
+        <button class="btn-primary" id="btn-season-play" type="button">PLAY ROUND ${s.round + 1}</button>
+      </div>
+    </div>`;
+  }
+  body.innerHTML = `
+    <div class="panel">
+      <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
+      <div class="tbl">${head}${rows}</div>
+      <div class="tbl-key"><span><i class="dot top"></i>${s.division === 'dawn' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division === 'night' ? 'Last · goes down' : 'Last place'}</span></div>
+    </div>
+    ${right}`;
+  bindTheme(body, app, () => renderSeason(app));
+  const newBtn = $('btn-season-new');
+  if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonSeason(); });
+  const playBtn = $('btn-season-play');
+  if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startSeasonMatch(); });
+  const nextBtn = $('btn-season-next');
+  if (nextBtn) nextBtn.addEventListener('click', () => { app.audio.uiBig(); app.nextSeason(); });
+}
+
 // ---------- career ----------
 export function renderStats(app) {
   const c = app.career;
@@ -496,14 +655,14 @@ export function renderStats(app) {
     ['WIN RATE', `${pct}%`, c.matches ? `${c.wins} win${c.wins === 1 ? '' : 's'} in ${c.matches} match${c.matches === 1 ? '' : 'es'}` : 'Play a match to start'],
     ['GOALS', c.goalsFor, `${c.goalsAgainst} against · ${c.cleanSheets} clean sheets`],
     ['BEST WIN', c.bestWin > 0 ? `+${c.bestWin}` : '—', c.bestWinText || 'Win by two or more'],
-    ['CUPS', c.cups, `${c.cupRuns} cup run${c.cupRuns === 1 ? '' : 's'}`],
+    ['CUPS', c.cups, `${c.cupRuns} cup run${c.cupRuns === 1 ? '' : 's'} · ${c.titles || 0} league title${(c.titles || 0) === 1 ? '' : 's'}`],
     ['TOP SCORER', c.topScorer.goals || '—', c.topScorer.name || 'No goals yet'],
   ];
   const recent = c.recent.length ? c.recent.map((r) => {
     const club = CLUBS[r.club];
     const opp = CLUBS[r.opp];
     const res = r.gf > r.ga ? 'W' : r.gf < r.ga ? 'L' : 'D';
-    const mode = r.mode === 'cup' ? 'CUP' : r.mode === 'local' ? 'LOCAL 2P' : r.mode === 'online' ? 'ONLINE' : 'SOLO';
+    const mode = r.mode === 'cup' ? 'CUP' : r.mode === 'season' ? 'SEASON' : r.mode === 'local' ? 'LOCAL 2P' : r.mode === 'online' ? 'ONLINE' : 'SOLO';
     return `<div class="recent-row"><span class="recent-res ${res}">${res}</span><span class="recent-crest">${crestSvg(club.crest)}</span><b>${club.short}</b><span class="recent-score">${r.gf} - ${r.ga}</span><b>${opp.short}</b><span class="recent-crest">${crestSvg(opp.crest)}</span><span class="recent-mode">${mode}${r.cup === 'champion' ? ' · CUP WINNER' : ''}</span></div>`;
   }).join('') : '<p class="online-note">No matches yet. Play a solo match or a cup run and your record shows up here.</p>';
   const clubRows = Object.entries(c.clubs).map(([id, s]) => {
