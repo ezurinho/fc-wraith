@@ -6,16 +6,19 @@
   "description": "FC Wraith - a fast 3D football game that runs in the browser.",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "dev": "node scripts/build.mjs --watch",
+    "start": "node scripts/build.mjs && node scripts/serve.mjs",
+    "rooms": "wrangler dev --port 8787 --ip 127.0.0.1",
     "test": "node --test tests/unit.test.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "shots": "node tests/shots.mjs",
     "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
-    "esbuild": "^0.25.10",
-    "playwright": "^1.66.1",
-    "three": "^0.181.0",
-    "wrangler": "^4.42.0"
+    "three": "0.181.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10",
+    "playwright": "1.66.1",
+    "wrangler": "4.42.0"
   }
 }

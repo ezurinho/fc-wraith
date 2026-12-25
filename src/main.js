@@ -749,6 +749,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 function boot() {
   initMenu(app);
   initOnline(app);
+  app.net.on('events', (events) => {
+    if (app.state === 'match' && app.matchMode === 'online' && app.onlineRole === 'guest') {
+      if (app.net.snapB) app.match.applySnapshot(app.net.snapB);
+      processEvents(events, true);
+    }
+  });
   updateMenuChips(app);
   updatePadPill(app);
 
@@ -818,6 +824,9 @@ function boot() {
       m.lastTouch = m.teams.find((t) => t.attackDir === side).players[4];
       m.onGoal(side);
       processEvents(m.events);
+      if (app.matchMode === 'online' && app.onlineRole === 'host') {
+        for (const ev of m.events) pendingNetEvents.push(serializeEvent(ev));
+      }
     },
     simulate(seconds, inputs) {
       const m = app.match;
@@ -826,6 +835,9 @@ function boot() {
       for (let i = 0; i < n; i++) {
         m.step(STEP, inp);
         processEvents(m.events);
+        if (app.matchMode === 'online' && app.onlineRole === 'host') {
+          for (const ev of m.events) pendingNetEvents.push(serializeEvent(ev));
+        }
         if (i === 0) clearInputEdges(inp);
       }
       return { phase: m.phase, score: m.teams.map((t) => t.score), time: m.time };

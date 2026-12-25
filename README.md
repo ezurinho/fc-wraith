@@ -2,9 +2,11 @@
 
 **Pocket football. Full stadium.** A fast 5v5 football game that runs in the browser. No install, no download, no outside assets.
 
-Play it here: **https://fc-wraith.workers.dev** (or your own deploy link)
+Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-![FC Wraith](shots/01-menu.png)
+How it grew (stage 1, 2, 3): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+
+![FC Wraith](docs/renders/01-menu.png)
 
 ## What is in the game
 
@@ -36,6 +38,16 @@ Play it here: **https://fc-wraith.workers.dev** (or your own deploy link)
 | Pause | Esc or P | — | Start / Options | II button |
 
 Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. On defense, press SLIDE to lunge at the ball.
+
+## Screens
+
+| Menu | Team select |
+|---|---|
+| ![Menu](docs/renders/01-menu.png) | ![Team select](docs/renders/02-select.png) |
+
+| Match | Goal |
+|---|---|
+| ![Match](docs/renders/04-play.png) | ![Goal](docs/renders/13-goal-celebration.png) |
 
 ## Play online
 

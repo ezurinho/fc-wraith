@@ -222,6 +222,7 @@ button { font-family: inherit; color: inherit; }
   font-family: var(--font-b); font-size: 13px; padding: 10px 12px; outline: none; user-select: text; -webkit-user-select: text;
 }
 .code-input {
+  flex: none; height: 92px;
   font-family: var(--font-d); font-style: italic; font-weight: 800; font-size: 44px; letter-spacing: 0.28em;
   text-align: center; text-transform: uppercase; padding: 8px 12px 4px 24px; width: 100%;
 }

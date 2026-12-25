@@ -7,6 +7,7 @@ import { startServer, launchBrowser, newGamePage } from './helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ONLINE_URL = process.env.ONLINE_URL || 'http://127.0.0.1:8787';
+const ONLY = process.env.ONLY || '';
 const results = [];
 let failed = 0;
 
@@ -61,7 +62,7 @@ const FAST = '/?fast=1';
 // ============================================================
 // 1. SOLO MATCH: menu -> select -> kickoff -> play -> goal -> half time -> full time -> rematch
 // ============================================================
-await step('solo: menu, team select, kickoff, play, goal, half time, full time, rematch', async () => {
+if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play, goal, half time, full time, rematch', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
@@ -180,13 +181,13 @@ await step('solo: menu, team select, kickoff, play, goal, half time, full time, 
 // ============================================================
 // 2. GAMEPAD: virtual Xbox pad + PlayStation pad glyphs
 // ============================================================
-await step('gamepad: stick moves, A pass, B shoot hold, X slide, Y through, LB/RB switch, Start pause', async () => {
+if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B shoot hold, X slide, Y through, LB/RB switch, Start pause', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
   await page.evaluate(PAD_INIT);
   await page.evaluate(() => window.__pad.connect('Xbox Wireless Controller (STANDARD GAMEPAD)'));
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => document.getElementById('pad-pill-text').textContent.includes('Xbox'), null, { timeout: 10000 });
   assert.ok((await page.locator('#pad-pill-text').textContent()).includes('Xbox'), 'menu shows Xbox pad');
 
   await page.click('[data-action="solo"]');
@@ -282,13 +283,14 @@ await step('gamepad: stick moves, A pass, B shoot hold, X slide, Y through, LB/R
   await page.waitForTimeout(600);
   await page.evaluate(() => {
     const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0;
     m.carrier = null;
     m.teams[0].switchLock = 0; m.teams[0].switchCd = 0;
     m.teams[0].players[1].x = 0; m.teams[0].players[1].z = 0.5;
     m.teams[0].players[2].x = 0; m.teams[0].players[2].z = 5;
     m.teams[0].players[3].x = 0; m.teams[0].players[3].z = 9;
     m.teams[0].players[4].x = 0; m.teams[0].players[4].z = 14;
-    m.ball.x = 0; m.ball.z = 0; m.ball.vx = 0; m.ball.vz = 0;
+    m.ball.x = 20; m.ball.z = 0; m.ball.vx = 0; m.ball.vz = 0;
     m.teams[0].active = 1;
   });
   const act0 = (await snap(page)).active[0];
@@ -326,7 +328,7 @@ await step('gamepad: stick moves, A pass, B shoot hold, X slide, Y through, LB/R
 // ============================================================
 // 3. LOCAL 2P: keyboard P1 + gamepad P2
 // ============================================================
-await step('local 2P: P1 keyboard and P2 gamepad both control their teams', async () => {
+if (!ONLY || ONLY === 'local') await step('local 2P: P1 keyboard and P2 gamepad both control their teams', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
@@ -376,7 +378,7 @@ await step('local 2P: P1 keyboard and P2 gamepad both control their teams', asyn
 // ============================================================
 // 4. TOUCH: joystick + buttons
 // ============================================================
-await step('touch: joystick moves and buttons pass/shoot', async () => {
+if (!ONLY || ONLY === 'touch') await step('touch: joystick moves and buttons pass/shoot', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900, touch: true, mobile: true, viewport: { width: 900, height: 500 } });
@@ -425,7 +427,7 @@ await step('touch: joystick moves and buttons pass/shoot', async () => {
 // ============================================================
 // 5. ONLINE 1v1: room code, lobby, match sync, guest input, goal sync, rematch
 // ============================================================
-await step('online 1v1: create room, join by link, start, sync state, guest input, goal, rematch', async () => {
+if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by link, start, sync state, guest input, goal, rematch', async () => {
   const hb = await launchBrowser();
   const gb = await launchBrowser();
   try {
@@ -467,39 +469,43 @@ await step('online 1v1: create room, join by link, start, sync state, guest inpu
 
   // host fast forwards past kickoff and sends state
   await sim(host.page, 2.5);
-  await host.page.waitForTimeout(700);
+  await guest.page.waitForFunction(() => { const s = window.__fcw.snapshot(); return s.phase === 'play' && s.carrier === 4; }, null, { timeout: 8000 });
   gs = await snap(guest.page);
   assert.equal(gs.phase, 'play', `guest sees play phase (got ${gs.phase})`);
   assert.equal(gs.carrier, 4, 'guest sees the kickoff taker');
 
   // guest input reaches the host: hold stick right on the guest page
+  await host.page.evaluate(() => { window.__fcw.match.teams[1].switchLock = 10; });
   hs = await snap(host.page);
-  const gz0 = hs.players[1][hs.active[1]].z;
+  const gIdx = hs.active[1];
+  const gz0 = hs.players[1][gIdx].z;
   await guest.page.keyboard.down('KeyD');
-  await guest.page.waitForTimeout(1600);
+  await guest.page.waitForTimeout(1800);
   await guest.page.keyboard.up('KeyD');
-  await host.page.waitForTimeout(300);
+  await host.page.waitForFunction(([i, z]) => window.__fcw.snapshot().players[1][i].z > z + 0.3, [gIdx, gz0], { timeout: 6000 });
   hs = await snap(host.page);
-  assert.ok(hs.players[1][hs.active[1]].z > gz0 + 0.3, `guest input moved team 1 on host (${gz0.toFixed(2)} -> ${hs.players[1][hs.active[1]].z.toFixed(2)})`);
+  assert.ok(hs.players[1][gIdx].z > gz0 + 0.3, `guest input moved team 1 on host (${gz0.toFixed(2)} -> ${hs.players[1][gIdx].z.toFixed(2)})`);
 
   // host scores: guest sees the score and the goal banner
   await host.page.evaluate(() => window.__fcw.forceGoal(1));
-  await host.page.waitForTimeout(800);
+  await guest.page.waitForFunction(() => window.__fcw.snapshot().score[0] === 1, null, { timeout: 8000 });
   gs = await snap(guest.page);
   assert.deepEqual(gs.score, [1, 0], 'guest sees the goal');
   assert.equal(await guest.page.locator('#sb-score-home').textContent(), '1', 'guest scoreboard updated');
 
   // host reaches full time: guest sees the result
-  await host.page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.time = m.totalSeconds - 0.05; });
+  await host.page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
   await sim(host.page, 0.2);
-  await host.page.waitForTimeout(900);
+  await host.page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
   assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host result modal');
+  await guest.page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
   assert.equal(await guest.page.locator('#screen-result').isVisible(), true, 'guest result modal');
   assert.equal(await guest.page.locator('#btn-rematch').isDisabled(), true, 'guest waits for host rematch');
 
   // host rematch: both restart
   await host.page.click('#btn-rematch');
-  await host.page.waitForTimeout(900);
+  await host.page.waitForFunction(() => window.__fcw.snapshot().phase === 'kickoff', null, { timeout: 8000 });
+  await guest.page.waitForFunction(() => { const s = window.__fcw.snapshot(); return s.phase === 'kickoff' && s.score[0] === 0 && s.score[1] === 0; }, null, { timeout: 8000 });
   hs = await snap(host.page);
   gs = await snap(guest.page);
   assert.equal(hs.phase, 'kickoff', 'host rematch kickoff');
@@ -508,7 +514,7 @@ await step('online 1v1: create room, join by link, start, sync state, guest inpu
 
   // guest leaves: host sees opponent left
   await guest.ctx.close();
-  await host.page.waitForTimeout(1200);
+  await host.page.waitForFunction(() => { const el = document.getElementById('result-title'); return el && el.textContent.includes('OPPONENT LEFT') && !document.getElementById('screen-result').classList.contains('hidden'); }, null, { timeout: 8000 });
   assert.equal(await host.page.locator('#screen-result').isVisible(), true, 'host sees opponent left');
   assert.ok((await host.page.locator('#result-title').textContent()).includes('OPPONENT LEFT'), 'opponent left title');
   assert.deepEqual(host.errors, [], 'no host page errors');

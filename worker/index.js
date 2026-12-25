@@ -1,6 +1,7 @@
 // FC Wraith online rooms. A Cloudflare Worker with one Durable Object per room.
-// The room object just relays messages between the host and the guest.
+// The room object relays messages between the host and the guest.
 // The host runs the match and sends state. The guest sends input.
+// Sockets use the hibernation API, so we always look up peers with ctx.getWebSockets().
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -15,12 +16,32 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
 
+function roleOf(ws) {
+  const att = ws.deserializeAttachment() || {};
+  return att.role === 'guest' ? 'guest' : 'host';
+}
+
+function findPeer(ctx, role, except = null) {
+  const want = role === 'host' ? 'guest' : 'host';
+  for (const ws of ctx.getWebSockets()) {
+    if (ws === except) continue;
+    if (roleOf(ws) === want) return ws;
+  }
+  return null;
+}
+
+function findByRole(ctx, role, except = null) {
+  for (const ws of ctx.getWebSockets()) {
+    if (ws === except) continue;
+    if (roleOf(ws) === role) return ws;
+  }
+  return null;
+}
+
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
-    this.host = null;
-    this.guest = null;
   }
 
   async fetch(req) {
@@ -31,25 +52,26 @@ export class Room {
     }
     if (url.pathname === '/info') {
       const created = await this.ctx.storage.get('created');
-      return json({ exists: !!created, full: !!(this.host && this.guest), host: !!this.host, guest: !!this.guest });
+      const sockets = this.ctx.getWebSockets();
+      const host = sockets.some((w) => roleOf(w) === 'host');
+      const guest = sockets.some((w) => roleOf(w) === 'guest');
+      return json({ exists: !!created, full: host && guest, host, guest });
     }
     if (url.pathname === '/ws') {
       const role = url.searchParams.get('role') === 'guest' ? 'guest' : 'host';
       if (role === 'guest') {
         const created = await this.ctx.storage.get('created');
         if (!created) return new Response('Room not found', { status: 404 });
-        if (this.guest) return new Response('Room is full', { status: 409 });
-      } else if (this.host) {
-        return new Response('Room already has a host', { status: 409 });
+      }
+      if (findByRole(this.ctx, role)) {
+        return new Response(role === 'host' ? 'Room already has a host' : 'Room is full', { status: 409 });
       }
       const pair = new WebSocketPair();
       const client = pair[0];
       const server = pair[1];
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ role });
-      if (role === 'host') this.host = server;
-      else this.guest = server;
-      const other = role === 'host' ? this.guest : this.host;
+      const other = findPeer(this.ctx, role, server);
       server.send(JSON.stringify({ t: 'welcome', role, peer: !!other }));
       if (other) {
         try { other.send(JSON.stringify({ t: 'peer-joined' })); } catch (e) { /* ignore */ }
@@ -60,12 +82,11 @@ export class Room {
   }
 
   async webSocketMessage(ws, message) {
-    const att = ws.deserializeAttachment() || {};
-    const role = att.role === 'guest' ? 'guest' : 'host';
+    const role = roleOf(ws);
     let msg;
     try { msg = JSON.parse(message); } catch (e) { return; }
     if (msg.t === 'relay') {
-      const other = role === 'host' ? this.guest : this.host;
+      const other = findPeer(this.ctx, role, ws);
       if (other) {
         try { other.send(JSON.stringify({ t: 'msg', from: role, data: msg.data })); } catch (e) { /* ignore */ }
       }
@@ -75,14 +96,10 @@ export class Room {
   }
 
   async webSocketClose(ws) {
-    const att = ws.deserializeAttachment() || {};
-    const role = att.role === 'guest' ? 'guest' : 'host';
-    if (role === 'host') {
-      if (this.host === ws) this.host = null;
-      if (this.guest) { try { this.guest.send(JSON.stringify({ t: 'peer-left' })); } catch (e) { /* ignore */ } }
-    } else {
-      if (this.guest === ws) this.guest = null;
-      if (this.host) { try { this.host.send(JSON.stringify({ t: 'peer-left' })); } catch (e) { /* ignore */ } }
+    const role = roleOf(ws);
+    const other = findPeer(this.ctx, role, ws);
+    if (other) {
+      try { other.send(JSON.stringify({ t: 'peer-left' })); } catch (e) { /* ignore */ }
     }
   }
 
