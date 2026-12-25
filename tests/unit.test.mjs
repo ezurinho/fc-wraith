@@ -7,7 +7,8 @@ import { Match } from '../src/match.js';
 import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
-import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, CAREER_KEY } from '../src/career.js';
+import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, CAREER_KEY } from '../src/career.js';
+import { emptyProfile, loadProfile, saveProfile, xpForLevel, levelInfo, addXp, matchXp, trophyList, checkTrophies, setBall, TROPHIES, BALLS, PROFILE_KEY } from '../src/achievements.js';
 import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost } from '../src/season.js';
 import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
@@ -1046,9 +1047,179 @@ test('match: goal celebrations pick a style and the knee slide pose', () => {
   m.ball.x = 0.5;
   m.lastTouch = m.teams[0].players[4];
   m.onGoal(1);
-  assert.ok(['corner', 'slide', 'group', 'jump'].includes(m.celebration));
+  assert.ok(['corner', 'slide', 'group', 'jump', 'fistpump', 'spin'].includes(m.celebration));
   m.celebration = 'slide';
   m.phaseTime = 0;
   for (let i = 0; i < 120; i++) m.step(DT, [null, null]);
   assert.equal(m.goalScorer.state, 'knees', 'striker slides on his knees');
+});
+
+test('match: new celebrations fist pump and spin', () => {
+  const m = new Match({ home: 0, away: 1, seconds: 240, humanTeams: [false, false], rng: makeRng(7) });
+  m.phase = 'play';
+  m.ball.z = PITCH.halfL + 0.5; m.ball.x = 0.5;
+  m.lastTouch = m.teams[0].players[4];
+  m.onGoal(1);
+  assert.ok(['corner', 'slide', 'group', 'jump', 'fistpump', 'spin'].includes(m.celebration));
+  m.celebration = 'fistpump';
+  m.phaseTime = 0;
+  for (let i = 0; i < 90; i++) m.step(DT, [null, null]);
+  assert.equal(m.goalScorer.state, 'fistpump');
+  m.celebration = 'spin';
+  m.phaseTime = 0;
+  for (let i = 0; i < 90; i++) m.step(DT, [null, null]);
+  assert.equal(m.goalScorer.state, 'spin');
+});
+
+test('match: volley goals are marked in the goal log', () => {
+  const m = new Match({ home: 0, away: 1, seconds: 240, humanTeams: [false, false], rng: makeRng(5) });
+  m.phase = 'play';
+  const p = m.teams[0].players[4];
+  m.ball.x = 0; m.ball.z = 20; m.ball.y = 1.2;
+  m.volley(p, m.teams[0], { human: false });
+  assert.equal(m.lastShotKind, 'volley');
+  assert.equal(p.state, 'volley');
+  m.ball.z = PITCH.halfL + 0.5; m.ball.x = 0.5; m.lastTouch = p;
+  m.onGoal(1);
+  const g = m.goalLog[m.goalLog.length - 1];
+  assert.equal(g.kind, 'volley');
+  assert.equal(g.name, p.name);
+  assert.equal(m.lastShotKind, null);
+});
+
+test('match: header pose state and timer', () => {
+  const m = new Match({ home: 0, away: 1, seconds: 240, humanTeams: [false, false], rng: makeRng(6) });
+  m.phase = 'play';
+  const p = m.teams[0].players[4];
+  m.ball.x = p.x; m.ball.z = p.z + 0.6; m.ball.y = 1.3;
+  m.header(p, m.teams[0]);
+  assert.equal(p.state, 'header');
+  assert.equal(m.lastShotKind, 'header');
+  m.tickTimers(0.2);
+  assert.equal(p.state, 'header');
+  m.tickTimers(0.3);
+  assert.equal(p.state, 'idle');
+});
+
+test('achievements: levels and xp', () => {
+  assert.equal(xpForLevel(1), 0);
+  assert.equal(xpForLevel(2), 100);
+  assert.equal(xpForLevel(3), 300);
+  assert.equal(levelInfo(0).level, 1);
+  assert.equal(levelInfo(99).level, 1);
+  assert.equal(levelInfo(100).level, 2);
+  assert.equal(levelInfo(300).level, 3);
+  assert.equal(levelInfo(100).pct, 0);
+  assert.equal(levelInfo(200).pct, 50);
+  const r = addXp(emptyProfile(), 120);
+  assert.equal(r.profile.xp, 120);
+  assert.equal(r.level, 2);
+  assert.equal(r.leveledUp, true);
+  const r2 = addXp(r.profile, 10);
+  assert.equal(r2.leveledUp, false);
+  assert.equal(r2.level, 2);
+});
+
+test('achievements: match xp', () => {
+  assert.equal(matchXp({ gf: 0, ga: 0 }), 18);
+  assert.equal(matchXp({ gf: 2, ga: 0 }), 34);
+  assert.equal(matchXp({ gf: 1, ga: 2 }), 16);
+  assert.equal(matchXp({ gf: 2, ga: 0, online: true }), 49);
+  assert.equal(matchXp({ gf: 2, ga: 0, cup: 'champion' }), 94);
+  assert.equal(matchXp({ gf: 2, ga: 0, title: true }), 94);
+});
+
+test('achievements: trophies track progress and award xp and balls once', () => {
+  const prof = emptyProfile();
+  const c0 = emptyCareer();
+  const list0 = trophyList(c0, prof);
+  assert.equal(list0.length, TROPHIES.length);
+  assert.equal(list0.find((t) => t.id === 'first_win').done, false);
+  assert.equal(BALLS.length, 4);
+  const c1 = recordMatch(c0, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 2, ga: 0, scorers: [{ name: 'Zed Vanta', goals: 2 }], at: 1 });
+  const list1 = trophyList(c1, prof);
+  assert.equal(list1.find((t) => t.id === 'first_match').done, true);
+  assert.equal(list1.find((t) => t.id === 'first_win').done, true);
+  assert.equal(list1.find((t) => t.id === 'goals_10').value, 2);
+  const res = checkTrophies(c1, prof);
+  assert.deepEqual(res.unlocked.map((t) => t.id).sort(), ['first_match', 'first_win']);
+  assert.equal(res.profile.xp, 50);
+  assert.ok(res.profile.balls.includes('gold'));
+  assert.ok(!res.profile.balls.includes('neon'));
+  const again = checkTrophies(c1, res.profile);
+  assert.equal(again.unlocked.length, 0);
+  assert.equal(again.profile.xp, 50);
+  assert.equal(setBall(res.profile, 'gold').ball, 'gold');
+  assert.equal(setBall(res.profile, 'neon').ball, 'classic');
+});
+
+test('achievements: profile save and load', () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  const p = { xp: 250, ball: 'gold', balls: ['classic', 'gold'], claimed: ['first_match', 'first_win'] };
+  saveProfile(p, storage);
+  assert.deepEqual(loadProfile(storage), p);
+  storage.setItem(PROFILE_KEY, '{bad json');
+  assert.deepEqual(loadProfile(storage), emptyProfile());
+  storage.setItem(PROFILE_KEY, JSON.stringify({ xp: -5, ball: 'neon', balls: ['gold'], claimed: 'x' }));
+  const fixed = loadProfile(storage);
+  assert.equal(fixed.xp, 0);
+  assert.equal(fixed.ball, 'classic');
+  assert.deepEqual(fixed.balls, ['classic', 'gold']);
+  assert.deepEqual(fixed.claimed, []);
+});
+
+test('career: match stats, streaks, hat tricks and themes', () => {
+  let c = emptyCareer();
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 3, ga: 0, scorers: [{ name: 'Zed Vanta', goals: 3 }], extra: { skills: 2, through: 1, volleys: 1, volleyGoals: 1, theme: 'night' }, at: 1 });
+  assert.equal(c.stats.hatTricks, 1);
+  assert.equal(c.stats.skills, 2);
+  assert.equal(c.stats.through, 1);
+  assert.equal(c.stats.volleys, 1);
+  assert.equal(c.stats.volleyGoals, 1);
+  assert.equal(c.stats.streak, 1);
+  assert.equal(c.stats.bestStreak, 1);
+  assert.equal(c.stats.themes.night, true);
+  c = recordMatch(c, { mode: 'online', online: true, clubIdx: 0, oppIdx: 2, gf: 2, ga: 1, scorers: [{ name: 'Zed Vanta', goals: 2 }], extra: { theme: 'rain' }, at: 2 });
+  assert.equal(c.stats.streak, 2);
+  assert.equal(c.stats.bestStreak, 2);
+  assert.equal(c.stats.onlineMatches, 1);
+  assert.equal(c.stats.onlineWins, 1);
+  assert.equal(c.stats.onlineCupWins, 0);
+  c = recordMatch(c, { mode: 'cup', online: true, cupOnline: true, clubIdx: 0, oppIdx: 3, gf: 1, ga: 0, scorers: [], extra: { theme: 'day' }, at: 3 });
+  assert.equal(c.stats.streak, 3);
+  assert.equal(c.stats.onlineCupWins, 1);
+  assert.equal(c.stats.onlineWins, 2);
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 0, ga: 1, scorers: [], at: 4 });
+  assert.equal(c.stats.streak, 0);
+  assert.equal(c.stats.bestStreak, 3);
+});
+
+test('career: old saves get the new stats block', () => {
+  const mem = new Map();
+  const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
+  storage.setItem(CAREER_KEY, JSON.stringify({ matches: 4, wins: 2, goalsFor: 7, goalsAgainst: 5, recent: [] }));
+  const c = loadCareer(storage);
+  assert.equal(c.matches, 4);
+  assert.equal(c.stats.skills, 0);
+  assert.equal(c.stats.bestStreak, 0);
+  assert.deepEqual(c.stats.themes, {});
+  const c2 = recordTransfer(c);
+  assert.equal(c2.stats.transfers, 1);
+  assert.equal(c.stats.transfers, 0);
+  const c3 = recordPenaltyWin(c2);
+  assert.equal(c3.stats.penaltyWins, 1);
+  const c4 = recordFreeKick(c3, 'goal');
+  assert.equal(c4.stats.freekickGoals, 1);
+  assert.equal(c4.stats.freekickShots, 1);
+  const c5 = recordFreeKick(c4, 'miss');
+  assert.equal(c5.stats.freekickGoals, 1);
+  assert.equal(c5.stats.freekickShots, 2);
+});
+
+test('career: volley goals from the goal log', () => {
+  const log = [{ team: 0, name: 'A', kind: 'volley' }, { team: 0, name: 'B', kind: 'shot' }, { team: 1, name: 'C', kind: 'volley' }, { team: 0, name: 'A', kind: 'volley' }];
+  assert.equal(volleyGoalsFromLog(log, 0), 2);
+  assert.equal(volleyGoalsFromLog(log, 1), 1);
+  assert.equal(volleyGoalsFromLog(null, 0), 0);
 });

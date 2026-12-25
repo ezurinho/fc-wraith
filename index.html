@@ -13,6 +13,7 @@
 <body>
   <canvas id="stage" aria-label="FC Wraith game view"></canvas>
   <div id="vignette"></div>
+  <div id="goal-flash"></div>
 
   <div id="ui">
     <!-- ============ HUD ============ -->
@@ -74,12 +75,12 @@
       <div class="menu-left">
         <div class="brand-row">
           <span class="brand-mark">FCW</span>
-          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.4.0</b></span>
+          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.5.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
           <h1 class="title"><span>FC</span><em>WRAITH</em></h1>
-          <p class="tagline">Fast 5v5 football in your browser. Cross, sprint, slide and score. Play solo, win the league, share the keyboard, or beat a friend online.</p>
+          <p class="tagline">Fast 5v5 football in your browser. Cross, sprint, slide and score. Play solo, win the league, share the keyboard, or beat a friend online. Win trophies and unlock new balls.</p>
         </div>
         <nav class="menu-list" aria-label="Main menu">
           <button class="menu-btn" data-action="solo">
@@ -94,7 +95,7 @@
           </button>
           <button class="menu-btn" data-action="cup">
             <span class="mb-num">03</span>
-            <span class="mb-text"><span class="mb-title">CUP RUN</span><span class="mb-sub">Knockout cup, three rounds</span></span>
+            <span class="mb-text"><span class="mb-title">CUP RUN</span><span class="mb-sub">Knockout cup, vs computer or online</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="local">
@@ -109,7 +110,7 @@
           </button>
           <button class="menu-btn" data-action="stats">
             <span class="mb-num">06</span>
-            <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Your record, cups and top scorer</span></span>
+            <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Record, trophies and top scorer</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="practice">
@@ -249,7 +250,9 @@
           <div class="rs-nums"><span id="res-score-home">0</span><i>:</i><span id="res-score-away">0</span></div>
           <div class="rs-team right"><span id="res-name-away">HARBOR</span><span class="rs-crest" id="res-crest-away"></span></div>
         </div>
+        <div class="result-trophies hidden" id="result-trophies"></div>
         <div class="result-stats" id="result-stats"></div>
+        <div class="result-star hidden" id="result-star"></div>
         <div class="modal-btns row">
           <button class="btn-primary" id="btn-rematch">REMATCH</button>
           <button class="btn-ghost" id="btn-change-teams">CHANGE TEAMS</button>

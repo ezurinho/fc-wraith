@@ -5,8 +5,10 @@ import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
 import { DIVISIONS, sortTable, playerFixture } from './season.js';
 import { squadRating, playerValue } from './squad.js';
+import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function themeRow(sel, id) {
   const cur = THEMES.find((t) => t.id === sel.theme) || THEMES[0];
@@ -183,10 +185,11 @@ export function updateMenuChips(app) {
   if (line) {
     const s = app.season;
     const seasonTxt = s && !s.done ? ` · SEASON R${s.round + 1}` : '';
+    const lv = levelInfo((app.profile && app.profile.xp) || 0).level;
     if (c && c.matches > 0) {
-      line.textContent = `CAREER: ${c.matches} MATCH${c.matches === 1 ? '' : 'ES'} · ${c.wins} WIN${c.wins === 1 ? '' : 'S'}${c.cups ? ` · ${c.cups} CUP${c.cups === 1 ? '' : 'S'}` : ''}${seasonTxt}`;
+      line.textContent = `CAREER: ${c.matches} MATCH${c.matches === 1 ? '' : 'ES'} · ${c.wins} WIN${c.wins === 1 ? '' : 'S'}${c.cups ? ` · ${c.cups} CUP${c.cups === 1 ? '' : 'S'}` : ''}${seasonTxt} · LV ${lv}`;
     } else {
-      line.textContent = s && !s.done ? `SEASON: ROUND ${s.round + 1} OF ${s.fixtures.length}` : 'No install. No download. Just play.';
+      line.textContent = s && !s.done ? `SEASON: ROUND ${s.round + 1} OF ${s.fixtures.length} · LV ${lv}` : `No install. No download. Just play. · LV ${lv}`;
     }
   }
 }
@@ -402,6 +405,27 @@ export function showResult(app, info = {}) {
   }).join('');
   $('result-stats').classList.toggle('hidden', !!info.hideStats);
   $('result-note').textContent = info.note || '';
+  const starEl = $('result-star');
+  if (starEl) {
+    const local = app.localTeam ?? 0;
+    const map = new Map();
+    for (const g of m.goalLog || []) if (g.team === local) map.set(g.name, (map.get(g.name) || 0) + 1);
+    let best = null;
+    for (const [name, goals] of map) if (!best || goals > best.goals) best = { name, goals };
+    starEl.innerHTML = best ? `<span class="star-mark">★</span> STAR PLAYER <b>${esc(best.name)}</b> <span>${best.goals} GOAL${best.goals === 1 ? '' : 'S'}</span>` : '';
+    starEl.classList.toggle('hidden', !best);
+  }
+  const trEl = $('result-trophies');
+  if (trEl) {
+    const parts = [];
+    if (info.xpGain) parts.push(`<span class="rx-xp">+${info.xpGain} XP</span>`);
+    if (info.leveledUp) parts.push(`<span class="rx-level">LEVEL ${info.level}!</span>`);
+    for (const t of info.trophies || []) {
+      parts.push(`<span class="rx-trophy ${t.tier}"><b>★ ${esc(t.name)}</b>${t.xp ? ` +${t.xp} XP` : ''}${t.reward ? ` · ${t.reward.ball.toUpperCase()} BALL` : ''}</span>`);
+    }
+    trEl.innerHTML = parts.join('');
+    trEl.classList.toggle('hidden', parts.length === 0);
+  }
   $('btn-rematch').textContent = info.primaryLabel || 'REMATCH';
   $('btn-rematch').disabled = !!info.rematchDisabled;
   $('btn-change-teams').classList.toggle('hidden', !!info.hideChange);
@@ -427,7 +451,7 @@ export function renderCup(app) {
       </div>
       <div class="panel">
         <div class="panel-title">HOW IT WORKS <small>Win or go home</small></div>
-        <p class="online-note">8 clubs. Three rounds: quarter final, semi final and the final. Win every match to lift the cup. A draw goes to penalties.</p>
+        <p class="online-note">8 clubs. Three rounds: quarter final, semi final and the final. Win every match to lift the cup. A draw goes to penalties. Play the computer, or press PLAY ONLINE in any round to face a real player.</p>
         <div class="panel-title">DIFFICULTY</div>
         <div class="opt-row" id="cup-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
         <div class="opt-blurb" id="cup-diff-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
@@ -496,8 +520,10 @@ export function renderCup(app) {
           <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
         </div>
         <div class="opt-blurb">${opp.name} · ${opp.city} · ${diff.label} · ${len.label}</div>
+        <p class="online-note">Play the computer, or press PLAY ONLINE and quick match finds a real player for this round.</p>
         <div class="select-foot">
           <button class="btn-ghost" id="btn-cup-new" type="button">NEW CUP</button>
+          <button class="btn-ghost" id="btn-cup-online" type="button">PLAY ONLINE</button>
           <button class="btn-primary" id="btn-cup-play" type="button">PLAY ${roundName(cup)}</button>
         </div>
       </div>`;
@@ -525,6 +551,8 @@ export function renderCup(app) {
   if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonCup(); });
   const playBtn = $('btn-cup-play');
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupMatch(); });
+  const onlineBtn = $('btn-cup-online');
+  if (onlineBtn) onlineBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupOnline(); });
 }
 
 // ---------- league season ----------
@@ -737,10 +765,64 @@ export function renderPractice(app) {
   $('btn-freekick-start').addEventListener('click', () => { app.audio.uiBig(); app.startFreekickPractice(); });
 }
 
-// ---------- career ----------
+// ---------- career + trophies ----------
 export function renderStats(app) {
   const c = app.career;
+  const p = app.profile || { xp: 0, ball: 'classic', balls: ['classic'], claimed: [] };
   const body = $('stats-body');
+  const tab = app.statsTab === 'trophies' ? 'trophies' : 'career';
+  const lv = levelInfo(p.xp);
+  const list = trophyList(c, p);
+  const doneCount = list.filter((t) => t.done).length;
+  const tabsHtml = `<div class="stats-tabs" id="stats-tabs">
+      <button class="pill ${tab === 'career' ? 'sel' : ''}" data-tab="career" type="button">CAREER</button>
+      <button class="pill ${tab === 'trophies' ? 'sel' : ''}" data-tab="trophies" type="button">TROPHIES ${doneCount}/${list.length}</button>
+      <span class="stats-level">LEVEL ${lv.level} · ${p.xp} XP</span>
+    </div>`;
+  if (tab === 'trophies') {
+    const ballCards = BALLS.map((b) => {
+      const unlocked = p.balls.includes(b.id);
+      const sel = p.ball === b.id;
+      const need = unlocked ? b.blurb : (() => { const t = ballUnlockTrophy(b.id); return t ? `Unlock: ${t.name}` : 'Locked'; })();
+      return `<button class="ball-card ${sel ? 'sel' : ''} ${unlocked ? '' : 'locked'}" data-ball="${b.id}" type="button" ${unlocked ? '' : 'disabled'}>
+        <span class="ball-dot" style="background: radial-gradient(circle at 35% 30%, ${b.base}, ${b.panel} 78%); border-color:${b.band}"></span>
+        <span class="ball-name">${b.name}</span>
+        <span class="ball-blurb">${need}</span>
+      </button>`;
+    }).join('');
+    const trophyCards = list.map((t) => `<div class="trophy-card ${t.done ? 'done' : ''} ${t.tier}">
+        <div class="trophy-top"><span class="trophy-icon">${t.done ? '★' : '☆'}</span><span class="trophy-tier">${t.tier.toUpperCase()}</span></div>
+        <div class="trophy-name">${t.name}</div>
+        <div class="trophy-desc">${t.desc}</div>
+        <div class="trophy-bar"><i style="width:${t.pct}%"></i></div>
+        <div class="trophy-foot"><span>${t.done ? 'UNLOCKED' : `${t.value} / ${t.goal}`}</span><span class="trophy-reward">${t.xp ? `+${t.xp} XP` : ''}${t.reward ? ` · ${t.reward.ball.toUpperCase()} BALL` : ''}</span></div>
+      </div>`).join('');
+    body.innerHTML = `${tabsHtml}
+      <div class="trophy-head">
+        <div class="trophy-level">
+          <div class="tl-badge">${lv.level}</div>
+          <div class="tl-info">
+            <div class="tl-title">LEVEL ${lv.level} <small>${p.xp} XP · ${doneCount} of ${list.length} trophies</small></div>
+            <div class="tl-bar"><i style="width:${lv.pct}%"></i></div>
+            <div class="tl-next">${lv.need - lv.into} XP to level ${lv.level + 1}</div>
+          </div>
+        </div>
+        <div class="ball-pick">
+          <div class="panel-title">MATCH BALL <small>Pick the ball you play with</small></div>
+          <div class="ball-row" id="ball-row">${ballCards}</div>
+        </div>
+      </div>
+      <div class="trophy-grid">${trophyCards}</div>`;
+    body.querySelectorAll('#stats-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); app.statsTab = el.dataset.tab; renderStats(app); });
+    });
+    body.querySelectorAll('[data-ball]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (app.setBall(el.dataset.ball)) { app.audio.uiBig(); renderStats(app); }
+      });
+    });
+    return;
+  }
   const pct = c.matches ? Math.round((c.wins / c.matches) * 100) : 0;
   const cards = [
     ['MATCHES', c.matches, `${c.wins} W · ${c.draws} D · ${c.losses} L`],
@@ -762,11 +844,13 @@ export function renderStats(app) {
     if (!club) return '';
     return `<div class="club-row"><span class="recent-crest">${crestSvg(club.crest)}</span><b>${club.short}</b><span>${s.played} P</span><span>${s.wins} W</span><span>${s.draws} D</span><span>${s.losses} L</span><span>${s.gf}:${s.ga}</span></div>`;
   }).join('');
-  body.innerHTML = `
+  body.innerHTML = `${tabsHtml}
     <div class="stats-grid">${cards.map(([label, big, sub]) => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-big">${big}</div><div class="stat-sub">${sub}</div></div>`).join('')}</div>
     <div class="stats-cols">
       <div class="panel"><div class="panel-title">RECENT MATCHES</div><div class="recent-list">${recent}</div></div>
       <div class="panel"><div class="panel-title">CLUBS YOU PLAYED <small>P · W · D · L · GF:GA</small></div><div class="club-list">${clubRows || '<p class="online-note">No clubs yet.</p>'}</div></div>
     </div>`;
+  body.querySelectorAll('#stats-tabs .pill').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.statsTab = el.dataset.tab; renderStats(app); });
+  });
 }
-

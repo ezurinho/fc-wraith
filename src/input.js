@@ -47,6 +47,7 @@ export function clearEdges(s) {
 export class InputManager {
   constructor() {
     this.keys = new Set();
+    this.tapped = new Set();
     this.kbHeld = { p1: {}, p2: {} };
     this.kb1 = emptyState('keyboard');
     this.kb2 = emptyState('keyboard');
@@ -67,12 +68,13 @@ export class InputManager {
     win.addEventListener('keydown', (e) => {
       if (e.target && /input|textarea/i.test(e.target.tagName)) return;
       this.keys.add(e.code);
+      this.tapped.add(e.code);
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
       this.lastDevice = 'keyboard';
       this.onAny?.('keyboard');
     });
     win.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    win.addEventListener('blur', () => this.keys.clear());
+    win.addEventListener('blur', () => { this.keys.clear(); this.tapped.clear(); });
     win.addEventListener('gamepadconnected', (e) => {
       if (!e.gamepad) return;
       this.padIds.set(e.gamepad.index, e.gamepad.id);
@@ -88,6 +90,7 @@ export class InputManager {
 
   readKeys(map, prevHeld, which) {
     const down = (codes) => codes.some((c) => this.keys.has(c));
+    const tap = (codes) => codes.some((c) => this.tapped.has(c));
     const held = {
       pass: down(map.pass), shoot: down(map.shoot), tackle: down(map.tackle),
       through: down(map.through), switch: down(map.switch), skill: down(map.skill), pause: down(map.pause),
@@ -97,17 +100,17 @@ export class InputManager {
       kind: 'keyboard',
       moveX: (down(map.right) ? 1 : 0) - (down(map.left) ? 1 : 0),
       moveY: (down(map.up) ? 1 : 0) - (down(map.down) ? 1 : 0),
-      pass: held.pass && !p.pass,
-      shoot: held.shoot && !p.shoot,
+      pass: (held.pass && !p.pass) || tap(map.pass),
+      shoot: (held.shoot && !p.shoot) || tap(map.shoot),
       shootHeld: held.shoot,
       shootReleased: !held.shoot && !!p.shoot,
-      tackle: held.tackle && !p.tackle,
-      through: held.through && !p.through,
-      skill: held.skill && !p.skill,
-      switch: held.switch && !p.switch,
+      tackle: (held.tackle && !p.tackle) || tap(map.tackle),
+      through: (held.through && !p.through) || tap(map.through),
+      skill: (held.skill && !p.skill) || tap(map.skill),
+      switch: (held.switch && !p.switch) || tap(map.switch),
       switchPrev: false, switchNext: false,
       sprint: down(map.sprint),
-      pause: held.pause && !p.pause,
+      pause: (held.pause && !p.pause) || tap(map.pause),
     };
     this.kbHeld[which] = held;
     if (st.moveX || st.moveY || held.pass || held.shoot || held.tackle || held.through || held.switch || held.skill || st.sprint) {
@@ -119,6 +122,7 @@ export class InputManager {
   poll() {
     this.kb1 = this.readKeys(KEYS.p1, this.kbHeld.p1, 'p1');
     this.kb2 = this.readKeys(KEYS.p2, this.kbHeld.p2, 'p2');
+    this.tapped.clear();
 
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
     for (let i = 0; i < 4; i++) {

@@ -58,6 +58,7 @@ export class Match {
     this.phaseTime = 0;
     this.carrier = null;
     this.lastTouch = null;
+    this.lastShotKind = null;
     this.passTarget = null;
     this.passTimer = 0;
     this.goalScorer = null;
@@ -222,6 +223,7 @@ export class Match {
         if (p.state === 'kick' && p.stateTime > 0.34) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'skill' && p.stateTime > HUMAN.skillTime) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'volley' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'header' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'dive' && p.stateTime > 0.75) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'charge' && !p.charging) { p.state = 'idle'; p.stateTime = 0; }
       }
@@ -626,6 +628,7 @@ export class Match {
         this.integratePlayer(p, dt);
         p.stateTime += dt;
         if (p.state === 'kick' && p.stateTime > 0.34) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'header' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
       }
     }
   }
@@ -637,7 +640,7 @@ export class Match {
     const scorer = this.goalScorer;
     const cx = (scorer.x >= 0 ? 1 : -1) * 17;
     const cz = side * 30;
-    const mob = style === 'group' || style === 'jump';
+    const mob = style === 'group' || style === 'jump' || style === 'fistpump';
     for (const p of team.players) {
       let tx, tz;
       if (p === scorer) {
@@ -660,7 +663,7 @@ export class Match {
         p.stateTime += dt;
         p.tvx = 0; p.tvz = 0;
       } else if (p.state !== 'knees') {
-        p.state = 'celebrate';
+        p.state = p === scorer ? (style === 'fistpump' ? 'fistpump' : style === 'spin' ? 'spin' : 'celebrate') : 'celebrate';
         p.stateTime += dt;
       } else {
         p.stateTime += dt;
@@ -699,7 +702,7 @@ export class Match {
     if (mag > 1) { ix /= mag; iy /= mag; }
     const wx = iy, wz = ix; // screen up = +X (away from camera), screen right = +Z
     const hasBall = this.carrier === ctrl;
-    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'volley';
+    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'volley' || ctrl.state === 'header';
 
     if (input.switch && team.switchCd <= 0) {
       team.switchCd = HUMAN.switchCooldown;
@@ -839,6 +842,7 @@ export class Match {
     b.inNet = false;
     this.carrier = null;
     this.lastTouch = player;
+    this.lastShotKind = 'volley';
     player.state = 'volley'; player.stateTime = 0; player.kickCd = 0.45;
     player.charging = false; player.charge = 0;
     player.tvx = 0; player.tvz = 0;
@@ -910,6 +914,7 @@ export class Match {
     b.inNet = false;
     this.carrier = null;
     this.lastTouch = player;
+    this.lastShotKind = 'shot';
     player.state = 'kick'; player.stateTime = 0; player.kickCd = 0.35;
     player.charging = false; player.charge = 0;
     team.stats.shots++;
@@ -923,6 +928,7 @@ export class Match {
     const opp = this.teams[1 - player.team];
     const gk = opp.players[0];
     const b = this.ball;
+    this.lastShotKind = 'cross';
     const goalZ = team.attackDir * PITCH.halfL;
     const side = gk.x > 0 ? -1 : 1;
     let tx = side * (2.2 + this.rng() * 2.2);
@@ -979,8 +985,9 @@ export class Match {
     b.inNet = false;
     this.carrier = null;
     this.lastTouch = p;
-    p.state = 'kick'; p.stateTime = 0; p.kickCd = 0.4;
+    p.state = 'header'; p.stateTime = 0; p.kickCd = 0.4;
     p.charging = false; p.charge = 0;
+    this.lastShotKind = 'header';
     team.stats.shots++;
     if (Math.abs(aimX) < PITCH.goalW / 2 - 0.25) team.stats.onTarget++;
     this.crossTarget = null; this.crossTimer = 0;
@@ -991,6 +998,7 @@ export class Match {
   pass(player, opts = {}) {
     const team = this.teams[player.team];
     const b = this.ball;
+    this.lastShotKind = null;
     const target = opts.target !== undefined ? opts.target : this.findPassTarget(player, team, opts);
     if (!target) {
       // clear the ball toward the other half
@@ -1091,6 +1099,7 @@ export class Match {
   }
 
   winBall(p, team, knock = 0.5) {
+    this.lastShotKind = null;
     const prev = this.carrier;
     if (prev && prev !== p) {
       prev.state = 'stunned'; prev.stateTime = 0;
@@ -1121,7 +1130,7 @@ export class Match {
     for (const p of team.players) {
       if (p.idx === 0) { this.aiGK(p, team, dt); continue; }
       if (team.human && p.idx === team.active) continue;
-      if (p.state === 'slide' || p.state === 'stunned' || p.state === 'kick' || p.state === 'skill' || p.state === 'volley') { p.tvx = 0; p.tvz = 0; continue; }
+      if (p.state === 'slide' || p.state === 'stunned' || p.state === 'kick' || p.state === 'skill' || p.state === 'volley' || p.state === 'header') { p.tvx = 0; p.tvz = 0; continue; }
       if (this.carrier === p) { this.aiCarrier(p, team, dt); continue; }
       if (!this.carrier && p.kickCd <= 0 && b.y > 0.55 && b.y < 2.4 && Math.hypot(b.x - p.x, b.z - p.z) < 1.7 && p.z * team.attackDir > -6 && this.rng() < 2.2 * dt) {
         this.volley(p, team, { ai: true });
@@ -1545,7 +1554,7 @@ export class Match {
           continue;
         }
         if (this.carrier && this.carrier.team !== p.team) continue;
-        if (b.y > 0.85 && speed > 6 && p.kickCd <= 0 && p.state !== 'kick' && p.state !== 'stunned' && p.state !== 'volley' && p.state !== 'skill') {
+        if (b.y > 0.85 && speed > 6 && p.kickCd <= 0 && p.state !== 'kick' && p.state !== 'stunned' && p.state !== 'volley' && p.state !== 'skill' && p.state !== 'header') {
           this.header(p, team);
           return;
         }
@@ -1628,12 +1637,13 @@ export class Match {
     const scorer = this.lastTouch && this.lastTouch.team === team.index ? this.lastTouch : team.players[4];
     this.goalScorer = scorer;
     this.goalSide = side;
-    const styles = ['corner', 'slide', 'group', 'jump'];
+    const styles = ['corner', 'slide', 'group', 'jump', 'fistpump', 'spin'];
     this.celebration = styles[Math.floor(this.rng() * styles.length)];
     this.carrier = null;
     this.ball.inNet = true;
     this.ball.goalSide = side;
-    this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1 });
+    this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1, kind: this.lastShotKind || 'shot' });
+    this.lastShotKind = null;
     this.events.push({ type: 'goal', team: team.index, scorer, side });
     this.events.push({ type: 'commentary', text: pick(COMMENTARY.goal) });
     for (const p of team.players) {

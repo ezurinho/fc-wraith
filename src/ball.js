@@ -1,15 +1,16 @@
 // Ball mesh, trail and soft shadow.
 import * as THREE from 'three';
 import { PITCH } from './config.js';
+import { ballById } from './achievements.js';
 
-function makeBallTexture() {
+function makeBallTexture(skin) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#f7f8f4';
+  g.fillStyle = skin.base;
   g.fillRect(0, 0, 512, 256);
   // dark panels
-  g.fillStyle = '#101827';
+  g.fillStyle = skin.panel;
   const pent = (cx, cy, r, rot = 0) => {
     g.beginPath();
     for (let i = 0; i < 5; i++) {
@@ -32,8 +33,8 @@ function makeBallTexture() {
     g.lineTo(103 + i * 102, 192);
     g.stroke();
   }
-  // lime accent band
-  g.fillStyle = '#c8ff2e';
+  // accent band
+  g.fillStyle = skin.band;
   g.fillRect(0, 122, 512, 10);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -56,9 +57,10 @@ function makeBlobTexture() {
 
 export function createBall() {
   const group = new THREE.Group();
+  const skin = ballById('classic');
   const mesh = new THREE.Mesh(
     new THREE.SphereGeometry(PITCH.ballR, 24, 18),
-    new THREE.MeshStandardMaterial({ map: makeBallTexture(), roughness: 0.42, metalness: 0.05 })
+    new THREE.MeshStandardMaterial({ map: makeBallTexture(skin), roughness: skin.rough, metalness: skin.metal, emissive: new THREE.Color(skin.emissive) })
   );
   mesh.castShadow = true;
   group.add(mesh);
@@ -90,7 +92,25 @@ export function createBall() {
   trail.visible = false;
   group.add(trail);
 
-  return { group, mesh, blob, trail, trailPos, trailSeg: SEG, history: [] };
+  return { group, mesh, blob, trail, trailPos, trailSeg: SEG, history: [], skin: 'classic' };
+}
+
+const skinTextures = new Map();
+export function setBallSkin(ballObj, id) {
+  const skin = ballById(id);
+  let tex = skinTextures.get(skin.id);
+  if (!tex) {
+    tex = makeBallTexture(skin);
+    skinTextures.set(skin.id, tex);
+  }
+  const mat = ballObj.mesh.material;
+  mat.map = tex;
+  mat.metalness = skin.metal;
+  mat.roughness = skin.rough;
+  mat.emissive = new THREE.Color(skin.emissive);
+  mat.needsUpdate = true;
+  ballObj.trail.material.color.setHex(skin.trail);
+  ballObj.skin = skin.id;
 }
 
 export function updateBallVisual(ballObj, ball, dt) {

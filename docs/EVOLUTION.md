@@ -80,6 +80,18 @@ The players got new moves, the game got a practice room, and the league became a
 - Practice room: a penalty shootout (best of five, then sudden death, with the rival taking kicks too) and free kick practice (a wall of three, a new spot every time, goals and shots on the clock).
 - Career season: your squad has five players with rating, age, goals and matches. Players grow after every match, young players and scorers grow more. At the end of the season you get prize money and a transfer window to sign and sell players. Your squad rating gives a small speed and accuracy boost on the pitch.
 
+## Stage 8 (v1.5) — The trophies
+
+The game got trophies with rewards, an online cup and a lot more life on the pitch.
+
+- Trophies: 20 trophies in the CAREER screen, from FIRST KICK to WRAITH LEGEND. Each one shows its progress, its XP and its reward.
+- XP and levels: every match and every trophy gives XP. Your profile levels up and the menu shows your level.
+- Rewards: some trophies unlock new match balls. GOLD for your first win, NEON for 10 stepovers and EMBER for the cup. Pick your ball in the TROPHIES tab.
+- Online cup: in the cup run press PLAY ONLINE and quick match finds a real player for that round. Win and you go through in your cup. Both players can play for their own cup in the same match.
+- Result screen: shows your XP, the trophies you just won and the star player of the match.
+- More life on the pitch: two new celebrations (fist pump and spin), a jump for headers, players who watch the ball, lean into a sprint and rest their hands on their knees when tired.
+- Camera: a swoop in at kick off, a wider view near the goal, a zoom on the scorer during the goal show and a small kick on shots and post hits. A white flash on every goal.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

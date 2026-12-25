@@ -4,7 +4,7 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 7): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 8): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![FC Wraith](docs/renders/01-menu.png)
 
@@ -21,17 +21,18 @@ How it grew (stage 1 to 7): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 - **Seven ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
   - **League season**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. The table updates after every round and the other matches are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your squad grows after every match: young players and scorers grow more. At the end of the season you get prize money and a transfer window: sign new players and sell players to make money. Your season is saved in the browser.
-  - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser.
+  - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser. Press **PLAY ONLINE** in any round and quick match finds a real player for that match. Win and you go through in your cup.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
   - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
   - **Practice**: a penalty shootout (best of five, then sudden death) and free kick practice (a wall of three, a new spot every time).
 - **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
 - **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches. In the league season your squad has five players with rating, age, goals and matches. Players grow after every match and you sign and sell players in the transfer window.
+- **Trophies and rewards**: 20 trophies to win in the CAREER screen. Every match and every trophy gives XP and levels up your profile. Some trophies unlock new match balls: GOLD for your first win, NEON for 10 stepovers and EMBER for the cup. Pick your ball in the TROPHIES tab. The result screen shows your XP, new trophies and the star player of the match.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
 - **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
-- **Goal show**: goal camera, confetti, fireworks over the stands, net ripple, screen shake and a GOAL banner with the scorer and the minute. The scorer celebrates with a corner run, a knee slide, a team group hug or a jump.
+- **Goal show**: goal camera that zooms in on the scorer, confetti, fireworks over the stands, net ripple, a white goal flash, screen shake and a GOAL banner with the scorer and the minute. The scorer celebrates with a corner run, a knee slide, a team group hug, a jump, a fist pump or a spin. Players watch the ball, lean into a sprint, jump for headers and put their hands on their knees when they are tired. The camera swoops in at kick off and opens up near the goal.
 - **HUD**: scoreboard, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using.
 - **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
 
@@ -94,6 +95,14 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Stepover](docs/renders/30-stepover.png) | ![Volley](docs/renders/31-volley.png) |
 
+| Trophies | Trophy unlocked |
+|---|---|
+| ![Trophies](docs/renders/32-trophies.png) | ![Trophy unlocked](docs/renders/33-trophy-unlock.png) |
+
+| Online cup | Fist pump |
+|---|---|
+| ![Online cup](docs/renders/34-online-cup.png) | ![Fist pump](docs/renders/35-fist-pump.png) |
+
 ## Play online
 
 1. Click **ONLINE 1v1** and type your name. It shows on the board.
@@ -123,12 +132,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, cup, gamepad, local 2P, touch, online, quick match
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, online, quick match, online cup
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online` or `ONLY=quick`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online`, `ONLY=quick` or `ONLY=onlinecup`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -174,6 +183,7 @@ src/
   season.js         league season: fixtures, table, promotion, relegation, transfers
   squad.js          squad, player growth, transfer market and prize money
   practice.js       penalty shootout and free kick practice logic
+  achievements.js   trophies, XP, levels and match ball rewards
   career.js         career stats saved in the browser
   config.js         clubs, leagues, difficulty, lengths, constants
   crests.js         club crests as SVG
@@ -182,7 +192,7 @@ src/
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.4)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.5)
 ```
 
 ## License

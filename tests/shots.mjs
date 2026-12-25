@@ -317,6 +317,64 @@ for (let r = 0; r < 5; r++) {
 await page.waitForTimeout(300);
 await shot(page, out, '29-transfers.png');
 
+// 20. trophies tab (v1.5)
+await page.click('#btn-season-back');
+await page.waitForTimeout(600);
+await page.click('[data-action="stats"]');
+await waitScreen('screen-stats');
+await page.waitForTimeout(500);
+await page.click('#stats-tabs .pill[data-tab="trophies"]');
+await page.waitForTimeout(700);
+await shot(page, out, '32-trophies.png');
+
+// 21. trophy unlock on the result screen (v1.5)
+await page.click('#btn-stats-back');
+await page.waitForTimeout(600);
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+await page.evaluate(() => window.__fcw.simulate(0.2));
+await page.waitForTimeout(700);
+await shot(page, out, '33-trophy-unlock.png');
+await page.click('#btn-result-menu');
+await page.waitForTimeout(700);
+
+// 22. online cup button on the cup screen (v1.5)
+await page.click('[data-action="cup"]');
+await waitScreen('screen-cup');
+await page.waitForTimeout(500);
+if (!(await page.locator('#btn-cup-online').count())) {
+  await page.click('#btn-cup-start');
+  await page.waitForTimeout(600);
+}
+await shot(page, out, '34-online-cup.png');
+await page.click('#btn-cup-back');
+await page.waitForTimeout(600);
+
+// 23. fist pump celebration (v1.5)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.waitForTimeout(500);
+await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.match.celebration = 'fistpump'; });
+await page.evaluate(() => window.__fcw.simulate(1.1));
+await page.waitForTimeout(300);
+await page.evaluate(() => {
+  const s = window.__fcw.match.goalScorer;
+  const sx = Math.sign(s.x) || 1, sz = Math.sign(s.z) || 1;
+  document.getElementById('center-overlay').innerHTML = '';
+  window.__fcw.photo([s.x - sx * 3.2, 1.8, s.z - sz * 3.2], [s.x, 1.0, s.z]);
+});
+await page.waitForTimeout(800);
+await shot(page, out, '35-fist-pump.png');
+await page.evaluate(() => window.__fcw.photo(null));
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 await srv.close();

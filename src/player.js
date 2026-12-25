@@ -311,6 +311,40 @@ export function animatePlayer(p, dt) {
     lean = -0.08;
     bodySpin = Math.sin(t * 2.2) * 0.5;
     headX = -0.25;
+  } else if (st === 'fistpump') {
+    const jump = Math.abs(Math.sin(t * 9));
+    bob = jump * 0.3;
+    shR = -2.75 + Math.sin(t * 15) * 0.22;
+    elR = 0.35 + Math.sin(t * 15) * 0.25;
+    shL = 0.35; elL = 1.5;
+    armOutL = 0.25; armOutR = 0.2;
+    hipL = Math.sin(t * 9) * 0.2;
+    hipR = -Math.sin(t * 9) * 0.2;
+    kneeL = 0.35; kneeR = 0.35;
+    lean = -0.06;
+    headX = -0.18;
+  } else if (st === 'spin') {
+    bodySpin = t * 9.5;
+    bob = Math.abs(Math.sin(t * 6)) * 0.12;
+    shL = -0.1; shR = -0.1;
+    armOutL = 1.35; armOutR = 1.35;
+    elL = 0.15; elR = 0.15;
+    hipL = 0.15; hipR = -0.15;
+    kneeL = 0.25; kneeR = 0.25;
+    lean = -0.1;
+    headX = -0.2;
+  } else if (st === 'header') {
+    const k = clamp(t / 0.42, 0, 1);
+    const air = Math.sin(Math.min(1, k * 1.25) * Math.PI);
+    bob = air * 0.42;
+    bodyRotX = -0.18 * air;
+    hipL = 0.25 * air; hipR = -0.15 * air;
+    kneeL = 0.5 * air; kneeR = 0.35 * air;
+    shL = -0.7 * air; shR = -0.7 * air;
+    armOutL = 0.5 * air; armOutR = 0.5 * air;
+    elL = 0.5; elR = 0.5;
+    headX = -0.35 * air;
+    lean = 0.05;
   } else if (st === 'dive') {
     const dir = p.diveDir || 1;
     bodyRotZ = -dir * 1.25;
@@ -358,6 +392,17 @@ export function animatePlayer(p, dt) {
       elL = 0.22; elR = 0.22;
       armOutL = 0.14; armOutR = 0.14;
       headX = Math.sin(ph * 0.3) * 0.05;
+      if (p.stamina < 0.25) {
+        // tired: hands on knees, head down
+        lean = 0.42; headX = 0.35;
+        shL = 0.85; shR = 0.85; elL = 0.15; elR = 0.15;
+        armOutL = 0.2; armOutR = 0.2;
+        hipL = 0.25; hipR = 0.25; kneeL = 0.5; kneeR = 0.5;
+        hipY = 0.8;
+      }
+    } else if (p.sprinting) {
+      lean += 0.07;
+      shL *= 1.15; shR *= 1.15;
     }
   }
 
@@ -378,5 +423,9 @@ export function animatePlayer(p, dt) {
   arms.L.elbow.rotation.x = elL;
   arms.R.elbow.rotation.x = elR;
   head.rotation.x = headX;
+  const look = clamp(p.lookYaw || 0, -0.85, 0.85);
+  p.lookYawCur = (p.lookYawCur || 0) + (look - (p.lookYawCur || 0)) * Math.min(1, dt * 7);
+  const noLook = st === 'celebrate' || st === 'knees' || st === 'fistpump' || st === 'spin' || st === 'dive' || st === 'slide';
+  head.rotation.y = noLook ? 0 : p.lookYawCur;
   torso.rotation.y = 0;
 }

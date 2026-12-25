@@ -1,6 +1,6 @@
 // FC Wraith - game settings and data. All words are simple English.
 
-export const VERSION = '1.4.0';
+export const VERSION = '1.5.0';
 
 export const PITCH = {
   halfW: 22,

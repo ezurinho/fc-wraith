@@ -3,6 +3,16 @@ import { CLUBS } from './config.js';
 
 export const CAREER_KEY = 'fcw_career_v1';
 
+export function emptyStats() {
+  return {
+    skills: 0, through: 0, volleys: 0, volleyGoals: 0,
+    penaltyWins: 0, freekickGoals: 0, freekickShots: 0,
+    onlineWins: 0, onlineMatches: 0, onlineCupWins: 0,
+    transfers: 0, hatTricks: 0, streak: 0, bestStreak: 0,
+    themes: {},
+  };
+}
+
 export function emptyCareer() {
   return {
     matches: 0, wins: 0, draws: 0, losses: 0,
@@ -13,7 +23,20 @@ export function emptyCareer() {
     scorers: {},
     clubs: {},
     recent: [],
+    stats: emptyStats(),
   };
+}
+
+function mergeStats(data) {
+  const base = emptyStats();
+  const s = (data && typeof data === 'object') ? data : {};
+  const out = { ...base };
+  for (const k of Object.keys(base)) {
+    if (k === 'themes') continue;
+    if (Number.isFinite(s[k])) out[k] = s[k];
+  }
+  out.themes = { ...((s.themes && typeof s.themes === 'object') ? s.themes : {}) };
+  return out;
 }
 
 export function loadCareer(storage) {
@@ -28,6 +51,7 @@ export function loadCareer(storage) {
       scorers: { ...(data.scorers || {}) },
       clubs: { ...(data.clubs || {}) },
       recent: Array.isArray(data.recent) ? data.recent.slice(0, 8) : [],
+      stats: mergeStats(data.stats),
     };
   } catch (e) {
     return emptyCareer();
@@ -42,7 +66,29 @@ export function recordCupStart(career) {
   return { ...career, cupRuns: (career.cupRuns || 0) + 1 };
 }
 
-// info: { mode, clubIdx, oppIdx, gf, ga, scorers: [{ name, goals }], cup: null | 'champion', at }
+function withStats(career, fn) {
+  const stats = mergeStats(career.stats);
+  fn(stats);
+  return { ...career, stats };
+}
+
+export function recordTransfer(career) {
+  return withStats(career, (s) => { s.transfers++; });
+}
+
+export function recordPenaltyWin(career) {
+  return withStats(career, (s) => { s.penaltyWins++; });
+}
+
+export function recordFreeKick(career, result) {
+  return withStats(career, (s) => {
+    s.freekickShots++;
+    if (result === 'goal') s.freekickGoals++;
+  });
+}
+
+// info: { mode, clubIdx, oppIdx, gf, ga, scorers: [{ name, goals }], cup: null | 'champion', at,
+//         online, cupOnline, title, extra: { skills, through, volleys, volleyGoals, theme } }
 export function recordMatch(career, info) {
   const c = {
     ...career,
@@ -50,7 +96,9 @@ export function recordMatch(career, info) {
     scorers: { ...career.scorers },
     clubs: { ...career.clubs },
     recent: career.recent.slice(),
+    stats: mergeStats(career.stats),
   };
+  const st = c.stats;
   const gf = info.gf || 0;
   const ga = info.ga || 0;
   c.matches++;
@@ -65,11 +113,32 @@ export function recordMatch(career, info) {
     c.bestWin = margin;
     c.bestWinText = `${CLUBS[info.clubIdx].short} ${gf}-${ga} ${CLUBS[info.oppIdx].short}`;
   }
+  let hat = false;
   for (const s of info.scorers || []) {
     if (!s || !s.name || !s.goals) continue;
     c.scorers[s.name] = (c.scorers[s.name] || 0) + s.goals;
     if (c.scorers[s.name] > c.topScorer.goals) c.topScorer = { name: s.name, goals: c.scorers[s.name] };
+    if (s.goals >= 3) hat = true;
   }
+  if (hat) st.hatTricks++;
+  if (gf > ga) {
+    st.streak++;
+    if (st.streak > st.bestStreak) st.bestStreak = st.streak;
+  } else {
+    st.streak = 0;
+  }
+  if (info.online) {
+    st.onlineMatches++;
+    if (gf > ga) {
+      st.onlineWins++;
+      if (info.cupOnline) st.onlineCupWins++;
+    }
+  }
+  const extra = info.extra || {};
+  for (const k of ['skills', 'through', 'volleys', 'volleyGoals']) {
+    if (extra[k]) st[k] += extra[k];
+  }
+  if (extra.theme) st.themes[extra.theme] = true;
   const clubId = CLUBS[info.clubIdx].id;
   const cc = c.clubs[clubId] || { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0 };
   cc.played++;
@@ -94,4 +163,13 @@ export function scorersFromLog(goalLog, teamIndex) {
     map.set(g.name, (map.get(g.name) || 0) + 1);
   }
   return Array.from(map, ([name, goals]) => ({ name, goals }));
+}
+
+// Volley goals for one team from the match goal log.
+export function volleyGoalsFromLog(goalLog, teamIndex) {
+  let n = 0;
+  for (const g of goalLog || []) {
+    if (g.team === teamIndex && g.kind === 'volley') n++;
+  }
+  return n;
 }

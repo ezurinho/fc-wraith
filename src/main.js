@@ -5,11 +5,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION } from './config.js';
-import { clamp, damp, lerp, smoothstep } from './utils.js';
+import { clamp, damp, lerp, smoothstep, angleDiff } from './utils.js';
 import { Match } from './match.js';
 import { buildStadium } from './stadium.js';
 import { buildPlayer, animatePlayer } from './player.js';
-import { createBall, updateBallVisual } from './ball.js';
+import { createBall, updateBallVisual, setBallSkin } from './ball.js';
 import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
@@ -17,7 +17,8 @@ import { Hud, hintHtml } from './hud.js';
 import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
 import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
-import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog } from './career.js';
+import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick } from './career.js';
+import { loadProfile, saveProfile, addXp, matchXp, checkTrophies, setBall, levelInfo } from './achievements.js';
 import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, DIVISIONS } from './season.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +42,7 @@ const stadium = buildStadium(scene, renderer);
 const fx = createFx(scene);
 const ballObj = createBall();
 scene.add(ballObj.group);
+const goalFlashEl = $('goal-flash');
 
 let composer = null;
 let bloomPass = null;
@@ -90,6 +92,9 @@ const app = {
   cup: loadCup(),
   season: loadSeason(store),
   career: loadCareer(store),
+  profile: loadProfile(store),
+  cupOnline: false,
+  statsTab: 'career',
   onlineNames: { host: 'HOST', guest: 'GUEST' },
   audio, input, hud,
 };
@@ -212,6 +217,11 @@ function syncPlayerMesh(p, match, dt) {
   const isActive = team.human && p.idx === team.active && p.idx !== 0 && app.state === 'match';
   parts.ring.visible = isActive;
   parts.arrow.visible = isActive && app.matchMode !== 'penalty' && app.matchMode !== 'freekick';
+  const b = match.ball;
+  if (b) {
+    const d = Math.hypot(b.x - p.x, b.z - p.z);
+    p.lookYaw = d < 30 ? angleDiff(p.yaw, Math.atan2(b.x - p.x, b.z - p.z)) : 0;
+  }
   if (isActive) {
     const col = p.team === 0 ? 0xc8ff2e : 0xff3b4e;
     parts.ring.material.color.setHex(col);
@@ -228,6 +238,7 @@ function enterMatch(match, opts) {
   app.matchMode = opts.matchMode;
   app.onlineRole = opts.onlineRole || null;
   app.localTeam = opts.localTeam ?? 0;
+  app.cupOnline = !!opts.cupOnline;
   app.state = 'match';
   app.paused = false;
   app.mode = opts.matchMode;
@@ -294,13 +305,23 @@ app.startOnlineMatch = (config, role) => {
   app.onlineConfig = config;
   app.onlineNames = { host: config.hostName || 'HOST', guest: config.guestName || 'GUEST' };
   const match = new Match({ home: config.home, away: config.away, difficulty: config.difficulty || 'pro', seconds: config.seconds || 240, mode: 'online', humanTeams: [true, true] });
+  const cupOn = !!(config.cup && app.cup && app.cup.alive && !app.cup.champion);
+  const label = cupOn ? 'ONLINE CUP · ' + roundName(app.cup) : (role === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY');
   enterMatch(match, {
     matchMode: 'online',
     onlineRole: role,
     localTeam: role === 'host' ? 0 : 1,
-    modeLabel: role === 'host' ? 'ONLINE 1V1 · HOME' : 'ONLINE 1V1 · AWAY',
+    modeLabel: label,
     theme: config.theme || 'night',
+    cupOnline: cupOn,
   });
+};
+
+app.startCupOnline = () => {
+  if (!app.cup || !app.cup.alive || app.cup.champion) return;
+  app.cupOnline = true;
+  app.openOnline();
+  app.onlineUI.startCupSearch();
 };
 
 app.onlineRematchStart = () => {
@@ -319,6 +340,10 @@ app.onlineRematchStart = () => {
 app.onlinePeerLeft = () => {
   if (app.state !== 'match') return;
   if (app.onlinePeerTimer) return;
+  if (!$('screen-result').classList.contains('hidden')) {
+    hud.toast('Your friend left the room.', null, null, 2200);
+    return;
+  }
   hud.toast('Connection lost. Waiting for your friend…', null, null, 3000);
   app.onlinePeerTimer = setTimeout(() => {
     app.onlinePeerTimer = null;
@@ -466,6 +491,9 @@ app.seasonSign = (offerId) => {
   if (!next) return;
   app.season = next;
   saveSeason(app.season, store);
+  app.career = recordTransfer(app.career);
+  saveCareer(app.career, store);
+  app.checkTrophies();
   renderSeason(app);
 };
 
@@ -475,6 +503,9 @@ app.seasonSell = (idx) => {
   if (!next) return;
   app.season = next;
   saveSeason(app.season, store);
+  app.career = recordTransfer(app.career);
+  saveCareer(app.career, store);
+  app.checkTrophies();
   renderSeason(app);
 };
 
@@ -493,8 +524,9 @@ app.startSeasonMatch = () => {
   });
 };
 
-app.openStats = () => {
+app.openStats = (tab) => {
   app.state = 'stats';
+  app.statsTab = tab || 'career';
   leaveMatchUi();
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
@@ -588,6 +620,12 @@ app.restart = () => {
   hidePause();
   app.paused = false;
   if (app.matchMode === 'online') {
+    if (app.cupOnline && app.cup) {
+      app.cupOnline = false;
+      app.net.close();
+      app.openCup();
+      return;
+    }
     if (app.onlineRole === 'host') {
       app.net.send({ k: 'rematch' });
       app.onlineRematchStart();
@@ -602,6 +640,13 @@ app.restart = () => {
 };
 
 app.rematch = () => {
+  if (app.matchMode === 'online' && app.cupOnline && app.cup) {
+    hideResult();
+    app.cupOnline = false;
+    app.net.close();
+    app.openCup();
+    return;
+  }
   if (app.matchMode === 'online' && app.onlineRole === 'guest') {
     app.net.send({ k: 'rematch-ask' });
     const btn = $('btn-rematch');
@@ -627,6 +672,12 @@ app.rematch = () => {
 
 app.changeTeams = () => {
   hideResult();
+  if (app.matchMode === 'online' && app.cupOnline && app.cup) {
+    app.cupOnline = false;
+    app.net.close();
+    app.openCup();
+    return;
+  }
   if (app.matchMode === 'cup') { app.openCup(); return; }
   if (app.matchMode === 'season') { app.openSeason(); return; }
   if (app.matchMode === 'penalty' || app.matchMode === 'freekick') { app.openPractice(); return; }
@@ -648,6 +699,22 @@ app.quitToMenu = () => {
     app.net.close();
   }
   app.goMenu();
+};
+
+app.checkTrophies = () => {
+  const res = checkTrophies(app.career, app.profile);
+  app.profile = res.profile;
+  saveProfile(app.profile, store);
+  return res;
+};
+
+app.setBall = (id) => {
+  const next = setBall(app.profile, id);
+  if (next === app.profile) return false;
+  app.profile = next;
+  saveProfile(app.profile, store);
+  setBallSkin(ballObj, app.profile.ball);
+  return true;
 };
 
 app.previewTheme = (id) => {
@@ -696,10 +763,10 @@ function processEvents(events, remote = false) {
       case 'whistle': audio.whistle(ev.kind || 'short'); break;
       case 'kick': audio.kick(ev.power ?? 0.6); fx.puff(m.ball.x, 0.12, m.ball.z, 0xdfe8d0, 3, 0.8); break;
       case 'pass': audio.pass(); break;
-      case 'shot': audio.kick(ev.power ?? 0.8); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 5, 1.2); break;
+      case 'shot': audio.kick(ev.power ?? 0.8); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 5, 1.2); shake = Math.max(shake, 0.1 + (ev.power || 0) * 0.12); break;
       case 'bounce': audio.bounce(ev.power ?? 0.4); break;
       case 'wall': audio.wall(ev.power ?? 0.4); break;
-      case 'post': audio.post(); audio.crowdOoh(); break;
+      case 'post': audio.post(); audio.crowdOoh(); shake = Math.max(shake, 0.32); break;
       case 'save': audio.save(); audio.crowdOoh(); break;
       case 'tackle': audio.tackle(); break;
       case 'slide': {
@@ -711,7 +778,7 @@ function processEvents(events, remote = false) {
       case 'switch': audio.ui(); break;
       case 'cross': audio.kick(0.7); audio.crowdOoh(); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 4, 1.0); break;
       case 'header': audio.kick(0.75); audio.crowdOoh(); break;
-      case 'volley': audio.kick(0.9); audio.crowdOoh(); fx.puff(m.ball.x, 0.2, m.ball.z, 0xffffff, 6, 1.3); break;
+      case 'volley': audio.kick(0.9); audio.crowdOoh(); fx.puff(m.ball.x, 0.2, m.ball.z, 0xffffff, 6, 1.3); shake = Math.max(shake, 0.2); break;
       case 'skill': {
         audio.pass();
         const p = ev.player || findPlayer(ev.playerId);
@@ -751,6 +818,14 @@ function processEvents(events, remote = false) {
       }
       case 'fk-result': {
         const sub = `${ev.goals} goals from ${ev.shots} shots`;
+        app.career = recordFreeKick(app.career, ev.result);
+        saveCareer(app.career, store);
+        const tr = app.checkTrophies();
+        if (tr.unlocked.length) {
+          const t = tr.unlocked[0];
+          hud.toast('TROPHY! ' + t.name + ' · +' + t.xp + ' XP' + (t.reward ? ' · ' + t.reward.ball.toUpperCase() + ' BALL' : ''), null, null, 3200);
+          audio.uiBig();
+        }
         if (ev.result === 'goal') { hud.bigMessage('GOAL!', sub, 1300, 'var(--lime)'); }
         else if (ev.result === 'save') { hud.bigMessage('SAVED!', sub, 1300, 'var(--coral)'); }
         else { hud.bigMessage('MISS!', sub, 1300, 'var(--coral)'); }
@@ -782,13 +857,21 @@ function onGoal(ev) {
 function onPenDone(ev) {
   const win = ev.winner === 0;
   audio.setMusic('menu');
+  let xpGain = 0;
+  let xpRes = null;
   if (win) {
     audio.fulltimeCheer();
     fx.confetti(0, 5, 0, ['#c8ff2e', '#ffffff', '#ffd23f']);
     fx.fireworks(0, 18, 0, ['#c8ff2e', '#ffffff', '#ffd23f']);
+    app.career = recordPenaltyWin(app.career);
+    saveCareer(app.career, store);
+    xpGain = 25;
+    xpRes = addXp(app.profile, xpGain);
+    app.profile = xpRes.profile;
   } else {
     audio.whistle('final');
   }
+  const tr = app.checkTrophies();
   showResult(app, {
     kicker: 'PENALTIES',
     title: win ? 'YOU WIN!' : 'YOU LOSE!',
@@ -796,6 +879,10 @@ function onPenDone(ev) {
     primaryLabel: 'NEW SHOOTOUT',
     hideChange: true,
     hideStats: true,
+    trophies: tr.unlocked,
+    xpGain,
+    level: tr.level,
+    leveledUp: tr.leveledUp || !!(xpRes && xpRes.leveledUp),
   });
 }
 
@@ -825,14 +912,48 @@ function recordCareerForMatch(m, cupOutcome, titleWin = false) {
   const gf = m.teams[localTeam].score;
   const ga = m.teams[1 - localTeam].score;
   const scorers = scorersFromLog(m.goalLog, localTeam);
-  app.career = recordMatch(app.career, {
-    mode: app.matchMode, clubIdx, oppIdx, gf, ga, scorers,
+  const st = m.teams[localTeam].stats || {};
+  const online = app.matchMode === 'online';
+  const mode = app.cupOnline && app.cup ? 'cup' : app.matchMode;
+  const info = {
+    mode, clubIdx, oppIdx, gf, ga, scorers,
     cup: cupOutcome === 'champion' ? 'champion' : null,
     title: !!titleWin,
+    online,
+    cupOnline: online && app.cupOnline,
+    extra: {
+      skills: st.skills || 0,
+      through: st.through || 0,
+      volleys: st.volleys || 0,
+      volleyGoals: volleyGoalsFromLog(m.goalLog, localTeam),
+      theme: stadium.getTheme(),
+    },
     at: Date.now(),
-  });
+  };
+  app.career = recordMatch(app.career, info);
   saveCareer(app.career, store);
+  const xpGain = matchXp(info);
+  const xpRes = addXp(app.profile, xpGain);
+  app.profile = xpRes.profile;
+  const tr = app.checkTrophies();
   updateMenuChips(app);
+  return { xpGain, trophies: tr.unlocked, level: tr.level, leveledUp: tr.leveledUp || xpRes.leveledUp };
+}
+
+function postOnlineResult(m) {
+  if (app.onlineRole !== 'host') return;
+  const [h, a] = m.teams;
+  if (h.score === a.score) return;
+  const names = app.onlineNames || { host: 'HOST', guest: 'GUEST' };
+  const hw = h.score > a.score;
+  const body = JSON.stringify({
+    winner: hw ? names.host : names.guest,
+    loser: hw ? names.guest : names.host,
+    winnerClub: hw ? h.club.id : a.club.id,
+    loserClub: hw ? a.club.id : h.club.id,
+    score: Math.max(h.score, a.score) + '-' + Math.min(h.score, a.score),
+  });
+  fetch('/api/leaderboard', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
 }
 
 function onFulltime() {
@@ -848,6 +969,7 @@ function onFulltime() {
   let hideChange = false;
   let cupOutcome = null;
   let seasonTitle = false;
+  let isCupOnline = false;
   if (app.matchMode === 'season' && app.season) {
     const scorers = scorersFromLog(m.goalLog, 0);
     const res = finishSeasonRound(app.season, h.score, a.score, Math.random, { scorers });
@@ -909,35 +1031,62 @@ function onFulltime() {
       title = 'KNOCKED OUT';
       note = `Out in the ${res.roundName.toLowerCase()}. Start a new cup and go again.`;
     }
+  } else if (app.matchMode === 'online' && app.cupOnline && app.cup) {
+    isCupOnline = true;
+    postOnlineResult(m);
+    const local = app.localTeam ?? 0;
+    const myGoals = local === 0 ? h.score : a.score;
+    const oppGoals = local === 0 ? a.score : h.score;
+    const oppClub = local === 0 ? m.awayIdx : m.homeIdx;
+    const cup = { ...app.cup, winners: app.cup.winners.slice() };
+    cup.winners[1] = oppClub;
+    const res = finishRound(cup, myGoals, oppGoals);
+    app.cup = res.cup;
+    saveCup();
+    cupOutcome = res.outcome;
+    hideChange = true;
+    primaryLabel = res.outcome === 'champion' ? 'LIFT THE CUP' : 'CONTINUE';
+    if (res.outcome === 'champion') {
+      title = 'CHAMPIONS!';
+      note = `You won the Wraith Cup online with ${h.club.name}!`;
+      const party = ['#ffd23f', '#c8ff2e', '#ffffff', h.club.colors.primary];
+      fx.confetti(0, 5, 0, party);
+      fx.fireworks(0, 18, 0, party);
+    } else if (res.outcome === 'win') {
+      title = 'THROUGH!';
+      note = `You beat a real player. Next: ${roundName(app.cup)} vs ${CLUBS[playerOpponent(app.cup)].name}.`;
+    } else if (res.outcome === 'pens-win') {
+      title = 'THROUGH ON PENALTIES!';
+      note = `Next: ${roundName(app.cup)} vs ${CLUBS[playerOpponent(app.cup)].name}.`;
+    } else if (res.outcome === 'pens-lose') {
+      title = 'OUT ON PENALTIES';
+      note = `So close. Out in the ${res.roundName.toLowerCase()}.`;
+    } else {
+      title = 'KNOCKED OUT';
+      note = `Out in the ${res.roundName.toLowerCase()}. Start a new cup and go again.`;
+    }
   } else if (app.matchMode === 'online') {
     if (app.onlineRole === 'host') {
       note = 'Press REMATCH to play again. Your friend can ask too.';
-      const names = app.onlineNames || { host: 'HOST', guest: 'GUEST' };
-      if (h.score !== a.score) {
-        const hw = h.score > a.score;
-        const body = JSON.stringify({
-          winner: hw ? names.host : names.guest,
-          loser: hw ? names.guest : names.host,
-          winnerClub: hw ? h.club.id : a.club.id,
-          loserClub: hw ? a.club.id : h.club.id,
-          score: `${Math.max(h.score, a.score)}-${Math.min(h.score, a.score)}`,
-        });
-        fetch('/api/leaderboard', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
-      }
+      postOnlineResult(m);
     } else note = 'Press REMATCH to ask for another game.';
   } else if (app.matchMode === 'local') {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? 'Player 1 wins!' : 'Player 2 wins!';
   } else {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? `${h.club.name} win!` : `${a.club.name} win!`;
   }
-  recordCareerForMatch(m, cupOutcome, seasonTitle);
+  const rec = recordCareerForMatch(m, cupOutcome, seasonTitle);
   showResult(app, {
-    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'season' ? 'LEAGUE SEASON' : 'SOLO MATCH',
+    kicker: app.matchMode === 'online' ? (isCupOnline ? 'ONLINE CUP' : 'ONLINE 1V1') : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'season' ? 'LEAGUE SEASON' : 'SOLO MATCH',
     title,
     note,
     primaryLabel,
     rematchDisabled: false,
     hideChange,
+    trophies: rec.trophies,
+    xpGain: rec.xpGain,
+    level: rec.level,
+    leveledUp: rec.leveledUp,
   });
 }
 
@@ -974,6 +1123,13 @@ function updateHints(force = false) {
 }
 
 // ---------- camera ----------
+function setFov(target, dt) {
+  if (Math.abs(camera.fov - target) > 0.01) {
+    camera.fov = damp(camera.fov, target, 3, dt);
+    camera.updateProjectionMatrix();
+  }
+}
+
 function updateCamera(dt, now) {
   if (app.photo) {
     camPos.set(app.photo.pos[0], app.photo.pos[1], app.photo.pos[2]);
@@ -996,6 +1152,7 @@ function updateCamera(dt, now) {
     camLook.z = damp(camLook.z, -7, 1.5, dt);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    setFov(37, dt);
     return;
   }
   const m = app.match;
@@ -1015,31 +1172,46 @@ function updateCamera(dt, now) {
     camLook.z = damp(camLook.z, goalZ, 4, dt);
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    setFov(36, dt);
     return;
   }
+  let targetFov = 37;
   if (m.phase === 'goal' && m.goalScorer) {
     const s = m.goalScorer;
     const a = m.phaseTime * 0.65 + 0.7;
-    const tx = clamp(s.x + Math.cos(a) * 7.5, -24.5, 24.5);
-    const tz = clamp(s.z + Math.sin(a) * 7.5, -37, 37);
+    const zoom = clamp(m.phaseTime / 2.2, 0, 1);
+    const rad = lerp(9.5, 6.2, zoom);
+    const tx = clamp(s.x + Math.cos(a) * rad, -24.5, 24.5);
+    const tz = clamp(s.z + Math.sin(a) * rad, -37, 37);
     camPos.x = damp(camPos.x, tx, 3.2, dt);
-    camPos.y = damp(camPos.y, 3.6, 3.2, dt);
+    camPos.y = damp(camPos.y, lerp(4.4, 2.7, zoom), 3.2, dt);
     camPos.z = damp(camPos.z, tz, 3.2, dt);
     camLook.x = damp(camLook.x, s.x, 6, dt);
     camLook.y = damp(camLook.y, 1.15, 6, dt);
     camLook.z = damp(camLook.z, s.z, 6, dt);
+    targetFov = 33.5;
   } else {
     const targetZ = clamp(b.z * 0.86 + b.vz * 0.2, -PITCH.halfL + 5, PITCH.halfL - 5);
     const near = smoothstep(16, 31, Math.abs(b.z));
-    const px = -42.5 + near * 4.5;
-    const py = 27.5 - near * 3;
+    let px = -42.5 + near * 4.5;
+    let py = 27.5 - near * 3;
+    let pz = targetZ;
+    if (m.phase === 'kickoff') {
+      const k = clamp(m.phaseTime / 2.3, 0, 1);
+      const ease = 1 - Math.pow(1 - k, 3);
+      px = lerp(-56, px, ease);
+      py = lerp(42, py, ease);
+      pz = lerp(0, pz, ease);
+    }
     camPos.x = damp(camPos.x, px, 2.2, dt);
     camPos.y = damp(camPos.y, py, 2.2, dt);
-    camPos.z = damp(camPos.z, targetZ, 3.2, dt);
+    camPos.z = damp(camPos.z, pz, 3.2, dt);
     camLook.x = damp(camLook.x, b.x * 0.45, 4, dt);
     camLook.y = damp(camLook.y, 0.4, 4, dt);
     camLook.z = damp(camLook.z, targetZ + b.vz * 0.08, 4, dt);
+    targetFov = 37 + near * 2.4;
   }
+  setFov(targetFov, dt);
   camera.position.copy(camPos);
   if (shake > 0.001) {
     shake = Math.max(0, shake - dt * 1.6);
@@ -1106,6 +1278,7 @@ function updateVisuals(dt, now) {
     overlayKind = '';
   }
   if (goalFlashT > 0) goalFlashT -= dt;
+  if (goalFlashEl) goalFlashEl.style.opacity = goalFlashT > 0 ? String(Math.min(0.55, goalFlashT * 1.4)) : '0';
 }
 
 // ---------- main loop ----------
@@ -1218,6 +1391,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 // ---------- boot ----------
 function boot() {
+  setBallSkin(ballObj, app.profile.ball);
   initMenu(app);
   initOnline(app);
   app.net.on('events', (events) => {
@@ -1336,7 +1510,13 @@ function boot() {
     get career() { return app.career; },
     get season() { return app.season; },
     openCup: () => app.openCup(),
-    openStats: () => app.openStats(),
+    openStats: (tab) => app.openStats(tab),
+    get profile() { return app.profile; },
+    get ballSkin() { return ballObj.skin; },
+    get cupOnline() { return app.cupOnline; },
+    setBall: (id) => app.setBall(id),
+    checkTrophies: () => app.checkTrophies(),
+    startCupOnline: () => app.startCupOnline(),
     startNewCup: () => app.startNewCup(),
     startCupMatch: () => app.startCupMatch(),
     abandonCup: () => app.abandonCup(),
