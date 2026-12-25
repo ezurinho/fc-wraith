@@ -502,6 +502,21 @@ export function buildStadium(scene, renderer) {
   crowd.frustumCulled = false;
   root.add(crowd);
 
+  // camera flashes in the stands
+  const flashTex = makeGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+  const flashMat = new THREE.SpriteMaterial({ map: flashTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const flashes = [];
+  for (let i = 0; i < 70; i++) {
+    const s = seatData[Math.floor(Math.random() * seatData.length)];
+    const c = Math.cos(s.rotY), sn = Math.sin(s.rotY);
+    const sp = new THREE.Sprite(flashMat);
+    sp.position.set(s.pos.x + s.x * c + s.z * sn, s.y + 0.55, s.pos.z - s.x * sn + s.z * c);
+    sp.scale.set(1.7, 1.7, 1);
+    sp.visible = false;
+    root.add(sp);
+    flashes.push({ sp, t: 0.4 + Math.random() * 4, on: 0 });
+  }
+
   // ---------- floodlights ----------
   const glowTex = makeGlowTexture('rgba(225,238,255,1)', 'rgba(180,210,255,0)');
   const panelTex = makePanelTexture();
@@ -621,6 +636,18 @@ export function buildStadium(scene, renderer) {
       crowdUniforms.uTime.value = t;
       crowdUniforms.uJump.value += (excitement - crowdUniforms.uJump.value) * Math.min(1, dt * 3);
       for (const f of flags) f.flag.rotation.y = Math.sin(t * 3.2 + f.phase) * 0.45;
+      for (const f of flashes) {
+        if (f.on > 0) {
+          f.on -= dt;
+          if (f.on <= 0) {
+            f.sp.visible = false;
+            f.t = 0.5 + Math.random() * (excitement > 0.6 ? 1.1 : 4.2);
+          }
+        } else {
+          f.t -= dt;
+          if (f.t <= 0) { f.sp.visible = true; f.on = 0.05 + Math.random() * 0.06; }
+        }
+      }
       for (const g of goals) {
         if (g.ripple < 2) {
           g.ripple += dt;

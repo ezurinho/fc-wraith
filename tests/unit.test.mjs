@@ -1,11 +1,13 @@
 // Unit tests for physics, match rules, AI and input mapping. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION } from '../src/config.js';
+import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION } from '../src/config.js';
 import { createBall, stepBall } from '../src/physics.js';
 import { Match } from '../src/match.js';
 import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
+import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
+import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, CAREER_KEY } from '../src/career.js';
 
 const DT = 1 / 60;
 
@@ -17,18 +19,21 @@ function run(match, seconds, inputs = [null, null], onStep = null) {
   }
 }
 
-test('config: clubs, difficulty and lengths are complete', () => {
-  assert.equal(CLUBS.length, 6);
+test('config: clubs, leagues, difficulty and lengths are complete', () => {
+  assert.equal(CLUBS.length, 12);
   const ids = new Set(CLUBS.map((c) => c.id));
-  assert.equal(ids.size, 6);
+  assert.equal(ids.size, 12);
   for (const c of CLUBS) {
     assert.match(c.colors.primary, /^#[0-9a-f]{6}$/i);
     assert.equal(c.players.length, 5);
     assert.ok(c.rating.att > 50 && c.rating.def > 50);
+    assert.ok(LEAGUES.some((l) => l.id === c.league), 'club has a league');
   }
+  for (const l of LEAGUES) assert.equal(CLUBS.filter((c) => c.league === l.id).length, 6, 'six clubs per league');
   assert.deepEqual(Object.keys(DIFFICULTY), ['rookie', 'pro', 'legend']);
   assert.equal(LENGTHS.length, 3);
   assert.equal(FORMATION.length, 5);
+  assert.match(VERSION, /^\d+\.\d+\.\d+$/);
 });
 
 test('utils: clock, segment distance, angle diff', () => {
@@ -393,3 +398,167 @@ test('input: clearEdges keeps held state but drops one-shot presses', () => {
   assert.equal(c.through, false);
   assert.equal(c.switch, false);
 });
+
+// ---------- cup run ----------
+test('cup: new cup has 8 clubs, you first, 7 different rivals', () => {
+  const rng = makeRng(7);
+  const cup = newCup(3, rng);
+  assert.equal(cup.club, 3);
+  assert.equal(cup.winners.length, 8);
+  assert.equal(cup.winners[0], 3);
+  assert.equal(new Set(cup.winners).size, 8);
+  assert.equal(cup.round, 0);
+  assert.equal(cup.alive, true);
+  assert.equal(cup.champion, false);
+  assert.equal(roundName(cup), 'QUARTER FINAL');
+  assert.notEqual(playerOpponent(cup), 3);
+});
+
+test('cup: win moves to the next round, lose knocks you out', () => {
+  const rng = makeRng(11);
+  const cup = newCup(0, rng);
+  const opp = playerOpponent(cup);
+  const win = finishRound(cup, 2, 1, rng);
+  assert.equal(win.outcome, 'win');
+  assert.equal(win.cup.round, 1);
+  assert.equal(win.cup.alive, true);
+  assert.equal(win.cup.winners.length, 4);
+  assert.equal(win.cup.winners[0], 0);
+  assert.equal(win.cup.history.length, 1);
+  assert.equal(win.cup.history[0].opp, opp);
+  assert.equal(win.cup.history[0].won, true);
+  assert.equal(roundName(win.cup), 'SEMI FINAL');
+  const lose = finishRound(win.cup, 0, 3, rng);
+  assert.equal(lose.outcome, 'lose');
+  assert.equal(lose.cup.alive, false);
+  assert.equal(lose.cup.champion, false);
+  assert.equal(lose.cup.history.length, 2);
+});
+
+test('cup: three wins win the cup', () => {
+  const rng = makeRng(21);
+  let cup = newCup(5, rng);
+  let res = finishRound(cup, 1, 0, rng);
+  assert.equal(res.outcome, 'win');
+  res = finishRound(res.cup, 3, 2, rng);
+  assert.equal(res.outcome, 'win');
+  assert.equal(res.cup.round, 2);
+  assert.equal(roundName(res.cup), 'FINAL');
+  res = finishRound(res.cup, 2, 0, rng);
+  assert.equal(res.outcome, 'champion');
+  assert.equal(res.cup.champion, true);
+  assert.equal(res.cup.alive, true);
+  assert.equal(res.cup.history.length, 3);
+  assert.ok(res.cup.history.every((h) => h.won));
+});
+
+test('cup: a draw goes to penalties and still gives one winner', () => {
+  const rng = makeRng(33);
+  const cup = newCup(2, rng);
+  const res = finishRound(cup, 1, 1, rng);
+  assert.equal(res.pens, true);
+  assert.ok(res.outcome === 'pens-win' || res.outcome === 'pens-lose');
+  assert.equal(res.cup.history[0].pens, true);
+  assert.equal(res.cup.alive, res.outcome === 'pens-win');
+});
+
+test('cup: path shows done, next and empty rounds', () => {
+  const rng = makeRng(5);
+  const cup = newCup(1, rng);
+  let rows = cupPath(cup);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].next, true);
+  assert.equal(rows[1].next, false);
+  const win = finishRound(cup, 2, 0, rng);
+  rows = cupPath(win.cup);
+  assert.equal(rows[0].done, true);
+  assert.equal(rows[0].won, true);
+  assert.equal(rows[0].gf, 2);
+  assert.equal(rows[1].next, true);
+});
+
+test('cup: AI matches always return one of the two clubs', () => {
+  const rng = makeRng(9);
+  for (let i = 0; i < 40; i++) {
+    const w = aiWinner(0, 7, rng);
+    assert.ok(w === 0 || w === 7);
+    const [a, b] = aiScore(0, 7, rng);
+    assert.ok(a >= 0 && b >= 0 && a < 12 && b < 12);
+    assert.equal(typeof shootout(0, 7, rng), 'boolean');
+  }
+});
+
+// ---------- career stats ----------
+function fakeStorage() {
+  const map = new Map();
+  return { getItem: (k) => (map.has(k) ? map.get(k) : null), setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) };
+}
+
+test('career: record a match updates record, goals, best win and top scorer', () => {
+  let c = emptyCareer();
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 3, ga: 1, scorers: [{ name: 'Zed Vanta', goals: 2 }, { name: 'Juno Pike', goals: 1 }] });
+  assert.equal(c.matches, 1);
+  assert.equal(c.wins, 1);
+  assert.equal(c.goalsFor, 3);
+  assert.equal(c.goalsAgainst, 1);
+  assert.equal(c.bestWin, 2);
+  assert.equal(c.bestWinText, 'WRAITH 3-1 HARBOR');
+  assert.equal(c.topScorer.name, 'Zed Vanta');
+  assert.equal(c.topScorer.goals, 2);
+  assert.equal(c.clubs.wraith.played, 1);
+  assert.equal(c.clubs.wraith.wins, 1);
+  assert.equal(c.recent.length, 1);
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 2, gf: 0, ga: 0, scorers: [] });
+  assert.equal(c.draws, 1);
+  assert.equal(c.cleanSheets, 1);
+  assert.equal(c.bestWin, 2);
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 3, gf: 1, ga: 4, scorers: [{ name: 'Zed Vanta', goals: 1 }] });
+  assert.equal(c.losses, 1);
+  assert.equal(c.topScorer.goals, 3);
+  assert.equal(c.recent.length, 3);
+  assert.equal(c.recent[0].opp, 3);
+});
+
+test('career: cups, cup runs, save and load', () => {
+  const st = fakeStorage();
+  let c = loadCareer(st);
+  assert.equal(c.matches, 0);
+  c = recordCupStart(c);
+  assert.equal(c.cupRuns, 1);
+  c = recordMatch(c, { mode: 'cup', clubIdx: 4, oppIdx: 5, gf: 2, ga: 1, scorers: [{ name: 'Ari Fleur', goals: 2 }], cup: 'champion' });
+  assert.equal(c.cups, 1);
+  saveCareer(c, st);
+  const back = loadCareer(st);
+  assert.equal(back.matches, 1);
+  assert.equal(back.cups, 1);
+  assert.equal(back.cupRuns, 1);
+  assert.equal(back.topScorer.name, 'Ari Fleur');
+  assert.equal(back.recent[0].cup, 'champion');
+  assert.ok(st.getItem(CAREER_KEY));
+  st.setItem(CAREER_KEY, 'not json');
+  assert.equal(loadCareer(st).matches, 0);
+});
+
+test('career: scorers from the goal log', () => {
+  const log = [
+    { team: 0, name: 'Zed Vanta' }, { team: 1, name: 'Milo Crane' }, { team: 0, name: 'Zed Vanta' }, { team: 0, name: 'Juno Pike' },
+  ];
+  const s = scorersFromLog(log, 0);
+  assert.deepEqual(s.sort((a, b) => b.goals - a.goals), [{ name: 'Zed Vanta', goals: 2 }, { name: 'Juno Pike', goals: 1 }]);
+  assert.deepEqual(scorersFromLog(log, 1), [{ name: 'Milo Crane', goals: 1 }]);
+});
+
+test('match: goal log keeps scorer and minute', () => {
+  const m = new Match({ home: 0, away: 1, seconds: 240, humanTeams: [false, false], rng: makeRng(3) });
+  m.phase = 'play';
+  m.time = 70;
+  m.ball.z = PITCH.halfL + 0.5;
+  m.ball.x = 0.5;
+  m.lastTouch = m.teams[0].players[4];
+  m.onGoal(1);
+  assert.equal(m.goalLog.length, 1);
+  assert.equal(m.goalLog[0].team, 0);
+  assert.equal(m.goalLog[0].name, m.teams[0].players[4].name);
+  assert.equal(m.goalLog[0].minute, 2);
+});
+

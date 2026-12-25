@@ -72,6 +72,34 @@ await page.click('[data-action="online"]');
 await page.waitForTimeout(1000);
 await shot(page, out, '15-online.png');
 
+// 10. cup run
+await page.click('#btn-online-back');
+await page.waitForTimeout(700);
+await page.click('[data-action="cup"]');
+await page.waitForTimeout(800);
+await shot(page, out, '16-cup.png');
+await page.click('#btn-cup-start');
+await page.waitForTimeout(800);
+await shot(page, out, '17-cup-run.png');
+await page.click('#btn-cup-back');
+await page.waitForTimeout(600);
+
+// 11. career: play a quick 3-0 match so the record has data
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+await page.evaluate(() => window.__fcw.simulate(0.2));
+await page.waitForTimeout(700);
+await page.click('#btn-result-menu');
+await page.waitForTimeout(700);
+await page.click('[data-action="stats"]');
+await page.waitForTimeout(800);
+await shot(page, out, '18-career.png');
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 await srv.close();

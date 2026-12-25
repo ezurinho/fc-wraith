@@ -1,7 +1,8 @@
-// Menus: main menu, team select, controls, pause, result.
-import { CLUBS, DIFFICULTY, LENGTHS, VERSION } from './config.js';
+// Menus: main menu, team select, cup run, career, controls, pause, result.
+import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, VERSION } from './config.js';
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
+import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,11 +14,19 @@ export function teamCard(club, idx, selected) {
   return `<button class="team-card ${selected ? 'sel' : ''}" data-team="${idx}" type="button">
     <div class="tc-top">
       <span class="tc-crest">${crestSvg(club.crest)}</span>
-      <span class="tc-meta"><span class="tc-name">${club.name}</span><span class="tc-city">${club.city}</span></span>
+      <span class="tc-meta"><span class="tc-name">${club.name}</span><span class="tc-city">${club.city} <em class="tc-league ${club.league}">${club.league === 'night' ? 'NIGHT' : 'DAWN'}</em></span></span>
     </div>
     <div class="tc-stats">${statRow('ATT', club.rating.att)}${statRow('MID', club.rating.mid)}${statRow('DEF', club.rating.def)}</div>
     <div class="tc-kit"><i style="background:${club.colors.primary}"></i><i style="background:${club.colors.secondary}"></i><i style="background:${club.colors.shorts}"></i></div>
   </button>`;
+}
+
+function leagueTabs(sel, id) {
+  return `<div class="league-tabs" id="${id}">${LEAGUES.map((l) => `<button class="pill ${l.id === sel.league ? 'sel' : ''}" data-league="${l.id}" type="button">${l.name}</button>`).join('')}</div>`;
+}
+
+function clubsInLeague(league) {
+  return CLUBS.map((c, i) => ({ c, i })).filter((x) => x.c.league === league);
 }
 
 export function controlsHtml() {
@@ -69,8 +78,10 @@ export function initMenu(app) {
       app.audio.uiBig();
       const action = btn.dataset.action;
       if (action === 'solo') app.openSelect('solo');
+      else if (action === 'cup') app.openCup();
       else if (action === 'local') app.openSelect('local');
       else if (action === 'online') app.openOnline();
+      else if (action === 'stats') app.openStats();
       else if (action === 'controls') $('screen-controls').classList.remove('hidden');
     });
   });
@@ -88,6 +99,14 @@ export function initMenu(app) {
     $('screen-controls').classList.add('hidden');
   });
   $('btn-select-back').addEventListener('click', () => {
+    app.audio.ui();
+    app.goMenu();
+  });
+  $('btn-cup-back').addEventListener('click', () => {
+    app.audio.ui();
+    app.goMenu();
+  });
+  $('btn-stats-back').addEventListener('click', () => {
     app.audio.ui();
     app.goMenu();
   });
@@ -125,6 +144,15 @@ export function updateMenuChips(app) {
   $('btn-sound-menu').textContent = `SOUND: ${app.audio.muted ? 'OFF' : 'ON'}`;
   $('btn-quality-menu').textContent = `QUALITY: ${app.quality.toUpperCase()}`;
   $('btn-mute').classList.toggle('off', app.audio.muted);
+  const c = app.career;
+  const line = $('menu-career');
+  if (line) {
+    if (c && c.matches > 0) {
+      line.textContent = `CAREER: ${c.matches} MATCH${c.matches === 1 ? '' : 'ES'} · ${c.wins} WIN${c.wins === 1 ? '' : 'S'}${c.cups ? ` · ${c.cups} CUP${c.cups === 1 ? '' : 'S'}` : ''}`;
+    } else {
+      line.textContent = 'No install. No download. Just play.';
+    }
+  }
 }
 
 export function updatePadPill(app) {
@@ -159,7 +187,8 @@ export function renderSelect(app, mode) {
     body.innerHTML = `
       <div class="panel">
         <div class="panel-title">YOUR CLUB <small>Pick the team you control</small></div>
-        <div class="team-grid" id="grid-home">${CLUBS.map((c, i) => teamCard(c, i, i === sel.home)).join('')}</div>
+        ${leagueTabs(sel, 'league-tabs')}
+        <div class="team-grid" id="grid-home">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
       </div>
       <div class="panel">
         <div class="panel-title">RIVAL <small>The computer plays as this club</small></div>
@@ -182,6 +211,18 @@ export function renderSelect(app, mode) {
         </div>
       </div>`;
 
+    body.querySelectorAll('#league-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.league = el.dataset.league;
+        if (CLUBS[sel.home].league !== sel.league) {
+          const first = clubsInLeague(sel.league)[0].i;
+          sel.home = first;
+          if (sel.away === sel.home) sel.away = (sel.home + 1) % CLUBS.length;
+        }
+        renderSelect(app, 'solo');
+      });
+    });
     body.querySelectorAll('#grid-home .team-card').forEach((el) => {
       el.addEventListener('click', () => {
         app.audio.ui();
@@ -225,9 +266,14 @@ export function renderSelect(app, mode) {
     const col = (who, teamIdx, club, label) => `
       <div class="panel">
         <div class="panel-title">${label} <small>${who === 1 ? 'Keyboard: WASD + Space / K / L / X' : 'Gamepad 1, or arrows + , . / ; \''}</small></div>
-        <div class="team-grid small" data-who="${who}">${CLUBS.map((c, i) => teamCard(c, i, i === teamIdx)).join('')}</div>
+        <div class="team-grid small" data-who="${who}">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === teamIdx)).join('')}</div>
       </div>`;
     body.innerHTML = `
+      <div class="panel" style="grid-column:1/-1;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px">
+        <div class="panel-title" style="margin:0">LEAGUE</div>
+        ${leagueTabs(sel, 'league-tabs')}
+        <span class="online-note" style="margin-left:auto">${LEAGUES.find((l) => l.id === sel.league).blurb}</span>
+      </div>
       ${col(1, sel.home, p1, 'PLAYER 1 CLUB')}
       ${col(2, sel.away, p2, 'PLAYER 2 CLUB')}
       <div class="panel" style="grid-column:1/-1;flex-direction:row;align-items:center;flex-wrap:wrap;gap:14px">
@@ -238,6 +284,16 @@ export function renderSelect(app, mode) {
         <div class="matchup-mini" style="margin-left:auto"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(p1.crest)}</span>${p1.short}<span class="vs">VS</span>${p2.short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(p2.crest)}</span></div>
         <button class="btn-primary" id="btn-kickoff" type="button">KICK OFF</button>
       </div>`;
+    body.querySelectorAll('#league-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.league = el.dataset.league;
+        const list = clubsInLeague(sel.league);
+        if (CLUBS[sel.home].league !== sel.league) sel.home = list[0].i;
+        if (CLUBS[sel.away].league !== sel.league || sel.away === sel.home) sel.away = list.find((x) => x.i !== sel.home).i;
+        renderSelect(app, 'local');
+      });
+    });
     body.querySelectorAll('.team-grid').forEach((grid) => {
       const who = Number(grid.dataset.who);
       grid.querySelectorAll('.team-card').forEach((el) => {
@@ -303,8 +359,159 @@ export function showResult(app, info = {}) {
     return `<div class="rstat"><b>${l}</b><span class="rbar"><i style="width:${lp}%"></i></span><span class="rl">${label}</span><span class="rbar r"><i style="width:${100 - lp}%"></i></span><b>${r}</b></div>`;
   }).join('');
   $('result-note').textContent = info.note || '';
+  $('btn-rematch').textContent = info.primaryLabel || 'REMATCH';
   $('btn-rematch').disabled = !!info.rematchDisabled;
   $('btn-change-teams').classList.toggle('hidden', !!info.hideChange);
   $('screen-result').classList.remove('hidden');
 }
 export function hideResult() { $('screen-result').classList.add('hidden'); }
+
+// ---------- cup run ----------
+export function renderCup(app) {
+  const body = $('cup-body');
+  const sel = app.selection;
+  const cup = app.cup;
+  const step = $('cup-step');
+  if (!cup) {
+    step.textContent = '8 CLUBS · 3 ROUNDS';
+    body.className = 'select-body';
+    const home = CLUBS[sel.home];
+    body.innerHTML = `
+      <div class="panel">
+        <div class="panel-title">YOUR CLUB <small>Pick the club you lead</small></div>
+        ${leagueTabs(sel, 'cup-league-tabs')}
+        <div class="team-grid" id="cup-grid">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">HOW IT WORKS <small>Win or go home</small></div>
+        <p class="online-note">8 clubs. Three rounds: quarter final, semi final and the final. Win every match to lift the cup. A draw goes to penalties.</p>
+        <div class="panel-title">DIFFICULTY</div>
+        <div class="opt-row" id="cup-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
+        <div class="opt-blurb" id="cup-diff-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
+        <div class="panel-title">MATCH LENGTH</div>
+        <div class="opt-row" id="cup-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+7</span>RIVALS</div>
+          <button class="btn-primary" id="btn-cup-start" type="button">START CUP</button>
+        </div>
+      </div>`;
+    body.querySelectorAll('#cup-league-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.league = el.dataset.league;
+        if (CLUBS[sel.home].league !== sel.league) sel.home = clubsInLeague(sel.league)[0].i;
+        renderCup(app);
+      });
+    });
+    body.querySelectorAll('#cup-grid .team-card').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.home = Number(el.dataset.team); renderCup(app); });
+    });
+    body.querySelectorAll('#cup-diff-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderCup(app); });
+    });
+    body.querySelectorAll('#cup-len-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderCup(app); });
+    });
+    $('btn-cup-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewCup(); });
+    return;
+  }
+  const rows = cupPath(cup);
+  const myClub = CLUBS[cup.club];
+  const opp = cup.alive && !cup.champion ? CLUBS[playerOpponent(cup)] : null;
+  const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
+  const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+  step.textContent = cup.champion ? 'CHAMPIONS' : cup.alive ? roundName(cup) : 'KNOCKED OUT';
+  body.className = 'select-body';
+  const pathHtml = rows.map((r) => `
+    <div class="cup-row ${r.next ? 'next' : ''} ${r.done ? (r.won ? 'won' : 'lost') : ''}">
+      <span class="cup-round">${r.short}</span>
+      <span class="cup-opp">${r.opp >= 0 ? `<span class="cup-crest">${crestSvg(CLUBS[r.opp].crest)}</span>${CLUBS[r.opp].short}` : '—'}</span>
+      <span class="cup-res">${r.done ? `${r.gf}-${r.ga}${r.pens ? ' PENS' : ''}` : r.next ? 'NEXT' : '—'}</span>
+    </div>`).join('');
+  const teamsHtml = cup.winners.map((i) => `<span class="cup-team ${i === cup.club ? 'me' : ''}"><span class="cup-crest">${crestSvg(CLUBS[i].crest)}</span>${CLUBS[i].short}</span>`).join('');
+  let right;
+  if (cup.champion) {
+    right = `
+      <div class="panel cup-final">
+        <div class="cup-trophy">★</div>
+        <div class="panel-title">CHAMPIONS! <small>${myClub.name}</small></div>
+        <p class="online-note">You won all three rounds and lifted the Wraith Cup with ${myClub.name}. The city is yours.</p>
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(myClub.crest)}</span>${myClub.short}<span class="vs">★</span>CUP WINNERS</div>
+          <button class="btn-primary" id="btn-cup-new" type="button">NEW CUP</button>
+        </div>
+      </div>`;
+  } else if (cup.alive) {
+    right = `
+      <div class="panel">
+        <div class="panel-title">${roundName(cup)} <small>${isFinal(cup) ? 'Win this and you lift the cup' : 'Win and you go through'}</small></div>
+        <div class="cup-next">
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(myClub.crest)}</span><b>${myClub.short}</b></div>
+          <span class="vs">VS</span>
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
+        </div>
+        <div class="opt-blurb">${opp.name} · ${opp.city} · ${diff.label} · ${len.label}</div>
+        <div class="select-foot">
+          <button class="btn-ghost" id="btn-cup-new" type="button">NEW CUP</button>
+          <button class="btn-primary" id="btn-cup-play" type="button">PLAY ${roundName(cup)}</button>
+        </div>
+      </div>`;
+  } else {
+    const last = cup.history[cup.history.length - 1];
+    right = `
+      <div class="panel">
+        <div class="panel-title">KNOCKED OUT <small>${myClub.name}</small></div>
+        <p class="online-note">You went out in the ${last.round.toLowerCase()}. Start a new cup and go again.</p>
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(myClub.crest)}</span>${myClub.short}<span class="vs">OUT</span>${CLUBS[last.opp].short}</div>
+          <button class="btn-primary" id="btn-cup-new" type="button">NEW CUP</button>
+        </div>
+      </div>`;
+  }
+  body.innerHTML = `
+    <div class="panel">
+      <div class="panel-title">YOUR RUN <small>${myClub.name}</small></div>
+      <div class="cup-path">${pathHtml}</div>
+      <div class="panel-title" style="margin-top:6px">STILL IN THE CUP</div>
+      <div class="cup-teams">${teamsHtml}</div>
+    </div>
+    ${right}`;
+  const newBtn = $('btn-cup-new');
+  if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonCup(); });
+  const playBtn = $('btn-cup-play');
+  if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupMatch(); });
+}
+
+// ---------- career ----------
+export function renderStats(app) {
+  const c = app.career;
+  const body = $('stats-body');
+  const pct = c.matches ? Math.round((c.wins / c.matches) * 100) : 0;
+  const cards = [
+    ['MATCHES', c.matches, `${c.wins} W · ${c.draws} D · ${c.losses} L`],
+    ['WIN RATE', `${pct}%`, c.matches ? `${c.wins} win${c.wins === 1 ? '' : 's'} in ${c.matches} match${c.matches === 1 ? '' : 'es'}` : 'Play a match to start'],
+    ['GOALS', c.goalsFor, `${c.goalsAgainst} against · ${c.cleanSheets} clean sheets`],
+    ['BEST WIN', c.bestWin > 0 ? `+${c.bestWin}` : '—', c.bestWinText || 'Win by two or more'],
+    ['CUPS', c.cups, `${c.cupRuns} cup run${c.cupRuns === 1 ? '' : 's'}`],
+    ['TOP SCORER', c.topScorer.goals || '—', c.topScorer.name || 'No goals yet'],
+  ];
+  const recent = c.recent.length ? c.recent.map((r) => {
+    const club = CLUBS[r.club];
+    const opp = CLUBS[r.opp];
+    const res = r.gf > r.ga ? 'W' : r.gf < r.ga ? 'L' : 'D';
+    const mode = r.mode === 'cup' ? 'CUP' : r.mode === 'local' ? 'LOCAL 2P' : r.mode === 'online' ? 'ONLINE' : 'SOLO';
+    return `<div class="recent-row"><span class="recent-res ${res}">${res}</span><span class="recent-crest">${crestSvg(club.crest)}</span><b>${club.short}</b><span class="recent-score">${r.gf} - ${r.ga}</span><b>${opp.short}</b><span class="recent-crest">${crestSvg(opp.crest)}</span><span class="recent-mode">${mode}${r.cup === 'champion' ? ' · CUP WINNER' : ''}</span></div>`;
+  }).join('') : '<p class="online-note">No matches yet. Play a solo match or a cup run and your record shows up here.</p>';
+  const clubRows = Object.entries(c.clubs).map(([id, s]) => {
+    const club = CLUBS.find((x) => x.id === id);
+    if (!club) return '';
+    return `<div class="club-row"><span class="recent-crest">${crestSvg(club.crest)}</span><b>${club.short}</b><span>${s.played} P</span><span>${s.wins} W</span><span>${s.draws} D</span><span>${s.losses} L</span><span>${s.gf}:${s.ga}</span></div>`;
+  }).join('');
+  body.innerHTML = `
+    <div class="stats-grid">${cards.map(([label, big, sub]) => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-big">${big}</div><div class="stat-sub">${sub}</div></div>`).join('')}</div>
+    <div class="stats-cols">
+      <div class="panel"><div class="panel-title">RECENT MATCHES</div><div class="recent-list">${recent}</div></div>
+      <div class="panel"><div class="panel-title">CLUBS YOU PLAYED <small>P · W · D · L · GF:GA</small></div><div class="club-list">${clubRows || '<p class="online-note">No clubs yet.</p>'}</div></div>
+    </div>`;
+}
+

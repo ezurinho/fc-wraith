@@ -31,6 +31,7 @@ export class Match {
     this.rng = opts.rng || Math.random;
     this.ball = createBall();
     this.events = [];
+    this.goalLog = [];
     this.teams = [0, 1].map((i) => {
       const club = CLUBS[i === 0 ? this.homeIdx : this.awayIdx];
       const human = !!this.humanTeams[i];
@@ -59,6 +60,7 @@ export class Match {
     this.concedingTeam = 1;
     this.kickoffTeam = 0;
     this.events.length = 0;
+    this.goalLog = [];
     for (const t of this.teams) {
       t.score = 0;
       t.attackDir = t.index === 0 ? 1 : -1;
@@ -899,6 +901,7 @@ export class Match {
     this.carrier = null;
     this.ball.inNet = true;
     this.ball.goalSide = side;
+    this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1 });
     this.events.push({ type: 'goal', team: team.index, scorer, side });
     this.events.push({ type: 'commentary', text: pick(COMMENTARY.goal) });
     for (const p of team.players) {

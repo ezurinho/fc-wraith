@@ -1,6 +1,6 @@
 // FC Wraith - game settings and data. All words are simple English.
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.1.0';
 
 export const PITCH = {
   halfW: 22,
@@ -51,6 +51,7 @@ export const FORMATION = [
 export const CLUBS = [
   {
     id: 'wraith',
+    league: 'night',
     name: 'Wraith FC',
     short: 'WRAITH',
     city: 'Night City',
@@ -62,6 +63,7 @@ export const CLUBS = [
   },
   {
     id: 'harbor',
+    league: 'night',
     name: 'Harbor United',
     short: 'HARBOR',
     city: 'Portside',
@@ -73,6 +75,7 @@ export const CLUBS = [
   },
   {
     id: 'peak',
+    league: 'night',
     name: 'North Peak',
     short: 'PEAK',
     city: 'Frostline',
@@ -84,6 +87,7 @@ export const CLUBS = [
   },
   {
     id: 'solaris',
+    league: 'night',
     name: 'Solaris',
     short: 'SOLARIS',
     city: 'Sunport',
@@ -95,6 +99,7 @@ export const CLUBS = [
   },
   {
     id: 'violette',
+    league: 'night',
     name: 'Violettes',
     short: 'VIOLETTE',
     city: 'Rue Haute',
@@ -106,6 +111,7 @@ export const CLUBS = [
   },
   {
     id: 'emerald',
+    league: 'night',
     name: 'Emerald City',
     short: 'EMERALD',
     city: 'Greenfield',
@@ -115,6 +121,83 @@ export const CLUBS = [
     rating: { att: 82, mid: 84, def: 86 },
     players: ['Finn Moss', 'Cole Ash', 'Rory Glen', 'Jude Fern', 'Mack Thorn'],
   },
+  {
+    id: 'crown',
+    league: 'dawn',
+    name: 'Crown Athletic',
+    short: 'CROWN',
+    city: 'Kingsport',
+    crest: 'crown',
+    pattern: 'stripes',
+    colors: { primary: '#ffd23f', secondary: '#1b1b2f', shorts: '#1b1b2f', socks: '#ffd23f', accent: '#1b1b2f', gk: '#ff4fd8', gk2: '#2a0524' },
+    rating: { att: 86, mid: 83, def: 82 },
+    players: ['Ace Kingsley', 'Rory Crown', 'Milo Reign', 'Jude Throne', 'Eli Monarch'],
+  },
+  {
+    id: 'redstone',
+    league: 'dawn',
+    name: 'Redstone Rovers',
+    short: 'REDSTONE',
+    city: 'Ironvale',
+    crest: 'redstone',
+    pattern: 'sash',
+    colors: { primary: '#e63946', secondary: '#f1e3d3', shorts: '#1d1d1d', socks: '#e63946', accent: '#f1e3d3', gk: '#4cc9f0', gk2: '#04202b' },
+    rating: { att: 84, mid: 85, def: 83 },
+    players: ['Bram Stone', 'Cole Redd', 'Finn Forge', 'Otis Iron', 'Dax Flint'],
+  },
+  {
+    id: 'azure',
+    league: 'dawn',
+    name: 'Azure Waves',
+    short: 'AZURE',
+    city: 'Bayview',
+    crest: 'azure',
+    pattern: 'hoops',
+    colors: { primary: '#00b4d8', secondary: '#03045e', shorts: '#03045e', socks: '#00b4d8', accent: '#caf0f8', gk: '#ffb703', gk2: '#2b1c00' },
+    rating: { att: 85, mid: 86, def: 81 },
+    players: ['Kai Reef', 'Noel Tide', 'Ari Cove', 'Sami Blue', 'Leo Wave'],
+  },
+  {
+    id: 'goldcrest',
+    league: 'dawn',
+    name: 'Goldcrest City',
+    short: 'GOLDCREST',
+    city: 'Sunhill',
+    crest: 'goldcrest',
+    pattern: 'halves',
+    colors: { primary: '#f4a261', secondary: '#264653', shorts: '#264653', socks: '#f4a261', accent: '#e9c46a', gk: '#2a9d8f', gk2: '#03201c' },
+    rating: { att: 83, mid: 84, def: 84 },
+    players: ['Hugo Hill', 'Theo Gold', 'Remy Sun', 'Nils Crest', 'Ivo Dawn'],
+  },
+  {
+    id: 'storm',
+    league: 'dawn',
+    name: 'Storm Rovers',
+    short: 'STORM',
+    city: 'Thunder Bay',
+    crest: 'storm',
+    pattern: 'stripes',
+    colors: { primary: '#6c7a89', secondary: '#e8eef5', shorts: '#1c2530', socks: '#6c7a89', accent: '#e8eef5', gk: '#c8ff2e', gk2: '#1a2400' },
+    rating: { att: 82, mid: 83, def: 85 },
+    players: ['Sven Gale', 'Lars Bolt', 'Bram Cloud', 'Nils Rain', 'Tate Thunder'],
+  },
+  {
+    id: 'ivory',
+    league: 'dawn',
+    name: 'Ivory Park',
+    short: 'IVORY',
+    city: 'Old Town',
+    crest: 'ivory',
+    pattern: 'solid',
+    colors: { primary: '#f5f0e6', secondary: '#141414', shorts: '#141414', socks: '#f5f0e6', accent: '#141414', gk: '#ff6b35', gk2: '#2a0d00' },
+    rating: { att: 81, mid: 82, def: 87 },
+    players: ['Milo Park', 'Otis Old', 'Jude Stone', 'Rory Arch', 'Finn Gate'],
+  },
+];
+
+export const LEAGUES = [
+  { id: 'night', name: 'NIGHT LEAGUE', blurb: 'The first six clubs. Fast and loud.' },
+  { id: 'dawn', name: 'DAWN LEAGUE', blurb: 'Six new clubs. Same hunger.' },
 ];
 
 export const DIFFICULTY = {

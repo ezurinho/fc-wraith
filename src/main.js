@@ -14,8 +14,10 @@ import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
-import { initMenu, renderSelect, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initMenu, renderSelect, renderCup, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
+import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
+import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog } from './career.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -57,6 +59,21 @@ const input = new InputManager();
 input.attach(window);
 const hud = new Hud(input);
 
+const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+const CUP_KEY = 'fcw_cup_v1';
+function loadCup() {
+  try {
+    const raw = store && store.getItem(CUP_KEY);
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    if (!c || typeof c.club !== 'number' || !Array.isArray(c.winners) || c.winners.length < 2) return null;
+    return c;
+  } catch (e) { return null; }
+}
+function saveCup() {
+  try { if (store) store.setItem(CUP_KEY, JSON.stringify(app.cup)); } catch (e) { /* ignore */ }
+}
+
 const app = {
   state: 'menu',
   mode: 'solo',
@@ -65,10 +82,12 @@ const app = {
   onlineConfig: null,
   paused: false,
   quality: 'high',
-  selection: { home: 0, away: 1, difficulty: 'pro', length: '4' },
+  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: 'night' },
   match: null,
   localTeam: 0,
   pendingRoom: '',
+  cup: loadCup(),
+  career: loadCareer(store),
   audio, input, hud,
 };
 
@@ -216,6 +235,8 @@ function enterMatch(match, opts) {
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
   hidePause();
   hideResult();
   hud.show();
@@ -277,20 +298,81 @@ app.onlinePeerLeft = () => {
   showResult(app, { kicker: 'ONLINE 1V1', title: 'OPPONENT LEFT', note: 'The other player closed the game.', rematchDisabled: true, hideChange: true });
 };
 
+function leaveMatchUi() {
+  hud.hide();
+  audio.stopCrowd();
+  audio.setMusic('menu');
+}
+
 app.openSelect = (mode) => {
   app.mode = mode;
   app.state = 'select';
+  leaveMatchUi();
   $('screen-menu').classList.add('hidden');
   $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
   $('screen-select').classList.remove('hidden');
   renderSelect(app, mode);
 };
 
 app.openOnline = () => {
   app.state = 'online';
+  leaveMatchUi();
   $('screen-menu').classList.add('hidden');
   $('screen-select').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
   app.onlineUI.open();
+};
+
+app.openCup = () => {
+  app.state = 'cup';
+  leaveMatchUi();
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
+  $('screen-cup').classList.remove('hidden');
+  renderCup(app);
+};
+
+app.openStats = () => {
+  app.state = 'stats';
+  leaveMatchUi();
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.remove('hidden');
+  renderStats(app);
+};
+
+app.startNewCup = () => {
+  app.cup = newCup(app.selection.home);
+  saveCup();
+  app.career = recordCupStart(app.career);
+  saveCareer(app.career, store);
+  renderCup(app);
+};
+
+app.abandonCup = () => {
+  app.cup = null;
+  saveCup();
+  renderCup(app);
+};
+
+app.startCupMatch = () => {
+  const cup = app.cup;
+  if (!cup || !cup.alive || cup.champion) return;
+  const opp = playerOpponent(cup);
+  const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
+  const match = new Match({ home: cup.club, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'cup', humanTeams: [true, false] });
+  enterMatch(match, {
+    matchMode: 'cup',
+    localTeam: 0,
+    modeLabel: `CUP · ${roundName(cup)}`,
+  });
 };
 
 app.leaveOnline = () => {
@@ -307,6 +389,8 @@ app.goMenu = () => {
   hud.hide();
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
   $('screen-menu').classList.remove('hidden');
   audio.setMusic('menu');
   audio.stopCrowd();
@@ -346,6 +430,7 @@ app.restart = () => {
     }
     return;
   }
+  if (app.matchMode === 'cup') { app.startCupMatch(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
@@ -358,11 +443,13 @@ app.rematch = () => {
     }
     return;
   }
+  if (app.matchMode === 'cup') { app.openCup(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
 app.changeTeams = () => {
   hideResult();
+  if (app.matchMode === 'cup') { app.openCup(); return; }
   if (app.matchMode === 'online') {
     app.state = 'online';
     hud.hide();
@@ -451,9 +538,11 @@ function onGoal(ev) {
   const scorer = ev.scorer || findPlayer(ev.scorerId) || team.players[4];
   const side = ev.side ?? m.goalSide;
   audio.goal();
-  fx.confetti(0, 4.5, side * (PITCH.halfL - 2), [team.club.colors.primary, team.club.colors.secondary, '#c8ff2e', '#ffffff']);
+  const party = [team.club.colors.primary, team.club.colors.secondary, '#c8ff2e', '#ffffff'];
+  fx.confetti(0, 4.5, side * (PITCH.halfL - 2), party);
+  fx.fireworks(0, 17, side * (PITCH.halfL + 5), party);
   stadium.ripple(side);
-  hud.goalBanner(team, scorer);
+  hud.goalBanner(team, scorer, Math.floor(m.time / 60) + 1);
   shake = 0.7;
   goalFlashT = 0.5;
   overlayKind = 'goal';
@@ -463,10 +552,11 @@ function onHalftime() {
   const m = app.match;
   overlayKind = 'halftime';
   const [h, a] = m.teams;
+  const stats = hud.statsHtml(m);
   if (app.matchMode === 'online' && app.onlineRole === 'guest') {
-    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short} · WAITING FOR HOST</p></div>`);
+    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short} · WAITING FOR HOST</p>${stats}</div>`);
   } else {
-    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short}</p><button class="btn-primary" id="btn-second-half" style="margin-top:16px;pointer-events:auto">START SECOND HALF</button></div>`);
+    hud.showOverlay(`<div class="big-msg"><h2>HALF TIME</h2><p>${h.club.short} ${h.score} - ${a.score} ${a.club.short}</p>${stats}<button class="btn-primary" id="btn-second-half" style="margin-top:16px;pointer-events:auto">START SECOND HALF</button></div>`);
     const btn = $('btn-second-half');
     if (btn) btn.addEventListener('click', () => {
       audio.uiBig();
@@ -475,6 +565,22 @@ function onHalftime() {
       m.startSecondHalf();
     });
   }
+}
+
+function recordCareerForMatch(m, cupOutcome) {
+  const localTeam = app.localTeam ?? 0;
+  const clubIdx = localTeam === 0 ? m.homeIdx : m.awayIdx;
+  const oppIdx = localTeam === 0 ? m.awayIdx : m.homeIdx;
+  const gf = m.teams[localTeam].score;
+  const ga = m.teams[1 - localTeam].score;
+  const scorers = scorersFromLog(m.goalLog, localTeam);
+  app.career = recordMatch(app.career, {
+    mode: app.matchMode, clubIdx, oppIdx, gf, ga, scorers,
+    cup: cupOutcome === 'champion' ? 'champion' : null,
+    at: Date.now(),
+  });
+  saveCareer(app.career, store);
+  updateMenuChips(app);
 }
 
 function onFulltime() {
@@ -486,7 +592,36 @@ function onFulltime() {
   const [h, a] = m.teams;
   let title = 'FULL TIME';
   let note = '';
-  if (app.matchMode === 'online') {
+  let primaryLabel = 'REMATCH';
+  let hideChange = false;
+  let cupOutcome = null;
+  if (app.matchMode === 'cup' && app.cup) {
+    const res = finishRound(app.cup, h.score, a.score);
+    app.cup = res.cup;
+    saveCup();
+    cupOutcome = res.outcome;
+    hideChange = true;
+    primaryLabel = res.outcome === 'champion' ? 'LIFT THE CUP' : 'CONTINUE';
+    if (res.outcome === 'champion') {
+      title = 'CHAMPIONS!';
+      note = `You won the Wraith Cup with ${h.club.name}!`;
+      const party = ['#ffd23f', '#c8ff2e', '#ffffff', h.club.colors.primary];
+      fx.confetti(0, 5, 0, party);
+      fx.fireworks(0, 18, 0, party);
+    } else if (res.outcome === 'win') {
+      title = 'THROUGH!';
+      note = `Next: ${roundName(app.cup)} vs ${CLUBS[playerOpponent(app.cup)].name}.`;
+    } else if (res.outcome === 'pens-win') {
+      title = 'THROUGH ON PENALTIES!';
+      note = `Next: ${roundName(app.cup)} vs ${CLUBS[playerOpponent(app.cup)].name}.`;
+    } else if (res.outcome === 'pens-lose') {
+      title = 'OUT ON PENALTIES';
+      note = `So close. Out in the ${res.roundName.toLowerCase()}.`;
+    } else {
+      title = 'KNOCKED OUT';
+      note = `Out in the ${res.roundName.toLowerCase()}. Start a new cup and go again.`;
+    }
+  } else if (app.matchMode === 'online') {
     if (app.onlineRole === 'host') note = 'Press REMATCH to play again.';
     else note = 'Waiting for the host to start a rematch…';
   } else if (app.matchMode === 'local') {
@@ -494,12 +629,14 @@ function onFulltime() {
   } else {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? `${h.club.name} win!` : `${a.club.name} win!`;
   }
+  recordCareerForMatch(m, cupOutcome);
   showResult(app, {
-    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : 'SOLO MATCH',
+    kicker: app.matchMode === 'online' ? 'ONLINE 1V1' : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : 'SOLO MATCH',
     title,
     note,
+    primaryLabel,
     rematchDisabled: app.matchMode === 'online' && app.onlineRole === 'guest',
-    hideChange: false,
+    hideChange,
   });
 }
 
@@ -854,6 +991,13 @@ function boot() {
         stats: m.teams.map((t) => ({ ...t.stats })),
       };
     },
+    get cup() { return app.cup; },
+    get career() { return app.career; },
+    openCup: () => app.openCup(),
+    openStats: () => app.openStats(),
+    startNewCup: () => app.startNewCup(),
+    startCupMatch: () => app.startCupMatch(),
+    abandonCup: () => app.abandonCup(),
   };
   window.__fcwReady = true;
 

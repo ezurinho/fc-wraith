@@ -10,17 +10,20 @@ How it grew (stage 1, 2, 3): **https://fc-wraith.ezurinho.workers.dev/evolution.
 
 ## What is in the game
 
-- **Night stadium in 3D**: mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps, floodlights, a big screen and a starry sky.
+- **Night stadium in 3D**: mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, floodlights, a big screen with the live score and a starry sky.
 - **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
 - **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
 - **Match rules**: kick off, goals, half time with side swap, full time, added stats (possession, shots, saves, passes, tackles).
-- **Three ways to play**:
+- **Four ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
+  - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
   - **Online 1v1** with a 4-letter room code or a link. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object.
+- **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, top scorer, clubs you played and your last 8 matches.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
-- **Six clubs**, each with its own crest, kit colors, kit pattern and player names.
+- **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
 - **Sound made in the browser**: menu music, match beat, crowd, whistle, kicks, post hit, saves, goal horn and roar.
+- **Goal show**: goal camera, confetti, fireworks over the stands, net ripple, screen shake and a GOAL banner with the scorer and the minute.
 - **HUD**: scoreboard, clock, active player card, power bar, commentary line, minimap and control hints that match the device you are using.
 - **Auto update**: the page checks `version.json` and shows a RELOAD button when a new version is out.
 
@@ -49,6 +52,10 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Match](docs/renders/04-play.png) | ![Goal](docs/renders/13-goal-celebration.png) |
 
+| Cup run | Career |
+|---|---|
+| ![Cup run](docs/renders/16-cup.png) | ![Career](docs/renders/18-career.png) |
+
 ## Play online
 
 1. Click **ONLINE 1v1** and then **CREATE ROOM**. You get a 4-letter code and a link.
@@ -76,11 +83,14 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gamepad, local 2P, touch, online
+npm run test:e2e   # headless browser: solo, cup, gamepad, local 2P, touch, online
 npm run shots      # screenshots into shots/
+npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch` or `ONLY=online`.
+
+`npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
 ## Deploy
 
@@ -120,7 +130,9 @@ src/
   hud.js            scoreboard, minimap, hints, overlays
   menu.js           main menu, team select, pause, result
   net.js            online client, interpolation, room lobby
-  config.js         clubs, difficulty, lengths, constants
+  cup.js            cup run: draw, rounds, AI results, penalties
+  career.js         career stats saved in the browser
+  config.js         clubs, leagues, difficulty, lengths, constants
   crests.js         club crests as SVG
   utils.js          small math helpers
   styles.css        all UI styles

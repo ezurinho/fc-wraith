@@ -85,18 +85,28 @@
             <span class="mb-text"><span class="mb-title">SOLO MATCH</span><span class="mb-sub">Play against the computer</span></span>
             <span class="mb-arrow">→</span>
           </button>
-          <button class="menu-btn" data-action="local">
+          <button class="menu-btn" data-action="cup">
             <span class="mb-num">02</span>
+            <span class="mb-text"><span class="mb-title">CUP RUN</span><span class="mb-sub">Knockout cup, three rounds</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="local">
+            <span class="mb-num">03</span>
             <span class="mb-text"><span class="mb-title">LOCAL 2P</span><span class="mb-sub">Two players, one screen</span></span>
             <span class="mb-arrow">→</span>
           </button>
           <button class="menu-btn" data-action="online">
-            <span class="mb-num">03</span>
+            <span class="mb-num">04</span>
             <span class="mb-text"><span class="mb-title">ONLINE 1v1</span><span class="mb-sub">Room code, any friend</span></span>
             <span class="mb-arrow">→</span>
           </button>
+          <button class="menu-btn" data-action="stats">
+            <span class="mb-num">05</span>
+            <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Your record, cups and top scorer</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
           <button class="menu-btn" data-action="controls">
-            <span class="mb-num">04</span>
+            <span class="mb-num">06</span>
             <span class="mb-text"><span class="mb-title">CONTROLS</span><span class="mb-sub">Keys, gamepad and touch</span></span>
             <span class="mb-arrow">→</span>
           </button>
@@ -104,7 +114,7 @@
         <div class="menu-foot">
           <button class="chip-btn" id="btn-sound-menu">SOUND: ON</button>
           <button class="chip-btn" id="btn-quality-menu">QUALITY: HIGH</button>
-          <span class="foot-note">No install. No download. Just play.</span>
+          <span class="foot-note" id="menu-career">No install. No download. Just play.</span>
         </div>
       </div>
       <div class="menu-right">
@@ -123,6 +133,36 @@
         <div class="select-step" id="select-step">STEP 1 / 2</div>
       </div>
       <div class="select-body" id="select-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ CUP RUN ============ -->
+    <section id="screen-cup" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-cup-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">CUP RUN</div>
+          <h2 id="cup-title">THE WRAITH CUP</h2>
+        </div>
+        <div class="select-step" id="cup-step">8 CLUBS · 3 ROUNDS</div>
+      </div>
+      <div class="select-body" id="cup-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ CAREER ============ -->
+    <section id="screen-stats" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-stats-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">CAREER</div>
+          <h2>YOUR RECORD</h2>
+        </div>
+        <div class="select-step" id="stats-step">SAVED IN THIS BROWSER</div>
+      </div>
+      <div class="stats-body" id="stats-body">
         <!-- filled by menu.js -->
       </div>
     </section>

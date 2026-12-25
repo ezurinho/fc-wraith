@@ -6,7 +6,7 @@ import { launchBrowser, shot } from './helpers.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIVE = (process.env.LIVE_URL || 'https://fc-wraith.ezurinho.workers.dev').replace(/\/$/, '');
-const out = path.join(root, 'shots');
+const out = path.join(root, 'shots', 'live');
 let failed = 0;
 const check = (ok, name, extra = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);

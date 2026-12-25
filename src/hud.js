@@ -122,12 +122,23 @@ export class Hud {
     else this.showOverlay(`<div class="count-num" style="color:var(--cyan)">GO!</div>`, 700);
   }
 
-  goalBanner(team, scorer) {
+  goalBanner(team, scorer, minute) {
     this.showOverlay(`<div class="goal-banner">
       <h2>GOAL!</h2>
       <div class="gb-team" style="color:${team.club.colors.primary}">${team.club.name}</div>
-      <div class="gb-scorer">${scorer ? scorer.name : ''} · ${scorer ? scorer.role : ''}</div>
+      <div class="gb-scorer">${scorer ? scorer.name : ''} · ${scorer ? scorer.role : ''}${minute ? ` · ${minute}'` : ''}</div>
     </div>`, 3000);
+  }
+
+  statsHtml(match) {
+    const [h, a] = match.teams;
+    const poss = match.possession();
+    const rows = [
+      ['POSSESSION', `${poss[0]}%`, `${poss[1]}%`],
+      ['SHOTS', h.stats.shots, a.stats.shots],
+      ['ON TARGET', h.stats.onTarget, a.stats.onTarget],
+    ];
+    return `<div class="ht-stats">${rows.map(([l, x, y]) => `<div class="ht-row"><b>${x}</b><span>${l}</span><b>${y}</b></div>`).join('')}</div>`;
   }
 
   bigMessage(title, sub, ms = 2200, color = 'var(--paper)') {

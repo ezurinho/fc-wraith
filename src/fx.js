@@ -37,7 +37,49 @@ export function createFx(scene) {
   }
   let puffIdx = 0;
 
+  // fireworks: bright sparks that burst above the stands
+  const SN = 200;
+  const sparkGeo = new THREE.OctahedronGeometry(0.1, 0);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xffffff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+  const sparks = new THREE.InstancedMesh(sparkGeo, sparkMat, SN);
+  sparks.frustumCulled = false;
+  sparks.visible = false;
+  scene.add(sparks);
+  const sparkParts = [];
+  for (let i = 0; i < SN; i++) sparkParts.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1 });
+  const sparkQueue = [];
+  let sparkIdx = 0;
+  let sparkTime = 0;
+
+  function burst(x, y, z, colors) {
+    const n = 44;
+    for (let i = 0; i < n; i++) {
+      const p = sparkParts[sparkIdx++ % SN];
+      const a = Math.random() * Math.PI * 2;
+      const b = Math.acos(2 * Math.random() - 1);
+      const sp = 5 + Math.random() * 7;
+      p.x = x; p.y = y; p.z = z;
+      p.vx = Math.sin(b) * Math.cos(a) * sp;
+      p.vy = Math.cos(b) * sp + 1.5;
+      p.vz = Math.sin(b) * Math.sin(a) * sp;
+      p.life = 0;
+      p.max = 0.9 + Math.random() * 0.7;
+      p.active = true;
+      col.set(colors[Math.floor(Math.random() * colors.length)]);
+      sparks.setColorAt(sparkParts.indexOf(p), col);
+    }
+    if (sparks.instanceColor) sparks.instanceColor.needsUpdate = true;
+    sparks.visible = true;
+  }
+
   return {
+    fireworks(x, y, z, colors) {
+      sparkQueue.length = 0;
+      sparkQueue.push({ t: 0, x, y, z, colors });
+      sparkQueue.push({ t: 0.22, x: x + (Math.random() - 0.5) * 10, y: y + 2 + Math.random() * 2, z: z + (Math.random() - 0.5) * 8, colors });
+      sparkQueue.push({ t: 0.46, x: x + (Math.random() - 0.5) * 12, y: y + 1 + Math.random() * 3, z: z + (Math.random() - 0.5) * 8, colors });
+      sparkTime = 0;
+    },
     confetti(x, y, z, colors) {
       parts.length = 0;
       for (let i = 0; i < N; i++) {
@@ -100,6 +142,45 @@ export function createFx(scene) {
         }
         confetti.instanceMatrix.needsUpdate = true;
         if (alive === 0 && confTime > 1) confetti.visible = false;
+      }
+      if (sparks.visible) {
+        sparkTime += dt;
+        for (let i = sparkQueue.length - 1; i >= 0; i--) {
+          if (sparkTime >= sparkQueue[i].t) {
+            const q = sparkQueue[i];
+            burst(q.x, q.y, q.z, q.colors);
+            sparkQueue.splice(i, 1);
+          }
+        }
+        let alive = 0;
+        for (let i = 0; i < SN; i++) {
+          const p = sparkParts[i];
+          if (p.active) {
+            p.life += dt;
+            if (p.life >= p.max) {
+              p.active = false;
+            } else {
+              alive++;
+              p.vy -= 7 * dt;
+              p.vx *= Math.exp(-1.6 * dt);
+              p.vy *= Math.exp(-0.9 * dt);
+              p.vz *= Math.exp(-1.6 * dt);
+              p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+              const k = 1 - p.life / p.max;
+              dummy.position.set(p.x, p.y, p.z);
+              dummy.rotation.set(p.life * 6, p.life * 4, 0);
+              dummy.scale.setScalar(0.4 + k * 1.1);
+            }
+          }
+          if (!p.active) {
+            dummy.position.set(0, -20, 0);
+            dummy.scale.setScalar(0.0001);
+          }
+          dummy.updateMatrix();
+          sparks.setMatrixAt(i, dummy.matrix);
+        }
+        sparks.instanceMatrix.needsUpdate = true;
+        if (alive === 0 && sparkQueue.length === 0) sparks.visible = false;
       }
       for (const p of puffs) {
         if (!p.sp.visible) continue;

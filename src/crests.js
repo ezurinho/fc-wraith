@@ -62,6 +62,49 @@ export function crestSvg(id) {
         <path d="M32 16 V46" stroke="#10b981" stroke-width="2.4" stroke-linecap="round"/>
         <path d="M32 26 L38 22 M32 34 L24 29 M32 40 L39 36" stroke="#10b981" stroke-width="2" stroke-linecap="round"/>
       `, '#10b981', '#066a4a', '#04231a');
+    case 'crown':
+      return wrap(`
+        <path d="M16 42 L14 24 L24 32 L32 18 L40 32 L50 24 L48 42 Z" fill="#1b1b2f"/>
+        <rect x="16" y="44" width="32" height="5" rx="1.5" fill="#1b1b2f"/>
+        <circle cx="32" cy="18" r="3.2" fill="#fff6c9"/>
+        <circle cx="14" cy="24" r="2.6" fill="#fff6c9"/>
+        <circle cx="50" cy="24" r="2.6" fill="#fff6c9"/>
+        <circle cx="32" cy="36" r="2.4" fill="#ffd23f"/>
+      `, '#ffd23f', '#c98f00', '#1b1b2f');
+    case 'redstone':
+      return wrap(`
+        <path d="M32 14 L48 26 L42 48 L22 48 L16 26 Z" fill="#1d1d1d"/>
+        <path d="M32 14 L48 26 L32 32 Z" fill="#f1e3d3"/>
+        <path d="M32 32 L48 26 L42 48 L32 48 Z" fill="#e63946"/>
+        <path d="M32 32 L16 26 L22 48 L32 48 Z" fill="#b3202c"/>
+        <path d="M22 26 L32 20 L42 26" stroke="#f1e3d3" stroke-width="2" fill="none" stroke-linecap="round"/>
+      `, '#e63946', '#8f1a24', '#1d1d1d');
+    case 'azure':
+      return wrap(`
+        <circle cx="32" cy="24" r="6.5" fill="#caf0f8"/>
+        <path d="M13 36 Q20 30 27 36 T41 36 T51 36" stroke="#03045e" stroke-width="3.4" fill="none" stroke-linecap="round"/>
+        <path d="M13 44 Q20 38 27 44 T41 44 T51 44" stroke="#03045e" stroke-width="3.4" fill="none" stroke-linecap="round" opacity="0.75"/>
+        <path d="M18 18 L22 14 M32 12 V17 M46 18 L42 14" stroke="#caf0f8" stroke-width="2.4" stroke-linecap="round"/>
+      `, '#00b4d8', '#0077a3', '#03045e');
+    case 'goldcrest':
+      return wrap(`
+        <path d="M32 13 L36 24 L48 24 L38 31 L42 43 L32 36 L22 43 L26 31 L16 24 L28 24 Z" fill="#264653"/>
+        <circle cx="32" cy="27" r="4" fill="#e9c46a"/>
+        <path d="M18 48 Q25 43 32 48 T46 48" stroke="#264653" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      `, '#f4a261', '#c46a2a', '#264653');
+    case 'storm':
+      return wrap(`
+        <path d="M36 12 L20 34 L30 34 L26 52 L44 28 L33 28 Z" fill="#1c2530"/>
+        <path d="M36 12 L20 34 L30 34" fill="#e8eef5" opacity="0.9"/>
+        <path d="M14 20 Q18 16 22 20 M42 44 Q46 40 50 44" stroke="#e8eef5" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      `, '#6c7a89', '#3a4654', '#1c2530');
+    case 'ivory':
+      return wrap(`
+        <path d="M20 48 V26 Q20 16 32 16 Q44 16 44 26 V48 Z" fill="#141414"/>
+        <path d="M26 48 V30 Q26 24 32 24 Q38 24 38 30 V48 Z" fill="#f5f0e6"/>
+        <rect x="16" y="48" width="32" height="4" rx="1.5" fill="#141414"/>
+        <circle cx="32" cy="20" r="2.2" fill="#f5f0e6"/>
+      `, '#f5f0e6', '#b9b2a2', '#141414');
     default:
       return wrap(`<circle cx="32" cy="32" r="12" fill="#fff"/>`, '#c8ff2e', '#7fae12', '#0b1220');
   }

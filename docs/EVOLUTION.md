@@ -35,6 +35,17 @@ Everything around the match.
 - Six clubs with their own crests, kits and ratings.
 - Auto update: the page checks `version.json` and offers a reload when a new version is out.
 
+## Stage 4 (v1.1) — The season
+
+The game became a season.
+
+- Six new clubs (Crown Athletic, Redstone Rovers, Azure Waves, Goldcrest City, Storm Rovers, Ivory Park) form the Dawn League next to the Night League: 12 clubs in 2 leagues.
+- Cup run: 8 clubs, three rounds (quarter final, semi final, final). Win or go home. A draw goes to penalties. Your run is saved in the browser.
+- Career screen: matches, wins, draws, losses, goals, clean sheets, best win, cups, top scorer, clubs you played and your last 8 matches. Saved in the browser.
+- Goal show: fireworks over the stands, confetti, and the scorer and minute on the goal banner.
+- Camera flashes in the crowd and half time stats on the big overlay.
+- New crests, new kits, league tabs on the team select screen and a bigger menu.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.
