@@ -8,7 +8,9 @@ import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/in
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
 import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, CAREER_KEY } from '../src/career.js';
-import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams } from '../src/season.js';
+import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost } from '../src/season.js';
+import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
+import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
 
 const DT = 1 / 60;
 
@@ -675,6 +677,67 @@ test('match: through ball goes into space ahead of the runner', () => {
   assert.ok(m.ball.vy > 1, 'through ball is lifted a little');
 });
 
+test('match: stepover beats a close defender and stuns him', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(59) });
+  run(m, 2.5);
+  const p = m.teams[0].players[4];
+  p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.state = 'idle'; p.skillCd = 0;
+  const o = m.teams[1].players[2];
+  o.x = 0.6; o.z = 1.4; o.vx = 0; o.vz = 0; o.state = 'idle';
+  for (const q of m.teams[1].players) { if (q !== o) { q.x = 18; q.z = -28; q.vx = 0; q.vz = 0; } }
+  m.carrier = p; m.teams[0].active = 4;
+  m.ball.x = 0; m.ball.z = 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const skill = { ...emptyState('keyboard'), skill: true, moveX: 1, moveY: 0 };
+  m.step(DT, [skill, null]);
+  assert.equal(p.state, 'skill', 'stepover state');
+  assert.ok(p.skillCd > 0.5, 'skill cooldown starts');
+  assert.equal(o.state, 'stunned', 'nearby defender is beaten');
+  assert.equal(m.teams[0].stats.skills, 1);
+  assert.ok(m.events.some((e) => e.type === 'skill'));
+  assert.ok(p.vx > 5, 'burst to the side');
+  assert.equal(m.carrier, p, 'still has the ball');
+  run(m, 0.5, [null, null]);
+  assert.equal(p.state, 'idle', 'stepover ends quickly');
+});
+
+test('match: filtered pass goes through an open gap and is faster', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(60) });
+  run(m, 2.5);
+  const passer = m.teams[0].players[3];
+  passer.x = 0; passer.z = 0; passer.yaw = 0;
+  const fwd = m.teams[0].players[4];
+  fwd.x = 0; fwd.z = 12; fwd.vx = 0; fwd.vz = 0;
+  m.teams[0].players[1].x = -10; m.teams[0].players[1].z = 0;
+  m.teams[0].players[2].x = 10; m.teams[0].players[2].z = 0;
+  for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; }
+  m.carrier = passer; m.teams[0].active = 3;
+  m.ball.x = 0; m.ball.z = 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const through = { ...emptyState('keyboard'), through: true, moveX: 1 };
+  m.step(DT, [through, null]);
+  assert.equal(m.teams[0].stats.through, 1);
+  assert.ok(Math.hypot(m.ball.vx, m.ball.vz) > 22, 'filtered pass is fast');
+  assert.ok(m.events.some((e) => e.type === 'commentary' && /Filtered|Split|Threaded|What a ball/.test(e.text)), 'filtered commentary');
+});
+
+test('match: volley hits an airborne ball first time', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(61) });
+  run(m, 2.5);
+  const p = m.teams[0].players[4];
+  p.x = 0; p.z = 24; p.vx = 0; p.vz = 0; p.state = 'idle'; p.kickCd = 0;
+  m.teams[0].active = 4;
+  m.carrier = null;
+  m.ball.x = 0.3; m.ball.z = 24.6; m.ball.y = 1.2; m.ball.vx = 0; m.ball.vy = 1.5; m.ball.vz = 2;
+  m.teams[1].players[0].x = 2; m.teams[1].players[0].z = -32.5;
+  for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  const shoot = { ...emptyState('keyboard'), shoot: true, shootHeld: true, moveX: 0, moveY: 0 };
+  m.step(DT, [shoot, null]);
+  assert.equal(p.state, 'volley', 'volley pose');
+  assert.equal(m.teams[0].stats.volleys, 1);
+  assert.ok(m.events.some((e) => e.type === 'volley'));
+  assert.ok(m.ball.vz > 18, 'ball flies at goal');
+  assert.equal(m.lastTouch, p);
+});
+
 test('match: snapshot keeps stamina and free kick state', () => {
   const a = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(56) });
   run(a, 2.5);
@@ -690,6 +753,99 @@ test('match: snapshot keeps stamina and free kick state', () => {
   assert.ok(Math.abs(b.freekick.t - 0.7) < 0.02);
 });
 
+
+test('practice: penalty shootout decides early, after five, and in sudden death', () => {
+  const pen = newShootout();
+  assert.equal(penaltyDecided(pen), -1);
+  pen.kicks[0] = ['goal', 'goal', 'goal']; pen.kicks[1] = ['miss', 'miss', 'miss'];
+  pen.score = [3, 0];
+  assert.equal(penaltyDecided(pen), 0, 'player clinches after three');
+  const pen2 = newShootout();
+  pen2.kicks[0] = ['goal', 'goal', 'goal', 'goal', 'miss']; pen2.kicks[1] = ['goal', 'goal', 'goal', 'goal', 'goal'];
+  pen2.score = [4, 5];
+  assert.equal(penaltyDecided(pen2), 1, 'rival wins after five');
+  const pen3 = newShootout();
+  pen3.kicks[0] = ['goal', 'goal', 'goal', 'goal', 'goal', 'goal'];
+  pen3.kicks[1] = ['goal', 'goal', 'goal', 'goal', 'goal', 'miss'];
+  pen3.score = [6, 5];
+  assert.equal(penaltyDecided(pen3), 0, 'sudden death');
+  const pen4 = newShootout();
+  pen4.kicks[0] = ['goal', 'goal', 'goal', 'goal', 'goal', 'goal'];
+  pen4.kicks[1] = ['goal', 'goal', 'goal', 'goal', 'goal'];
+  pen4.score = [6, 5];
+  assert.equal(penaltyDecided(pen4), -1, 'rival still has a kick');
+  assert.equal(penaltyKickNumber(pen4), 5);
+});
+
+test('practice: penalty shootout runs to a winner with player kicks and rival kicks', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, mode: 'penalty', humanTeams: [true, false], rng: makeRng(71) });
+  assert.ok(m.pen, 'shootout state');
+  assert.equal(m.pen.turn, 0);
+  assert.equal(m.pen.phase, 'ready');
+  let t = 0;
+  let sawRival = false;
+  while (t < 120 && !(m.pen.done && m.pen.sentDone)) {
+    let inp = null;
+    if (m.pen.phase === 'ready' && m.pen.turn === 0) {
+      if (!m.pen.charging) inp = { ...emptyState('keyboard'), shoot: true, shootHeld: true, moveX: 0.7 };
+      else if (m.pen.charge < 0.7) inp = { ...emptyState('keyboard'), shootHeld: true, moveX: 0.7 };
+      else inp = { ...emptyState('keyboard'), shootReleased: true, moveX: 0.7 };
+    }
+    if (m.pen.turn === 1) sawRival = true;
+    m.step(DT, [inp, null]);
+    t += DT;
+  }
+  assert.ok(sawRival, 'rival takes kicks too');
+  assert.equal(m.pen.done, true, 'shootout ends');
+  assert.ok(m.pen.winner === 0 || m.pen.winner === 1, 'has a winner');
+  assert.ok(Math.min(m.pen.kicks[0].length, m.pen.kicks[1].length) >= 3, 'at least three kicks each');
+  assert.ok(m.pen.kicks[0].length >= m.pen.kicks[1].length, 'player kicks first');
+  assert.equal(m.teams[0].score, m.pen.score[0]);
+  assert.equal(m.teams[1].score, m.pen.score[1]);
+  assert.ok(m.events.some((e) => e.type === 'pen-done') || m.pen.sentDone, 'done event');
+});
+
+test('practice: free kick practice sets a wall, shoots and resets to a new spot', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, mode: 'freekick', humanTeams: [true, false], rng: makeRng(72) });
+  assert.ok(m.fk, 'free kick state');
+  const spot = m.fk.spot;
+  assert.ok(spot.z > 9 && spot.z < 17, 'spot is 18 to 24 m from goal');
+  const wall = [m.teams[1].players[1], m.teams[1].players[2], m.teams[1].players[3]];
+  for (const w of wall) {
+    const d = Math.hypot(w.x - m.ball.x, w.z - m.ball.z);
+    assert.ok(d > 8.5 && d < 9.8, `wall is about 9 m away (${d.toFixed(2)})`);
+  }
+  assert.equal(m.teams[0].active, 4, 'striker takes it');
+  let t = 0;
+  let shot = false;
+  while (t < 8 && m.fk.shots === 0) {
+    let inp = null;
+    if (m.fk.phase === 'ready') {
+      if (!shot) { inp = { ...emptyState('keyboard'), shoot: true, shootHeld: true, moveX: 0.5, moveY: 0.4 }; shot = true; }
+      else if (m.teams[0].players[4].charge < 0.7) inp = { ...emptyState('keyboard'), shootHeld: true, moveX: 0.5, moveY: 0.4 };
+      else inp = { ...emptyState('keyboard'), shootReleased: true, moveX: 0.5, moveY: 0.4 };
+    }
+    m.step(DT, [inp, null]);
+    t += DT;
+  }
+  assert.equal(m.fk.shots, 1, 'one shot counted');
+  assert.ok(['goal', 'save', 'miss'].includes(m.fk.result), 'has a result');
+  run(m, 2.0, [null, null]);
+  assert.equal(m.fk.phase, 'ready', 'next free kick is ready');
+  assert.ok(m.fk.spot, 'new spot');
+});
+
+test('practice: free kick helpers pick a spot and count goals', () => {
+  const spot = pickFreeKickSpot(makeRng(73));
+  assert.ok(Math.abs(spot.x) <= 12);
+  assert.ok(spot.z >= PITCH.halfL - 24 && spot.z <= PITCH.halfL - 18);
+  const fk = newFreeKickPractice(makeRng(74));
+  const after = freeKickResult(fk, 'goal');
+  assert.equal(after.shots, 1);
+  assert.equal(after.goals, 1);
+  assert.equal(after.phase, 'result');
+  assert.equal(freeKickResult(after, 'save').goals, 1);
+});
 
 test('season: six clubs, five rounds, every club plays once per round', () => {
   const s = newSeason(0, 'night', makeRng(61));
@@ -779,6 +935,99 @@ test('season: save and load keeps the season', () => {
   assert.equal(loaded.table.length, 6);
   saveSeason(null, storage);
   assert.equal(loadSeason(storage), null);
+});
+
+
+test('squad: new squad has five roles and ratings near the club level', () => {
+  const sq = newSquad(0, makeRng(91));
+  assert.equal(sq.length, 5);
+  assert.deepEqual(sq.map((p) => p.role), ['GK', 'DEF', 'DEF', 'MID', 'FWD']);
+  for (const p of sq) {
+    assert.ok(p.rating >= 45 && p.rating <= 95);
+    assert.ok(p.age >= 19 && p.age <= 32);
+    assert.equal(p.apps, 0);
+  }
+  assert.ok(squadRating(sq) > 70);
+});
+
+test('squad: players grow after a match and scorers grow more', () => {
+  const sq = newSquad(0, makeRng(92)).map((p, i) => ({ ...p, age: i === 4 ? 20 : 29, rating: 80 }));
+  const res = growSquad(sq, { scorers: [{ name: sq[4].name, goals: 2 }], margin: 2 }, makeRng(93));
+  assert.equal(res.squad[4].apps, 1);
+  assert.equal(res.squad[4].goals, 2);
+  assert.ok(res.squad[4].rating > 81, 'young scorer grows a lot');
+  assert.ok(res.squad[0].rating >= 79.9 && res.squad[0].rating <= 81, 'older player grows little');
+  assert.ok(res.gains.length >= 1);
+});
+
+test('squad: transfer market, signing and selling', () => {
+  const sq = newSquad(0, makeRng(94));
+  const market = makeMarket(sq, makeRng(95), 4);
+  assert.equal(market.length, 4);
+  for (const o of market) {
+    assert.ok(o.price >= 8);
+    assert.ok(['GK', 'DEF', 'MID', 'FWD'].includes(o.role));
+    assert.ok(!sq.some((p) => p.name === o.name), 'no player from your squad');
+  }
+  const offer = { id: 0, name: 'Test Star', role: 'FWD', rating: 95, age: 22, price: 60 };
+  const res = signPlayer(sq, offer, 100);
+  assert.ok(res, 'signed');
+  assert.equal(res.budget, 40);
+  assert.equal(res.squad[4].name, 'Test Star');
+  assert.equal(res.sold.role, 'FWD');
+  assert.equal(signPlayer(sq, offer, 10), null, 'not enough money');
+  const sold = sellPlayer(sq, 4, makeRng(96));
+  assert.ok(sold.fee >= 5);
+  assert.equal(sold.squad[4].role, 'FWD');
+  assert.ok(sold.squad[4].age === 18);
+  assert.ok(sold.squad[4].rating < sq[4].rating);
+  assert.ok(playerValue({ rating: 85, age: 21 }) > playerValue({ rating: 85, age: 33 }));
+  assert.ok(prizeMoney(0, 'champion') > prizeMoney(5, 'safe'));
+});
+
+test('season: squad grows each round and the transfer window opens at the end', () => {
+  let s = newSeason(6, 'dawn', makeRng(97));
+  assert.equal(s.squad.length, 5);
+  assert.equal(s.budget, BASE_BUDGET);
+  let res = finishSeasonRound(s, 3, 0, makeRng(98), { scorers: [{ name: s.squad[4].name, goals: 2 }] });
+  s = res.season;
+  assert.equal(s.squad[4].apps, 1);
+  assert.equal(s.squad[4].goals, 2);
+  assert.ok(res.growth.length >= 1, 'growth report');
+  assert.equal(s.window, false);
+  for (let i = 0; i < 4; i++) { res = finishSeasonRound(s, 4, 0, makeRng(99 + i)); s = res.season; }
+  assert.equal(s.done, true);
+  assert.equal(s.window, true);
+  assert.ok(s.budget > BASE_BUDGET, 'prize money added');
+  assert.equal(s.market.length, 4);
+  const before = s.budget;
+  const offer = s.market.find((o) => o.price <= s.budget);
+  const signed = seasonSign(s, offer.id);
+  assert.ok(signed, 'signed a player');
+  assert.equal(signed.budget, before - offer.price);
+  assert.equal(signed.transfers.length, 1);
+  assert.ok(signed.squad.some((p) => p.name === offer.name));
+  const sold = seasonSell(signed, 4, makeRng(104));
+  assert.ok(sold.budget > signed.budget);
+  assert.equal(sold.transfers.length, 2);
+  const next = startNextSeason(sold, makeRng(105));
+  assert.equal(next.seasonNo, 2);
+  assert.equal(next.squad.length, 5);
+  assert.equal(next.budget, sold.budget);
+  assert.equal(next.market, null);
+  assert.equal(next.window, false);
+  assert.ok(seasonBoost({ ...s, squad: s.squad.map((p) => ({ ...p, rating: 95 })) }) > 0, 'strong squad gives a boost');
+});
+
+test('season: old saved seasons get a squad and budget when loaded', () => {
+  const store = { data: {}, getItem(k) { return this.data[k] || null; }, setItem(k, v) { this.data[k] = v; }, removeItem(k) { delete this.data[k]; } };
+  const s = newSeason(0, 'night', makeRng(106));
+  delete s.squad; delete s.budget; delete s.transfers;
+  store.setItem('fcw_season_v1', JSON.stringify(s));
+  const loaded = loadSeason(store);
+  assert.equal(loaded.squad.length, 5);
+  assert.equal(loaded.budget, BASE_BUDGET);
+  assert.deepEqual(loaded.transfers, []);
 });
 
 test('career: league title is counted', () => {

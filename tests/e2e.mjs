@@ -1,4 +1,4 @@
-// End to end tests in a headless browser: solo, gameplay, season, themes, cup, gamepad, local 2P, touch, online, quick match.
+// End to end tests in a headless browser: solo, gameplay, season, themes, skills, practice, cup, gamepad, local 2P, touch, online, quick match.
 // Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -341,12 +341,18 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   };
   await winRound(3);
   assert.ok((await page.locator('#result-title').textContent()).includes('ROUND 1'), 'round 1 done title');
+  const growthNote = await page.locator('#result-note').textContent();
+  assert.ok(growthNote.includes('is now'), 'result shows player growth');
   await page.click('#btn-rematch');
   await page.waitForTimeout(400);
   s = await page.evaluate(() => window.__fcw.season);
   assert.equal(s.round, 1);
   assert.equal(s.table.find((r) => r.club === 6).pts, 3, 'three points for the win');
   assert.equal(s.table.reduce((n, r) => n + r.played, 0), 6, 'other matches simulated');
+  assert.equal(s.squad.length, 5, 'squad has five players');
+  assert.ok(s.squad.every((p) => p.apps === 1), 'every player has one match');
+  assert.equal(s.squad[4].goals, 3, 'striker scored three goals');
+  assert.equal(await page.locator('.squad-row').count(), 5, 'squad rows on screen');
 
   for (let r = 0; r < 4; r++) {
     await winRound(4);
@@ -362,6 +368,19 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   const bodyText = await page.locator('#season-body').textContent();
   assert.ok(bodyText.includes('CHAMPIONS'), 'champions panel');
   assert.ok(bodyText.includes('Night League'), 'promotion note');
+  assert.equal(s.window, true, 'transfer window is open');
+  assert.equal(s.market.length, 4, 'four transfer targets');
+  assert.ok(s.budget > 120, 'prize money added to the budget');
+  assert.equal(await page.locator('[data-sign]').count(), 4, 'sign buttons on screen');
+  const offer = s.market.find((o) => o.price <= s.budget);
+  const budgetBefore = s.budget;
+  await page.click(`[data-sign="${offer.id}"]`);
+  await page.waitForTimeout(300);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.budget, budgetBefore - offer.price, 'budget goes down after signing');
+  assert.equal(s.transfers.length, 1, 'transfer recorded');
+  assert.ok(s.squad.some((p) => p.name === offer.name), 'new player is in the squad');
+  const signedName = offer.name;
 
   await page.click('#btn-season-next');
   await page.waitForTimeout(400);
@@ -370,6 +389,8 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   assert.equal(s.seasonNo, 2);
   assert.equal(s.done, false);
   assert.equal(s.teams.length, 6);
+  assert.ok(s.squad.some((p) => p.name === signedName), 'squad carries to the next season');
+  assert.equal(s.budget, budgetBefore - offer.price, 'budget carries to the next season');
   const career = await page.evaluate(() => window.__fcw.career);
   assert.ok(career.titles >= 1, 'career title counted');
   assert.ok(career.matches >= 5, 'five season matches recorded');
@@ -419,6 +440,174 @@ if (!ONLY || ONLY === 'themes') await step('themes: day and rain stadiums, knee 
   await page.waitForTimeout(500);
   s = await snap(page);
   assert.equal(s.theme, 'rain', 'match uses the rain stadium');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+
+// ============================================================
+// 1a4. SKILLS: stepover, filtered pass and volley
+// ============================================================
+if (!ONLY || ONLY === 'skills') await step('skills: stepover beats a defender, filtered pass, volley', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  await sim(page, 2.5);
+  await page.waitForTimeout(700);
+  const hintText = await page.locator('#hints').textContent();
+  assert.ok(hintText.includes('SKILL'), 'hint bar shows SKILL');
+
+  // stepover
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const p = m.teams[0].players[4];
+    m.teams[0].active = 4; m.carrier = p; p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.state = 'idle'; p.skillCd = 0;
+    m.ball.x = 0; m.ball.z = 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+    const o = m.teams[1].players[2]; o.x = 0.5; o.z = 1.2; o.vx = 0; o.vz = 0; o.state = 'idle';
+  });
+  await page.keyboard.down('KeyC');
+  await page.waitForTimeout(140);
+  await page.keyboard.up('KeyC');
+  await page.waitForFunction(() => window.__fcw.snapshot().stats[0].skills >= 1, null, { timeout: 8000 });
+  let s = await snap(page);
+  assert.equal(s.stats[0].skills, 1, 'stepover counted');
+  assert.equal(s.players[1][2].state, 'stunned', 'defender is beaten');
+
+  // volley
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0;
+    const p = m.teams[0].players[4];
+    m.carrier = null; p.x = 0; p.z = 24; p.vx = 0; p.vz = 0; p.state = 'idle'; p.kickCd = 0;
+    m.ball.x = 0.3; m.ball.z = 24.6; m.ball.y = 1.2; m.ball.vx = 0; m.ball.vy = 1.5; m.ball.vz = 2;
+    m.teams[1].players[0].x = 2; m.teams[1].players[0].z = -32.5;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  });
+  await page.keyboard.down('KeyK');
+  await page.waitForTimeout(120);
+  await page.keyboard.up('KeyK');
+  await page.waitForFunction(() => window.__fcw.snapshot().stats[0].volleys >= 1, null, { timeout: 8000 });
+  s = await snap(page);
+  assert.equal(s.stats[0].volleys, 1, 'volley counted');
+  assert.ok(Math.abs(s.ball.vz) > 12, 'ball flies at goal');
+
+  // filtered pass
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0; m.carrier = null;
+    const p = m.teams[0].players[3];
+    p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.state = 'idle';
+    const f = m.teams[0].players[4]; f.x = 0; f.z = 12; f.vx = 0; f.vz = 0;
+    m.teams[0].players[1].x = -10; m.teams[0].players[1].z = 0; m.teams[0].players[2].x = 10; m.teams[0].players[2].z = 0;
+    for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; }
+    m.carrier = p; m.teams[0].active = 3; m.ball.x = 0; m.ball.z = 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  });
+  await page.keyboard.down('KeyL');
+  await page.waitForTimeout(120);
+  await page.keyboard.up('KeyL');
+  await page.waitForFunction(() => window.__fcw.snapshot().stats[0].through >= 1, null, { timeout: 8000 });
+  s = await snap(page);
+  assert.equal(s.stats[0].through, 1, 'filtered pass counted');
+  assert.ok(Math.hypot(s.ball.vx, s.ball.vz) > 18, 'filtered pass is fast');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+// ============================================================
+// 1a5. PRACTICE: penalty shootout and free kick practice
+// ============================================================
+if (!ONLY || ONLY === 'practice') await step('practice: penalty shootout to a winner, free kick practice resets', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="practice"]');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#screen-practice').isVisible(), true, 'practice screen visible');
+  assert.equal(await page.locator('#btn-penalty-start').count(), 1, 'penalty button');
+  assert.equal(await page.locator('#btn-freekick-start').count(), 1, 'free kick button');
+  assert.equal(await page.locator('.skill-row').count(), 3, 'three skill tips');
+
+  await page.click('#btn-penalty-start');
+  await page.waitForTimeout(500);
+  let s = await snap(page);
+  assert.equal(s.mode, 'penalty', 'penalty mode');
+  assert.ok(s.pen, 'shootout state');
+  assert.equal(s.pen.turn, 0, 'player kicks first');
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('PENALTIES'), 'hud shows penalties');
+  await page.keyboard.down('KeyK');
+  await page.waitForFunction(() => window.__fcw.match.pen && window.__fcw.match.pen.charging === true, null, { timeout: 8000 });
+  await page.waitForTimeout(350);
+  await page.keyboard.up('KeyK');
+  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[0].length >= 1, null, { timeout: 15000 });
+  s = await snap(page);
+  assert.ok(['goal', 'save', 'miss'].includes(s.pen.kicks[0][0]), 'first kick has a result');
+  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[1].length >= 1, null, { timeout: 20000 });
+  s = await snap(page);
+  assert.ok(['goal', 'save', 'miss'].includes(s.pen.kicks[1][0]), 'rival kick has a result');
+
+  // finish the shootout with simulated kicks
+  await page.evaluate(() => {
+    const f = window.__fcw;
+    let guard = 0;
+    while (!f.snapshot().pen.done && guard++ < 90) {
+      const pen = f.snapshot().pen;
+      if (pen.phase === 'ready' && pen.turn === 0) {
+        f.simulate(0.05, [{ moveX: 0.7, moveY: 0, shoot: true, shootHeld: true }, null]);
+        f.simulate(0.45, [{ moveX: 0.7, moveY: 0, shootHeld: true }, null]);
+        f.simulate(0.05, [{ moveX: 0.7, moveY: 0, shootReleased: true }, null]);
+      } else {
+        f.simulate(0.5);
+      }
+    }
+    f.simulate(2.5);
+  });
+  await page.waitForFunction(() => !document.getElementById('screen-result').classList.contains('hidden'), null, { timeout: 15000 });
+  const title = await page.locator('#result-title').textContent();
+  assert.ok(title === 'YOU WIN!' || title === 'YOU LOSE!', 'shootout result title');
+  assert.equal(await page.locator('#btn-rematch').textContent(), 'NEW SHOOTOUT', 'new shootout button');
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(500);
+  s = await snap(page);
+  assert.equal(s.pen.kicks[0].length, 0, 'new shootout starts fresh');
+  assert.equal(s.pen.score[0], 0, 'score reset');
+
+  // free kicks
+  await page.evaluate(() => window.__fcw.app.quitToMenu());
+  await page.waitForTimeout(500);
+  await page.click('[data-action="practice"]');
+  await page.waitForTimeout(300);
+  await page.click('#btn-freekick-start');
+  await page.waitForTimeout(600);
+  s = await snap(page);
+  assert.equal(s.mode, 'freekick', 'free kick mode');
+  assert.ok(s.fk, 'free kick state');
+  assert.equal(s.fk.shots, 0, 'no shots yet');
+  const wall = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return [1, 2, 3].map((i) => {
+      const p = m.teams[1].players[i];
+      return Math.hypot(p.x - m.ball.x, p.z - m.ball.z);
+    });
+  });
+  for (const d of wall) assert.ok(d > 8.5 && d < 9.8, 'wall is about 9 m from the ball');
+  await page.keyboard.down('KeyK');
+  await page.waitForFunction(() => window.__fcw.match.fk && window.__fcw.match.teams[0].players[4].charging === true, null, { timeout: 8000 });
+  await page.waitForTimeout(350);
+  await page.keyboard.up('KeyK');
+  await page.waitForFunction(() => window.__fcw.snapshot().fk.shots >= 1, null, { timeout: 15000 });
+  s = await snap(page);
+  assert.ok(['goal', 'save', 'miss'].includes(s.fk.result), 'free kick has a result');
+  await page.waitForFunction(() => { const f = window.__fcw.snapshot().fk; return f.shots === 1 && f.phase === 'ready'; }, null, { timeout: 15000 });
+  s = await snap(page);
+  assert.equal(s.fk.phase, 'ready', 'next free kick is ready');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }

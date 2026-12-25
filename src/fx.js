@@ -115,6 +115,14 @@ export function createFx(scene) {
         p.sp.visible = true;
       }
     },
+    clear() {
+      for (const p of parts) p.life = 0;
+      confetti.visible = false;
+      for (const p of sparkParts) p.active = false;
+      sparkQueue.length = 0;
+      sparks.visible = false;
+      for (const p of puffs) p.sp.visible = false;
+    },
     update(dt) {
       if (confetti.visible) {
         confTime += dt;

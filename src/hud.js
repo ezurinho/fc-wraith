@@ -2,6 +2,7 @@
 import { PITCH, CLUBS, ROLES } from './config.js';
 import { crestSvg } from './crests.js';
 import { formatClock } from './utils.js';
+import { penaltyKickNumber } from './practice.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -64,10 +65,19 @@ export class Hud {
     const [h, a] = match.teams;
     if (this.scoreHome.textContent !== String(h.score)) this.scoreHome.textContent = String(h.score);
     if (this.scoreAway.textContent !== String(a.score)) this.scoreAway.textContent = String(a.score);
-    const halfEnd = match.half === 1 ? match.totalSeconds / 2 : match.totalSeconds;
-    const left = Math.max(0, halfEnd - match.time);
-    this.timeEl.textContent = formatClock(left);
-    this.halfEl.textContent = match.half === 1 ? '1ST HALF' : '2ND HALF';
+    if (match.mode === 'penalty' && match.pen) {
+      const pen = match.pen;
+      this.timeEl.textContent = 'PENS';
+      this.halfEl.textContent = pen.done ? 'FULL TIME' : pen.sudden ? 'SUDDEN DEATH' : `KICK ${penaltyKickNumber(pen)}/5`;
+    } else if (match.mode === 'freekick' && match.fk) {
+      this.timeEl.textContent = `${match.fk.goals}/${match.fk.shots}`;
+      this.halfEl.textContent = 'FREE KICKS';
+    } else {
+      const halfEnd = match.half === 1 ? match.totalSeconds / 2 : match.totalSeconds;
+      const left = Math.max(0, halfEnd - match.time);
+      this.timeEl.textContent = formatClock(left);
+      this.halfEl.textContent = match.half === 1 ? '1ST HALF' : '2ND HALF';
+    }
 
     // player card: show the human team's active player (team 0 first)
     const team = match.teams[teamIndex] || match.teams[0];
@@ -150,6 +160,8 @@ export class Hud {
       ['SHOTS', h.stats.shots, a.stats.shots],
       ['ON TARGET', h.stats.onTarget, a.stats.onTarget],
       ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0],
+      ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0],
+      ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0],
       ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0],
     ];
     return `<div class="ht-stats">${rows.map(([l, x, y]) => `<div class="ht-row"><b>${x}</b><span>${l}</span><b>${y}</b></div>`).join('')}</div>`;
@@ -289,7 +301,7 @@ export class Hud {
 export function hintHtml(glyphs, label = '', cls = '', keys = null) {
   const all = [
     ['move', 'MOVE', glyphs.move], ['pass', 'PASS', glyphs.pass], ['shoot', 'SHOOT', glyphs.shoot], ['through', 'THRU', glyphs.through],
-    ['tackle', 'SLIDE', glyphs.tackle], ['switch', 'SWAP', glyphs.switch], ['sprint', 'RUN', glyphs.sprint],
+    ['skill', 'SKILL', glyphs.skill], ['tackle', 'SLIDE', glyphs.tackle], ['switch', 'SWAP', glyphs.switch], ['sprint', 'RUN', glyphs.sprint],
   ];
   const items = keys ? all.filter((x) => keys.includes(x[0])) : all;
   return items.map(([key, a, k]) => `<span class="hint ${cls}${key === 'tackle' ? ' hint-tackle' : ''}">${label ? `<b style="color:var(--lime);font-family:var(--font-d);font-style:italic">${label}</b>` : ''}<kbd>${k}</kbd><span class="hint-label">${a}</span></span>`).join('');

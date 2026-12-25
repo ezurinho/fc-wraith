@@ -216,6 +216,107 @@ await page.evaluate(() => {
 await page.waitForTimeout(800);
 await shot(page, out, '25-knee-slide.png');
 
+// 15. practice screen (v1.4)
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(700);
+await page.click('[data-action="practice"]');
+await waitScreen('screen-practice');
+await page.click('#practice-theme-row .pill[data-theme="night"]');
+await page.waitForTimeout(400);
+await shot(page, out, '26-practice.png');
+
+// 16. penalty shootout (v1.4)
+await page.click('#btn-penalty-start');
+await page.waitForTimeout(1300);
+await shot(page, out, '27-penalty.png');
+
+// 17. free kick practice (v1.4)
+await page.evaluate(() => window.__fcw.app.quitToMenu());
+await page.waitForTimeout(700);
+await page.click('[data-action="practice"]');
+await waitScreen('screen-practice');
+await page.waitForTimeout(300);
+await page.click('#btn-freekick-start');
+await page.waitForTimeout(1300);
+await shot(page, out, '28-freekick.png');
+
+// 18. skills: stepover and volley (v1.4)
+await page.evaluate(() => window.__fcw.app.quitToMenu());
+await page.waitForTimeout(700);
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.waitForTimeout(900);
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  const p = m.teams[0].players[4];
+  m.teams[0].active = 4; m.carrier = p; p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.state = 'idle'; p.skillCd = 0;
+  m.ball.x = 0; m.ball.z = 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  const o = m.teams[1].players[2]; o.x = 0.5; o.z = 1.2; o.vx = 0; o.vz = 0; o.state = 'idle';
+  window.__fcw.photo([-4.4, 2.0, -3.4], [0, 0.8, 0.5]);
+});
+await page.waitForTimeout(400);
+await page.keyboard.down('KeyC');
+await page.waitForTimeout(140);
+await page.keyboard.up('KeyC');
+await shot(page, out, '30-stepover.png');
+await page.evaluate(() => window.__fcw.photo(null));
+await page.waitForTimeout(700);
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  m.phase = 'play'; m.phaseTime = 0; m.carrier = null;
+  const p = m.teams[0].players[4];
+  p.x = 0; p.z = 20; p.vx = 0; p.vz = 0; p.state = 'idle'; p.kickCd = 0;
+  m.teams[1].players[0].x = 2; m.teams[1].players[0].z = -32.5;
+  for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  window.__fcw.photo([-5.2, 2.3, 15.6], [0, 1.0, 21.2]);
+});
+await page.waitForTimeout(400);
+await page.evaluate(() => {
+  const m = window.__fcw.match;
+  m.ball.x = 0.3; m.ball.z = 20.6; m.ball.y = 2.0; m.ball.vx = 0; m.ball.vy = 3.5; m.ball.vz = 1;
+});
+await page.keyboard.down('KeyK');
+await page.waitForFunction(() => window.__fcw.match.teams[0].players[4].state === 'volley', null, { timeout: 6000 });
+await page.keyboard.up('KeyK');
+await page.waitForTimeout(40);
+await shot(page, out, '31-volley.png');
+await page.evaluate(() => window.__fcw.photo(null));
+
+// 19. season transfers (v1.4)
+await page.evaluate(() => window.__fcw.app.quitToMenu());
+await page.waitForTimeout(700);
+await page.click('[data-action="season"]');
+await waitScreen('screen-season');
+if (!(await page.locator('#season-league-tabs').count())) {
+  await page.click('#btn-season-new');
+  await page.waitForTimeout(500);
+}
+await page.click('#season-league-tabs .pill[data-league="dawn"]');
+await page.waitForTimeout(300);
+await page.click('#season-grid .team-card[data-team="6"]');
+await page.waitForTimeout(250);
+await page.click('#season-div-row .pill[data-div="dawn"]');
+await page.waitForTimeout(250);
+await page.click('#btn-season-start');
+await page.waitForTimeout(500);
+for (let r = 0; r < 5; r++) {
+  await page.click('#btn-season-play');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.__fcw.simulate(2.5));
+  await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await page.evaluate(() => window.__fcw.simulate(0.2));
+  await page.waitForTimeout(400);
+  await page.click('#btn-rematch');
+  await waitScreen('screen-season');
+  await page.waitForTimeout(300);
+}
+await page.waitForTimeout(300);
+await shot(page, out, '29-transfers.png');
+
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();
 await srv.close();

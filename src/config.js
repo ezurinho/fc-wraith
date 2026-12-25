@@ -1,6 +1,6 @@
 // FC Wraith - game settings and data. All words are simple English.
 
-export const VERSION = '1.3.0';
+export const VERSION = '1.4.0';
 
 export const PITCH = {
   halfW: 22,
@@ -240,6 +240,9 @@ export const HUMAN = {
   tackleSpeed: 11.5,
   tackleCooldown: 0.85,
   switchCooldown: 0.25,
+  skillTime: 0.34,
+  skillSpeed: 9.8,
+  skillCooldown: 1.1,
 };
 
 export const COMMENTARY = {
@@ -261,6 +264,9 @@ export const COMMENTARY = {
   gkRush: ['The keeper comes out!', 'Keeper off his line!', 'The keeper is quick off his line.'],
   tired: ['He is out of breath.', 'Legs are heavy now.', 'He needs a breather.'],
   ticker: ['The crowd is loud tonight.', 'Both teams want this one.', 'End to end stuff.', 'The pace is high.', 'You can feel the tension.'],
+  skill: ['Stepover! He is past his man!', 'What a feint!', 'Quick feet! The defender is lost!', 'A little skill and he is free!'],
+  filtered: ['Filtered pass!', 'Split the defence!', 'Threaded through the gap!', 'What a ball!'],
+  volley: ['What a volley!', 'First time! He hits it on the volley!', 'Volley! That is a strike!', 'Out of the air!'],
 };
 
 export const TEAM_NAMES = ['HOME', 'AWAY'];

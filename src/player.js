@@ -257,6 +257,32 @@ export function animatePlayer(p, dt) {
     shR = -0.2 * down;
     elL = 0.5; elR = 0.5;
     lean = 0.1;
+  } else if (st === 'skill') {
+    const k = clamp(t / 0.34, 0, 1);
+    const sw = Math.sin(k * Math.PI);
+    bodyRotZ = 0.22 * sw;
+    lean = 0.12 + 0.1 * sw;
+    twist = -0.5 * sw;
+    hipR = 0.55 * sw; kneeR = 0.9 * sw;
+    hipL = -0.35 * sw; kneeL = 0.25;
+    shL = -0.9 * sw; shR = 0.8 * sw;
+    elL = 0.6; elR = 0.6;
+    armOutL = 0.5 * sw; armOutR = 0.5 * sw;
+    bob = 0.04 * sw;
+  } else if (st === 'volley') {
+    const k = clamp(t / 0.42, 0, 1);
+    const wind = smoothstep(0, 0.3, k);
+    const hit = smoothstep(0.3, 0.75, k);
+    bodyRotZ = -0.35 * hit;
+    lean = -0.18 * hit;
+    twist = -0.5 + 0.9 * hit;
+    hipR = lerp(-0.8 * wind, 1.75, hit);
+    kneeR = lerp(1.1 * wind, 0.12, hit);
+    hipL = -0.3 * hit; kneeL = 0.35;
+    shL = -1.2 * hit; shR = 0.9 * hit;
+    elL = 0.4; elR = 0.4;
+    armOutL = 0.6 * hit; armOutR = 0.6 * hit;
+    bob = 0.08 * hit;
   } else if (st === 'knees') {
     const k = clamp(t / 0.35, 0, 1);
     const down = smoothstep(0, 0.3, k);

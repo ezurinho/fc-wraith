@@ -59,6 +59,7 @@
       <div class="touch-ui" id="touch-ui">
         <div class="stick-zone" id="stick-zone"><div class="stick-base"><div class="stick-knob" id="stick-knob"></div></div></div>
         <div class="touch-btns">
+          <button class="tbtn t-skill" data-touch="skill">SKILL</button>
           <button class="tbtn t-swap" data-touch="switch">SWAP</button>
           <button class="tbtn t-thru" data-touch="through">THRU</button>
           <button class="tbtn t-slide" data-touch="tackle">SLIDE</button>
@@ -73,7 +74,7 @@
       <div class="menu-left">
         <div class="brand-row">
           <span class="brand-mark">FCW</span>
-          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.3.0</b></span>
+          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.4.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
@@ -111,8 +112,13 @@
             <span class="mb-text"><span class="mb-title">CAREER</span><span class="mb-sub">Your record, cups and top scorer</span></span>
             <span class="mb-arrow">→</span>
           </button>
-          <button class="menu-btn" data-action="controls">
+          <button class="menu-btn" data-action="practice">
             <span class="mb-num">07</span>
+            <span class="mb-text"><span class="mb-title">PRACTICE</span><span class="mb-sub">Penalties, free kicks and skills</span></span>
+            <span class="mb-arrow">→</span>
+          </button>
+          <button class="menu-btn" data-action="controls">
+            <span class="mb-num">08</span>
             <span class="mb-text"><span class="mb-title">CONTROLS</span><span class="mb-sub">Keys, gamepad and touch</span></span>
             <span class="mb-arrow">→</span>
           </button>
@@ -169,6 +175,21 @@
         <div class="select-step" id="season-step">6 CLUBS · 5 ROUNDS</div>
       </div>
       <div class="select-body" id="season-body">
+        <!-- filled by menu.js -->
+      </div>
+    </section>
+
+    <!-- ============ PRACTICE ============ -->
+    <section id="screen-practice" class="screen hidden">
+      <div class="select-head">
+        <button class="btn-ghost" id="btn-practice-back">← BACK</button>
+        <div class="select-title">
+          <div class="kicker">PRACTICE</div>
+          <h2>EXTRA TIME</h2>
+        </div>
+        <div class="select-step" id="practice-step">PENALTIES · FREE KICKS · SKILLS</div>
+      </div>
+      <div class="select-body" id="practice-body">
         <!-- filled by menu.js -->
       </div>
     </section>

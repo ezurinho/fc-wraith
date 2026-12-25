@@ -4,7 +4,7 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 6): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 7): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![FC Wraith](docs/renders/01-menu.png)
 
@@ -18,13 +18,15 @@ How it grew (stage 1 to 6): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 - **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
 - **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
 - **Fouls and free kicks**: a late slide that hits a player away from the ball is a foul. The ref blows the whistle, the crowd boos, and the other team gets a free kick.
-- **Five ways to play**:
+- **Seven ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
-  - **League season**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. The table updates after every round and the other matches are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your season is saved in the browser.
+  - **League season**: pick a club and play a 5-round league with 6 clubs. Win for 3 points, draw for 1. The table updates after every round and the other matches are played at the same time. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your squad grows after every match: young players and scorers grow more. At the end of the season you get prize money and a transfer window: sign new players and sell players to make money. Your season is saved in the browser.
   - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
   - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
-- **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches.
+  - **Practice**: a penalty shootout (best of five, then sudden death) and free kick practice (a wall of three, a new spot every time).
+- **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
+- **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches. In the league season your squad has five players with rating, age, goals and matches. Players grow after every match and you sign and sell players in the transfer window.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
 - **Twelve clubs in two leagues** (Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
@@ -40,14 +42,15 @@ How it grew (stage 1 to 6): **https://fc-wraith.ezurinho.workers.dev/evolution.h
 | Move | W A S D | Arrow keys | Left stick | Left stick |
 | Pass | Space or J | , | A / ✕ | PASS |
 | Shoot (hold for power) | K | . | B / ○ | SHOOT |
-| Through ball | L or E | / | Y / △ | THRU |
+| Through ball (filtered pass) | L or E | / | Y / △ | THRU |
+| Skill move (stepover) | C or V | M | R3 | SKILL |
 | Cross (with ball) | X or F | ; | X / □ | SLIDE (turns into CROSS) |
 | Slide tackle (no ball) | X or F | ; | X / □ | SLIDE |
 | Switch player | Q or Tab | ' | LB / RB (L1 / R1) | SWAP |
 | Sprint (uses stamina) | Left Shift | Right Shift | RT / R2 | (auto) |
 | Pause | Esc or P | — | Start / Options | II button |
 
-Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. With the ball, press X to cross into the box and your striker runs to meet it. On defense, press SLIDE to lunge at the ball. Hit the player and not the ball and the ref gives a free kick. Sprint is fast, but watch the blue stamina bar.
+Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. With the ball, press X to cross into the box and your striker runs to meet it. Press SKILL with the ball to feint past a close defender. Press THRU to thread a fast filtered pass through an open gap. Press SHOOT when a high ball drops near you to hit a volley. On defense, press SLIDE to lunge at the ball. Hit the player and not the ball and the ref gives a free kick. Sprint is fast, but watch the blue stamina bar.
 
 ## Screens
 
@@ -79,6 +82,18 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Knee slide](docs/renders/25-knee-slide.png) | ![Online 1v1](docs/renders/15-online.png) |
 
+| Practice | Penalties |
+|---|---|
+| ![Practice](docs/renders/26-practice.png) | ![Penalties](docs/renders/27-penalty.png) |
+
+| Free kicks | Transfers |
+|---|---|
+| ![Free kicks](docs/renders/28-freekick.png) | ![Transfers](docs/renders/29-transfers.png) |
+
+| Stepover | Volley |
+|---|---|
+| ![Stepover](docs/renders/30-stepover.png) | ![Volley](docs/renders/31-volley.png) |
+
 ## Play online
 
 1. Click **ONLINE 1v1** and type your name. It shows on the board.
@@ -108,12 +123,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, season, themes, cup, gamepad, local 2P, touch, online, quick match
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, cup, gamepad, local 2P, touch, online, quick match
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online` or `ONLY=quick`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=online` or `ONLY=quick`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -156,7 +171,9 @@ src/
   menu.js           main menu, team select, pause, result
   net.js            online client, interpolation, room lobby
   cup.js            cup run: draw, rounds, AI results, penalties
-  season.js         league season: fixtures, table, promotion and relegation
+  season.js         league season: fixtures, table, promotion, relegation, transfers
+  squad.js          squad, player growth, transfer market and prize money
+  practice.js       penalty shootout and free kick practice logic
   career.js         career stats saved in the browser
   config.js         clubs, leagues, difficulty, lengths, constants
   crests.js         club crests as SVG
@@ -165,7 +182,7 @@ src/
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.3)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.4)
 ```
 
 ## License

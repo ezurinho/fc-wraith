@@ -70,6 +70,16 @@ The game got a real league, more stadium moods and a busier online world.
 - Online Ranking: type your name and the winner of each online match goes on the board. The Board Durable Object keeps the top 50 players.
 - Career screen now counts league titles too.
 
+## Stage 7 (v1.4) — The skills
+
+The players got new moves, the game got a practice room, and the league became a real career.
+
+- Stepover: press SKILL with the ball to feint past a close rival. Nearby defenders are left behind for a moment. AI players use it too.
+- Filtered pass: press THRU and, if the lane is open, the ball is threaded fast through the gap between defenders. New THROUGH BALLS and VOLLEYS rows in the stats.
+- Volley: press SHOOT when a high ball drops near you to hit it first time out of the air. AI players volley too.
+- Practice room: a penalty shootout (best of five, then sudden death, with the rival taking kicks too) and free kick practice (a wall of three, a new spot every time, goals and shots on the clock).
+- Career season: your squad has five players with rating, age, goals and matches. Players grow after every match, young players and scorers grow more. At the end of the season you get prize money and a transfer window to sign and sell players. Your squad rating gives a small speed and accuracy boost on the pitch.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

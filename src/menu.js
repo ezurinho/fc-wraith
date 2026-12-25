@@ -4,6 +4,7 @@ import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
 import { DIVISIONS, sortTable, playerFixture } from './season.js';
+import { squadRating, playerValue } from './squad.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,7 +56,8 @@ export function controlsHtml() {
       ${row('Move', 'W A S D')}
       ${row('Pass', 'SPACE / J')}
       ${row('Shoot (hold)', 'K')}
-      ${row('Through ball', 'L / E')}
+      ${row('Through ball (filtered)', 'L / E')}
+      ${row('Skill move (stepover)', 'C / V')}
       ${row('Cross (with ball)', 'X / F')}
       ${row('Slide tackle (no ball)', 'X / F')}
       ${row('Switch player', 'Q / TAB')}
@@ -67,7 +69,8 @@ export function controlsHtml() {
       ${row('Move', 'LEFT STICK')}
       ${row('Pass', 'A / ✕')}
       ${row('Shoot (hold)', 'B / ○')}
-      ${row('Through ball', 'Y / △')}
+      ${row('Through ball (filtered)', 'Y / △')}
+      ${row('Skill move (stepover)', 'R3')}
       ${row('Cross (with ball)', 'X / □')}
       ${row('Slide tackle (no ball)', 'X / □')}
       ${row('Switch player', 'LB RB / L1 R1')}
@@ -80,10 +83,11 @@ export function controlsHtml() {
       ${row('P2 pass', ',')}
       ${row('P2 shoot', '.')}
       ${row('P2 through', '/')}
+      ${row('P2 skill', 'M')}
       ${row('P2 slide', ';')}
       ${row('P2 switch', "'")}
       ${row('P2 sprint', 'R-SHIFT')}
-      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
+      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
     </div>`;
 }
 
@@ -98,6 +102,7 @@ export function initMenu(app) {
       app.audio.uiBig();
       const action = btn.dataset.action;
       if (action === 'solo') app.openSelect('solo');
+      else if (action === 'practice') app.openPractice();
       else if (action === 'season') app.openSeason();
       else if (action === 'cup') app.openCup();
       else if (action === 'local') app.openSelect('local');
@@ -128,6 +133,10 @@ export function initMenu(app) {
     app.goMenu();
   });
   $('btn-season-back').addEventListener('click', () => {
+    app.audio.ui();
+    app.goMenu();
+  });
+  $('btn-practice-back').addEventListener('click', () => {
     app.audio.ui();
     app.goMenu();
   });
@@ -382,6 +391,8 @@ export function showResult(app, info = {}) {
     ['SAVES', h.stats.saves, a.stats.saves, h.stats.saves, a.stats.saves],
     ['TACKLES', h.stats.tackles, a.stats.tackles, h.stats.tackles, a.stats.tackles],
     ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0, h.stats.crosses || 0, a.stats.crosses || 0],
+    ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0, h.stats.through || 0, a.stats.through || 0],
+    ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0, h.stats.volleys || 0, a.stats.volleys || 0],
     ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0, h.stats.fouls || 0, a.stats.fouls || 0],
   ];
   $('result-stats').innerHTML = rows.map(([label, l, r, ln, rn]) => {
@@ -389,6 +400,7 @@ export function showResult(app, info = {}) {
     const lp = Math.round((Number(ln) / total) * 100);
     return `<div class="rstat"><b>${l}</b><span class="rbar"><i style="width:${lp}%"></i></span><span class="rl">${label}</span><span class="rbar r"><i style="width:${100 - lp}%"></i></span><b>${r}</b></div>`;
   }).join('');
+  $('result-stats').classList.toggle('hidden', !!info.hideStats);
   $('result-note').textContent = info.note || '';
   $('btn-rematch').textContent = info.primaryLabel || 'REMATCH';
   $('btn-rematch').disabled = !!info.rematchDisabled;
@@ -535,7 +547,7 @@ export function renderSeason(app) {
       </div>
       <div class="panel">
         <div class="panel-title">HOW IT WORKS <small>Five rounds, one table</small></div>
-        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your season is saved in the browser.</p>
+        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your players grow after every match, and at the end of the season you get a budget to sign new players. Your season is saved in the browser.</p>
         <div class="panel-title">DIVISION</div>
         <div class="opt-row" id="season-div-row">${DIVISIONS.map((d) => `<button class="pill ${d.id === div ? 'sel' : ''}" data-div="${d.id}" type="button">${d.name}</button>`).join('')}</div>
         <div class="opt-blurb">${divInfo.blurb}</div>
@@ -629,13 +641,35 @@ export function renderSeason(app) {
       </div>
     </div>`;
   }
+  const squad = s.squad || [];
+  const squadRows = squad.map((p, i) => `<div class="squad-row">
+      <span class="sq-role">${p.role}</span>
+      <span class="sq-name">${p.name}</span>
+      <span class="sq-meta">${p.age}y · ${p.goals}G · ${p.apps}P</span>
+      <span class="sq-rating">${Math.round(p.rating)}</span>
+      ${s.done ? `<button class="sq-btn" data-sell="${i}" type="button">SELL ${playerValue(p)}</button>` : ''}
+    </div>`).join('');
+  const market = s.market || [];
+  const marketHtml = s.done && market.length ? `<div class="panel">
+      <div class="panel-title">TRANSFERS <small>Budget ${s.budget ?? 0}</small></div>
+      <p class="online-note">Sign a player and he takes the place of the weakest player in the same role. Sell a player to make money and bring in a young kid from the academy.</p>
+      <div class="market-list">${market.map((o) => `<div class="market-row">
+        <span class="sq-role">${o.role}</span>
+        <span class="sq-name">${o.name}</span>
+        <span class="sq-meta">${o.age}y</span>
+        <span class="sq-rating">${o.rating}</span>
+        <button class="sq-btn buy" data-sign="${o.id}" type="button" ${(s.budget ?? 0) < o.price ? 'disabled' : ''}>SIGN ${o.price}</button>
+      </div>`).join('')}</div>
+    </div>` : '';
   body.innerHTML = `
     <div class="panel">
       <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
       <div class="tbl">${head}${rows}</div>
       <div class="tbl-key"><span><i class="dot top"></i>${s.division === 'dawn' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division === 'night' ? 'Last · goes down' : 'Last place'}</span></div>
+      <div class="panel-title squad-title">SQUAD <small>Rating ${squadRating(squad)} · Budget ${s.budget ?? 0}</small></div>
+      <div class="squad-list">${squadRows}</div>
     </div>
-    ${right}`;
+    <div class="season-right">${right}${marketHtml}</div>`;
   bindTheme(body, app, () => renderSeason(app));
   const newBtn = $('btn-season-new');
   if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonSeason(); });
@@ -643,6 +677,64 @@ export function renderSeason(app) {
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startSeasonMatch(); });
   const nextBtn = $('btn-season-next');
   if (nextBtn) nextBtn.addEventListener('click', () => { app.audio.uiBig(); app.nextSeason(); });
+  body.querySelectorAll('[data-sign]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.seasonSign(Number(el.dataset.sign)); });
+  });
+  body.querySelectorAll('[data-sell]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.seasonSell(Number(el.dataset.sell)); });
+  });
+}
+
+
+// ---------- practice ----------
+export function renderPractice(app) {
+  const body = $('practice-body');
+  const sel = app.selection;
+  const home = CLUBS[sel.home];
+  const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
+  body.className = 'select-body';
+  body.innerHTML = `
+    <div class="panel">
+      <div class="panel-title">PENALTIES <small>Best of five, then sudden death</small></div>
+      <p class="online-note">You take five kicks. Aim with the stick, hold SHOOT to pick the power and release to strike. The keeper guesses a side. If the score is level after five kicks each, it goes to sudden death. The rival takes their kicks too.</p>
+      <div class="cup-next">
+        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(home.crest)}</span><b>${home.short}</b></div>
+        <span class="vs">VS</span>
+        <div class="cup-next-team"><span class="cup-crest big">${crestSvg(CLUBS[sel.away === -1 || sel.away === sel.home ? (sel.home + 1) % CLUBS.length : sel.away].crest)}</span><b>${CLUBS[sel.away === -1 || sel.away === sel.home ? (sel.home + 1) % CLUBS.length : sel.away].short}</b></div>
+      </div>
+      <div class="panel-title">DIFFICULTY</div>
+      <div class="opt-row" id="practice-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
+      <div class="opt-blurb">${diff.blurb}</div>
+      ${themeRow(sel, 'practice-theme-row')}
+      <div class="select-foot">
+        <span class="opt-blurb">Five kicks each</span>
+        <button class="btn-primary" id="btn-penalty-start" type="button">START SHOOTOUT</button>
+      </div>
+    </div>
+    <div class="practice-right">
+      <div class="panel">
+        <div class="panel-title">FREE KICKS <small>Beat the wall and the keeper</small></div>
+        <p class="online-note">A new free kick every time, 18 to 24 metres from goal. A wall of three stands in your way. Aim over or around the wall, bend the ball with left and right, and hold SHOOT for power. The score shows your goals and shots.</p>
+        <div class="select-foot">
+          <span class="opt-blurb">Endless practice</span>
+          <button class="btn-primary" id="btn-freekick-start" type="button">START FREE KICKS</button>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">SKILLS <small>Three new moves</small></div>
+        <div class="skill-list">
+          <div class="skill-row"><b>STEPOVER</b><span><kbd>C</kbd> / <kbd>R3</kbd> / SKILL — with the ball, feint past a close rival and leave him behind.</span></div>
+          <div class="skill-row"><b>FILTERED PASS</b><span><kbd>L</kbd> / <kbd>Y</kbd> / THRU — a fast pass through the gap when the lane is open.</span></div>
+          <div class="skill-row"><b>VOLLEY</b><span><kbd>K</kbd> / <kbd>B</kbd> / SHOOT — hit a high ball first time when it drops near you.</span></div>
+        </div>
+      </div>
+    </div>`;
+  body.querySelectorAll('#practice-diff-row .pill').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderPractice(app); });
+  });
+  bindTheme(body, app, () => renderPractice(app));
+  $('btn-penalty-start').addEventListener('click', () => { app.audio.uiBig(); app.startPenaltyMatch(); });
+  $('btn-freekick-start').addEventListener('click', () => { app.audio.uiBig(); app.startFreekickPractice(); });
 }
 
 // ---------- career ----------

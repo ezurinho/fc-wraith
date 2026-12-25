@@ -71,7 +71,13 @@ export async function newGamePage(browser, url, opts = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  page.on('console', (m) => {
+    if (m.type() !== 'error') return;
+    const text = m.text();
+    // headless Chromium sometimes loses the audio device when two browsers run at once
+    if (text.includes('AudioContext encountered an error from the audio device')) return;
+    errors.push(`console: ${text}`);
+  });
   await page.goto(url + (opts.query || ''), { waitUntil: 'load' });
   await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
   await page.waitForTimeout(opts.settle ?? 1200);

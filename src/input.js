@@ -4,21 +4,21 @@ export const KEYS = {
   p1: {
     up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'],
     pass: ['Space', 'KeyJ'], shoot: ['KeyK'], through: ['KeyL', 'KeyE'],
-    tackle: ['KeyX', 'KeyF'], switch: ['KeyQ', 'Tab'], sprint: ['ShiftLeft'], pause: ['Escape', 'KeyP'],
+    tackle: ['KeyX', 'KeyF'], switch: ['KeyQ', 'Tab'], sprint: ['ShiftLeft'], skill: ['KeyC', 'KeyV'], pause: ['Escape', 'KeyP'],
   },
   p2: {
     up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
     pass: ['Comma', 'Numpad1'], shoot: ['Period', 'Numpad2'], through: ['Slash', 'Numpad3'],
-    tackle: ['Semicolon', 'Numpad0'], switch: ['Quote', 'Numpad5'], sprint: ['ShiftRight'], pause: [],
+    tackle: ['Semicolon', 'Numpad0'], switch: ['Quote', 'Numpad5'], sprint: ['ShiftRight'], skill: ['KeyM'], pause: [],
   },
 };
 
 export const GLYPHS = {
-  keyboard: { pass: 'SPACE', shoot: 'K', through: 'L', tackle: 'X', switch: 'Q', sprint: 'SHIFT', pause: 'ESC', move: 'WASD' },
-  keyboard2: { pass: ',', shoot: '.', through: '/', tackle: ';', switch: "'", sprint: 'R-SHIFT', pause: 'ESC', move: 'ARROWS' },
-  xbox: { pass: 'A', shoot: 'B', through: 'Y', tackle: 'X', switch: 'LB / RB', sprint: 'RT', pause: 'START', move: 'L-STICK' },
-  ps: { pass: '✕', shoot: '○', through: '△', tackle: '□', switch: 'L1 / R1', sprint: 'R2', pause: 'OPTIONS', move: 'L-STICK' },
-  touch: { pass: 'PASS', shoot: 'SHOOT', through: 'THRU', tackle: 'SLIDE', switch: 'SWAP', sprint: 'RUN', pause: 'II', move: 'STICK' },
+  keyboard: { pass: 'SPACE', shoot: 'K', through: 'L', tackle: 'X', switch: 'Q', sprint: 'SHIFT', skill: 'C', pause: 'ESC', move: 'WASD' },
+  keyboard2: { pass: ',', shoot: '.', through: '/', tackle: ';', switch: "'", sprint: 'R-SHIFT', skill: 'M', pause: 'ESC', move: 'ARROWS' },
+  xbox: { pass: 'A', shoot: 'B', through: 'Y', tackle: 'X', switch: 'LB / RB', sprint: 'RT', skill: 'R3', pause: 'START', move: 'L-STICK' },
+  ps: { pass: '✕', shoot: '○', through: '△', tackle: '□', switch: 'L1 / R1', sprint: 'R2', skill: 'R3', pause: 'OPTIONS', move: 'L-STICK' },
+  touch: { pass: 'PASS', shoot: 'SHOOT', through: 'THRU', tackle: 'SLIDE', switch: 'SWAP', sprint: 'RUN', skill: 'SKILL', pause: 'II', move: 'STICK' },
 };
 
 export function padKind(id = '') {
@@ -31,7 +31,7 @@ export function emptyState(kind = 'none') {
   return {
     kind, moveX: 0, moveY: 0,
     pass: false, shoot: false, shootHeld: false, shootReleased: false,
-    tackle: false, through: false, switch: false, switchPrev: false, switchNext: false,
+    tackle: false, through: false, switch: false, switchPrev: false, switchNext: false, skill: false,
     sprint: false, pause: false,
   };
 }
@@ -39,7 +39,7 @@ export function emptyState(kind = 'none') {
 export function clearEdges(s) {
   return {
     ...s,
-    pass: false, shoot: false, shootReleased: false, tackle: false, through: false,
+    pass: false, shoot: false, shootReleased: false, tackle: false, through: false, skill: false,
     switch: false, switchPrev: false, switchNext: false, pause: false,
   };
 }
@@ -90,7 +90,7 @@ export class InputManager {
     const down = (codes) => codes.some((c) => this.keys.has(c));
     const held = {
       pass: down(map.pass), shoot: down(map.shoot), tackle: down(map.tackle),
-      through: down(map.through), switch: down(map.switch), pause: down(map.pause),
+      through: down(map.through), switch: down(map.switch), skill: down(map.skill), pause: down(map.pause),
     };
     const p = prevHeld || {};
     const st = {
@@ -103,13 +103,14 @@ export class InputManager {
       shootReleased: !held.shoot && !!p.shoot,
       tackle: held.tackle && !p.tackle,
       through: held.through && !p.through,
+      skill: held.skill && !p.skill,
       switch: held.switch && !p.switch,
       switchPrev: false, switchNext: false,
       sprint: down(map.sprint),
       pause: held.pause && !p.pause,
     };
     this.kbHeld[which] = held;
-    if (st.moveX || st.moveY || held.pass || held.shoot || held.tackle || held.through || held.switch || st.sprint) {
+    if (st.moveX || st.moveY || held.pass || held.shoot || held.tackle || held.through || held.switch || held.skill || st.sprint) {
       this.lastDevice = 'keyboard';
     }
     return st;
@@ -156,7 +157,7 @@ export class InputManager {
         kind: 'pad', index: i, padId: pad.id, padKind: padKind(pad.id),
         moveX: mx, moveY: -my,
         pass: pressed(0), shoot: pressed(1), shootHeld: cur[1], shootReleased: released(1),
-        tackle: pressed(2), through: pressed(3),
+        tackle: pressed(2), through: pressed(3), skill: pressed(11) || pressed(10),
         switchPrev: pressed(4), switchNext: pressed(5),
         switch: pressed(4) || pressed(5),
         sprint: cur[7] || cur[6],
@@ -183,6 +184,7 @@ export class InputManager {
       shootReleased: !held.shoot && !!prevT.shoot,
       tackle: !!held.tackle && !prevT.tackle,
       through: !!held.through && !prevT.through,
+      skill: !!held.skill && !prevT.skill,
       switch: !!held.switch && !prevT.switch,
       switchPrev: false, switchNext: false,
       sprint: !!held.sprint,

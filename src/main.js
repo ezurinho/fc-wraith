@@ -14,11 +14,11 @@ import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
-import { initMenu, renderSelect, renderCup, renderSeason, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
 import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
 import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog } from './career.js';
-import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, DIVISIONS } from './season.js';
+import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, DIVISIONS } from './season.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -157,7 +157,7 @@ function makeMenuMatch() {
 // ---------- input helpers ----------
 function hasActivity(s) {
   if (!s) return false;
-  return Math.hypot(s.moveX || 0, s.moveY || 0) > 0.12 || s.pass || s.shoot || s.shootHeld || s.tackle || s.through || s.switch || s.sprint || s.pause;
+  return Math.hypot(s.moveX || 0, s.moveY || 0) > 0.12 || s.pass || s.shoot || s.shootHeld || s.tackle || s.through || s.skill || s.switch || s.sprint || s.pause;
 }
 
 function mergeStates(list) {
@@ -211,7 +211,7 @@ function syncPlayerMesh(p, match, dt) {
   const team = match.teams[p.team];
   const isActive = team.human && p.idx === team.active && p.idx !== 0 && app.state === 'match';
   parts.ring.visible = isActive;
-  parts.arrow.visible = isActive;
+  parts.arrow.visible = isActive && app.matchMode !== 'penalty' && app.matchMode !== 'freekick';
   if (isActive) {
     const col = p.team === 0 ? 0xc8ff2e : 0xff3b4e;
     parts.ring.material.color.setHex(col);
@@ -236,6 +236,7 @@ function enterMatch(match, opts) {
   pendingNetEvents = [];
   shake = 0;
   chantT = 6;
+  fx.clear();
   if (app.onlinePeerTimer) { clearTimeout(app.onlinePeerTimer); app.onlinePeerTimer = null; }
   applyMatchVisuals(match);
   $('screen-menu').classList.add('hidden');
@@ -243,6 +244,7 @@ function enterMatch(match, opts) {
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   hidePause();
   hideResult();
@@ -258,6 +260,14 @@ function enterMatch(match, opts) {
   updateHints(true);
   camPos.set(-42.5, 27.5, 0);
   camLook.set(0, 0.4, 0);
+  if (match.mode === 'penalty') {
+    const dir = match.teams[0].attackDir;
+    camPos.set(0, 3.4, dir * (PITCH.halfL - PITCH.spotD) - dir * 7.5);
+    camLook.set(0, 1.1, dir * PITCH.halfL);
+  } else if (match.mode === 'freekick') {
+    camPos.set(match.ball.x * 0.35, 3.0, match.ball.z - 6.5);
+    camLook.set(0, 1.1, PITCH.halfL);
+  }
 }
 
 app.startMatch = ({ mode }) => {
@@ -347,9 +357,49 @@ app.openSelect = (mode) => {
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-select').classList.remove('hidden');
   renderSelect(app, mode);
+};
+
+app.openPractice = () => {
+  app.state = 'practice';
+  leaveMatchUi();
+  $('screen-menu').classList.add('hidden');
+  $('screen-select').classList.add('hidden');
+  $('screen-online').classList.add('hidden');
+  $('screen-cup').classList.add('hidden');
+  $('screen-season').classList.add('hidden');
+  $('screen-stats').classList.add('hidden');
+  $('screen-practice').classList.remove('hidden');
+  renderPractice(app);
+};
+
+app.startPenaltyMatch = () => {
+  const sel = app.selection;
+  const away = sel.away === -1 || sel.away === sel.home ? (sel.home + 1) % CLUBS.length : sel.away;
+  const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+  const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: 'penalty', humanTeams: [true, false] });
+  enterMatch(match, {
+    matchMode: 'penalty',
+    localTeam: 0,
+    modeLabel: `PENALTIES · ${DIFFICULTY[sel.difficulty].label}`,
+    theme: sel.theme,
+  });
+};
+
+app.startFreekickPractice = () => {
+  const sel = app.selection;
+  const away = sel.away === -1 || sel.away === sel.home ? (sel.home + 1) % CLUBS.length : sel.away;
+  const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+  const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: 'freekick', humanTeams: [true, false] });
+  enterMatch(match, {
+    matchMode: 'freekick',
+    localTeam: 0,
+    modeLabel: `FREE KICK PRACTICE · ${DIFFICULTY[sel.difficulty].label}`,
+    theme: sel.theme,
+  });
 };
 
 app.openOnline = () => {
@@ -359,6 +409,7 @@ app.openOnline = () => {
   $('screen-select').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   app.onlineUI.open();
 };
@@ -370,6 +421,7 @@ app.openCup = () => {
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-cup').classList.remove('hidden');
   renderCup(app);
@@ -382,6 +434,7 @@ app.openSeason = () => {
   $('screen-select').classList.add('hidden');
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-season').classList.remove('hidden');
   renderSeason(app);
@@ -407,13 +460,31 @@ app.nextSeason = () => {
   renderSeason(app);
 };
 
+app.seasonSign = (offerId) => {
+  if (!app.season) return;
+  const next = seasonSign(app.season, offerId);
+  if (!next) return;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+};
+
+app.seasonSell = (idx) => {
+  if (!app.season) return;
+  const next = seasonSell(app.season, idx);
+  if (!next) return;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+};
+
 app.startSeasonMatch = () => {
   const s = app.season;
   if (!s || s.done) return;
   const fx = playerFixture(s);
   if (!fx) return;
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home: s.club, away: fx.opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'season', humanTeams: [true, false] });
+  const match = new Match({ home: s.club, away: fx.opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'season', humanTeams: [true, false], teamBoost: [seasonBoost(s), 0] });
   enterMatch(match, {
     matchMode: 'season',
     localTeam: 0,
@@ -430,6 +501,7 @@ app.openStats = () => {
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.remove('hidden');
   renderStats(app);
 };
@@ -479,6 +551,7 @@ app.goMenu = () => {
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
+  $('screen-practice').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-menu').classList.remove('hidden');
   audio.setMusic('menu');
@@ -523,6 +596,8 @@ app.restart = () => {
   }
   if (app.matchMode === 'cup') { app.startCupMatch(); return; }
   if (app.matchMode === 'season') { app.startSeasonMatch(); return; }
+  if (app.matchMode === 'penalty') { app.startPenaltyMatch(); return; }
+  if (app.matchMode === 'freekick') { app.startFreekickPractice(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
@@ -545,6 +620,8 @@ app.rematch = () => {
   }
   if (app.matchMode === 'cup') { app.openCup(); return; }
   if (app.matchMode === 'season') { app.openSeason(); return; }
+  if (app.matchMode === 'penalty') { app.startPenaltyMatch(); return; }
+  if (app.matchMode === 'freekick') { app.startFreekickPractice(); return; }
   app.startMatch({ mode: app.matchMode });
 };
 
@@ -552,6 +629,7 @@ app.changeTeams = () => {
   hideResult();
   if (app.matchMode === 'cup') { app.openCup(); return; }
   if (app.matchMode === 'season') { app.openSeason(); return; }
+  if (app.matchMode === 'penalty' || app.matchMode === 'freekick') { app.openPractice(); return; }
   if (app.matchMode === 'online') {
     app.state = 'online';
     hud.hide();
@@ -633,6 +711,13 @@ function processEvents(events, remote = false) {
       case 'switch': audio.ui(); break;
       case 'cross': audio.kick(0.7); audio.crowdOoh(); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 4, 1.0); break;
       case 'header': audio.kick(0.75); audio.crowdOoh(); break;
+      case 'volley': audio.kick(0.9); audio.crowdOoh(); fx.puff(m.ball.x, 0.2, m.ball.z, 0xffffff, 6, 1.3); break;
+      case 'skill': {
+        audio.pass();
+        const p = ev.player || findPlayer(ev.playerId);
+        if (p) fx.puff(p.x, 0.08, p.z, 0xdfe8d0, 5, 1.0);
+        break;
+      }
       case 'foul': {
         audio.whistle('short');
         audio.crowdBoo();
@@ -642,6 +727,35 @@ function processEvents(events, remote = false) {
       }
       case 'freekick': audio.pass(); break;
       case 'commentary': hud.commentary(ev.text); break;
+      case 'pen-setup': {
+        const pen = m.pen;
+        if (pen) {
+          hud.commentary(ev.turn === 0 ? 'Your kick. Aim with the stick and hold SHOOT.' : 'The rival steps up to the spot.');
+          if (ev.turn === 0 && !pen.sudden) hud.bigMessage('YOUR KICK', `Kick ${Math.min(5, ev.round + 1)} of 5`, 1000, 'var(--lime)');
+          else if (ev.turn === 0) hud.bigMessage('SUDDEN DEATH', 'Score and hope he misses.', 1000, 'var(--coral)');
+        }
+        break;
+      }
+      case 'pen-kick': audio.kick(0.85); break;
+      case 'pen-result': {
+        const sub = `${m.teams[0].club.short} ${ev.score[0]} - ${ev.score[1]} ${m.teams[1].club.short}`;
+        if (ev.result === 'goal') { hud.bigMessage('GOAL!', sub, 1500, 'var(--lime)'); }
+        else if (ev.result === 'save') { hud.bigMessage('SAVED!', sub, 1500, 'var(--coral)'); }
+        else { hud.bigMessage('MISS!', sub, 1500, 'var(--coral)'); }
+        break;
+      }
+      case 'pen-done': onPenDone(ev); break;
+      case 'fk-setup': {
+        if (ev.shot === 0) hud.commentary('Free kick practice. Aim over the wall and hold SHOOT.');
+        break;
+      }
+      case 'fk-result': {
+        const sub = `${ev.goals} goals from ${ev.shots} shots`;
+        if (ev.result === 'goal') { hud.bigMessage('GOAL!', sub, 1300, 'var(--lime)'); }
+        else if (ev.result === 'save') { hud.bigMessage('SAVED!', sub, 1300, 'var(--coral)'); }
+        else { hud.bigMessage('MISS!', sub, 1300, 'var(--coral)'); }
+        break;
+      }
       case 'goal': onGoal(ev); break;
       case 'halftime': onHalftime(); break;
       case 'fulltime': onFulltime(); break;
@@ -659,10 +773,30 @@ function onGoal(ev) {
   fx.confetti(0, 4.5, side * (PITCH.halfL - 2), party);
   fx.fireworks(0, 17, side * (PITCH.halfL + 5), party);
   stadium.ripple(side);
-  hud.goalBanner(team, scorer, Math.floor(m.time / 60) + 1);
+  if (app.matchMode !== 'penalty' && app.matchMode !== 'freekick') hud.goalBanner(team, scorer, Math.floor(m.time / 60) + 1);
   shake = 0.7;
   goalFlashT = 0.5;
   overlayKind = 'goal';
+}
+
+function onPenDone(ev) {
+  const win = ev.winner === 0;
+  audio.setMusic('menu');
+  if (win) {
+    audio.fulltimeCheer();
+    fx.confetti(0, 5, 0, ['#c8ff2e', '#ffffff', '#ffd23f']);
+    fx.fireworks(0, 18, 0, ['#c8ff2e', '#ffffff', '#ffd23f']);
+  } else {
+    audio.whistle('final');
+  }
+  showResult(app, {
+    kicker: 'PENALTIES',
+    title: win ? 'YOU WIN!' : 'YOU LOSE!',
+    note: `Penalties: ${ev.score[0]} - ${ev.score[1]}. ${win ? 'Great nerve from the spot!' : 'Better luck next time.'}`,
+    primaryLabel: 'NEW SHOOTOUT',
+    hideChange: true,
+    hideStats: true,
+  });
 }
 
 function onHalftime() {
@@ -715,10 +849,14 @@ function onFulltime() {
   let cupOutcome = null;
   let seasonTitle = false;
   if (app.matchMode === 'season' && app.season) {
-    const res = finishSeasonRound(app.season, h.score, a.score);
+    const scorers = scorersFromLog(m.goalLog, 0);
+    const res = finishSeasonRound(app.season, h.score, a.score, Math.random, { scorers });
     app.season = res.season;
     saveSeason(app.season, store);
     hideChange = true;
+    const growthNote = res.growth && res.growth.length
+      ? res.growth.slice().sort((x, y) => y.delta - x.delta).slice(0, 2).map((g) => `${g.name} is now ${Math.round(g.rating)}`).join('. ') + '.'
+      : '';
     const divName = (DIVISIONS.find((d) => d.id === res.season.division) || { name: 'LEAGUE' }).name;
     if (res.season.done) {
       primaryLabel = 'VIEW TABLE';
@@ -737,10 +875,12 @@ function onFulltime() {
         title = 'SEASON OVER';
         note = `You finished ${res.position + 1} of 6 in the ${divName}.`;
       }
+      if (growthNote) note += ' ' + growthNote;
     } else {
       title = `ROUND ${res.season.round} DONE`;
       const nextFx = playerFixture(res.season);
-      note = nextFx ? `Next: ${CLUBS[nextFx.opp].name} at home.` : '';
+      const nextNote = nextFx ? `Next: ${CLUBS[nextFx.opp].name} at home.` : '';
+      note = [growthNote, nextNote].filter(Boolean).join(' ');
       primaryLabel = 'CONTINUE';
     }
   } else if (app.matchMode === 'cup' && app.cup) {
@@ -819,6 +959,13 @@ function updateHints(force = false) {
     hud.setHints(p1 + p2);
     return;
   }
+  if (app.matchMode === 'penalty' || app.matchMode === 'freekick') {
+    const usePad = dev === 'gamepad' && pads.length;
+    const g = usePad ? padGlyphs(0) : GLYPHS.keyboard;
+    const cls = usePad ? padCls(0) : '';
+    hud.setHints(hintHtml(g, '', cls, ['move', 'shoot']));
+    return;
+  }
   if (dev === 'gamepad' && pads.length) {
     hud.setHints(hintHtml(padGlyphs(0), '', padCls(0)));
   } else {
@@ -853,6 +1000,23 @@ function updateCamera(dt, now) {
   }
   const m = app.match;
   const b = m.ball;
+  if (m.mode === 'penalty' || m.mode === 'freekick') {
+    const dir = m.mode === 'penalty' ? (m.pen ? m.teams[m.pen.turn].attackDir : 1) : 1;
+    const goalZ = dir * PITCH.halfL;
+    const spotZ = m.mode === 'penalty' ? goalZ - dir * PITCH.spotD : b.z;
+    const px = m.mode === 'penalty' ? 0 : b.x * 0.35;
+    const py = m.mode === 'penalty' ? 3.4 : 3.0;
+    const pz = spotZ - dir * (m.mode === 'penalty' ? 7.5 : 6.5);
+    camPos.x = damp(camPos.x, px, 3, dt);
+    camPos.y = damp(camPos.y, py, 3, dt);
+    camPos.z = damp(camPos.z, pz, 3, dt);
+    camLook.x = damp(camLook.x, 0, 4, dt);
+    camLook.y = damp(camLook.y, 1.1, 4, dt);
+    camLook.z = damp(camLook.z, goalZ, 4, dt);
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+    return;
+  }
   if (m.phase === 'goal' && m.goalScorer) {
     const s = m.goalScorer;
     const a = m.phaseTime * 0.65 + 0.7;
@@ -1147,6 +1311,7 @@ function boot() {
         }
         if (i === 0) clearInputEdges(inp);
       }
+      hud.update(m, 0, app.localTeam);
       return { phase: m.phase, score: m.teams.map((t) => t.score), time: m.time };
     },
     snapshot() {
@@ -1162,6 +1327,8 @@ function boot() {
         crossTarget: m.crossTarget ? { x: m.crossTarget.x, z: m.crossTarget.z, team: m.crossTarget.team } : null,
         theme: stadium.getTheme(),
         celebration: m.celebration || '',
+        pen: m.pen ? { turn: m.pen.turn, phase: m.pen.phase, score: m.pen.score.slice(), kicks: m.pen.kicks.map((k) => k.slice()), done: m.pen.done, winner: m.pen.winner, result: m.pen.result } : null,
+        fk: m.fk ? { goals: m.fk.goals, shots: m.fk.shots, phase: m.fk.phase, result: m.fk.result } : null,
         stats: m.teams.map((t) => ({ ...t.stats })),
       };
     },
@@ -1173,7 +1340,12 @@ function boot() {
     startNewCup: () => app.startNewCup(),
     startCupMatch: () => app.startCupMatch(),
     abandonCup: () => app.abandonCup(),
+    openPractice: () => app.openPractice(),
+    startPenaltyMatch: () => app.startPenaltyMatch(),
+    startFreekickPractice: () => app.startFreekickPractice(),
     openSeason: () => app.openSeason(),
+    seasonSign: (id) => app.seasonSign(id),
+    seasonSell: (i) => app.seasonSell(i),
     startNewSeason: (div) => app.startNewSeason(div),
     startSeasonMatch: () => app.startSeasonMatch(),
     nextSeason: () => app.nextSeason(),
