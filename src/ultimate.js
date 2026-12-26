@@ -21,6 +21,10 @@ export const CHEM_STYLES = [
   { id: 'speed', label: 'SPEED', blurb: 'Sprint speed gets a small boost.' },
 ];
 
+// Card upgrades: spend coins to add +1 rating to a card, up to 3 times.
+export const EVOLVE_COSTS = [150, 300, 600];
+export const MAX_EVOLVE = 3;
+
 const FIRST = ['Ace', 'Milo', 'Kai', 'Rory', 'Jude', 'Eli', 'Finn', 'Cole', 'Otis', 'Dax', 'Nils', 'Ivo', 'Theo', 'Hugo', 'Remy', 'Tate', 'Sven', 'Bram', 'Lars', 'Noel', 'Ari', 'Sami', 'Leo', 'Mack', 'Zed', 'Juno', 'Rook', 'Nox'];
 const LAST = ['Vale', 'Mercer', 'Hale', 'Pike', 'Vanta', 'Crane', 'Rowen', 'Bell', 'Shore', 'Marlow', 'Frost', 'Alder', 'Kole', 'Vint', 'Berg', 'Sol', 'Luz', 'Rey', 'Mar', 'Cielo', 'Clair', 'Rue', 'Lune', 'Vin', 'Fleur', 'Moss', 'Ash', 'Glen', 'Fern', 'Thorn', 'Stone', 'Redd', 'Forge', 'Iron', 'Flint', 'Reef', 'Tide', 'Cove', 'Blue', 'Wave', 'Hill', 'Gold', 'Sun', 'Crest', 'Dawn', 'Gale', 'Bolt', 'Cloud', 'Rain', 'Thunder', 'Park', 'Old', 'Arch', 'Gate'];
 
@@ -85,7 +89,7 @@ export function cardClub(c) {
 
 export function newUltimate() {
   const starter = [0, 1, 2, 3, 4].map((pi) => `0-${pi}`);
-  return { coins: 500, cards: starter.slice(), squad: starter.slice(), packs: 0, wins: 0, matches: 0, best: 0, chemStyle: 'balanced', sbcs: 0 };
+  return { coins: 500, cards: starter.slice(), squad: starter.slice(), packs: 0, wins: 0, matches: 0, best: 0, chemStyle: 'balanced', sbcs: 0, boosts: {}, evolves: 0 };
 }
 
 export function loadUltimate(storage) {
@@ -107,7 +111,14 @@ export function loadUltimate(storage) {
       best: Number.isFinite(data.best) ? data.best : 0,
       chemStyle: CHEM_STYLES.some((s) => s.id === data.chemStyle) ? data.chemStyle : 'balanced',
       sbcs: Number.isFinite(data.sbcs) ? data.sbcs : 0,
+      boosts: {},
+      evolves: Number.isFinite(data.evolves) ? data.evolves : 0,
     };
+    if (data.boosts && typeof data.boosts === 'object') {
+      for (const [id, lvl] of Object.entries(data.boosts)) {
+        if (st.cards.includes(id) && Number.isInteger(lvl) && lvl > 0) st.boosts[id] = Math.min(MAX_EVOLVE, lvl);
+      }
+    }
     for (let i = 0; i < 5; i++) {
       const c = getCard(st.squad[i]);
       if (!c || !st.cards.includes(c.id) || c.role !== ROLES[i]) st.squad[i] = null;
@@ -205,10 +216,41 @@ export function squadCards(state) {
   return (state.squad || []).map((id) => getCard(id));
 }
 
+export function cardRating(state, card) {
+  if (!card) return 0;
+  const lvl = (state.boosts && state.boosts[card.id]) || 0;
+  return card.rating + lvl;
+}
+
+export function boostedCard(state, card) {
+  if (!card) return null;
+  const lvl = (state.boosts && state.boosts[card.id]) || 0;
+  return lvl ? { ...card, rating: card.rating + lvl, boost: lvl } : card;
+}
+
+export function evolveCost(state, cardId) {
+  const lvl = (state.boosts && state.boosts[cardId]) || 0;
+  if (lvl >= MAX_EVOLVE) return null;
+  return EVOLVE_COSTS[lvl];
+}
+
+export function evolveCard(state, cardId) {
+  if (!state.cards.includes(cardId)) return null;
+  const cost = evolveCost(state, cardId);
+  if (cost === null || state.coins < cost) return null;
+  const lvl = (state.boosts && state.boosts[cardId]) || 0;
+  return {
+    ...state,
+    coins: state.coins - cost,
+    boosts: { ...(state.boosts || {}), [cardId]: lvl + 1 },
+    evolves: (state.evolves || 0) + 1,
+  };
+}
+
 export function teamRating(state) {
   const cards = squadCards(state).filter(Boolean);
   if (!cards.length) return 0;
-  return Math.round(cards.reduce((n, c) => n + c.rating, 0) / cards.length);
+  return Math.round(cards.reduce((n, c) => n + cardRating(state, c), 0) / cards.length);
 }
 
 // Links between neighbours in the squad: same club is strong, same league and same city help.
@@ -247,12 +289,13 @@ export function utBoost(state) {
 // ---------- Squad Building Challenges ----------
 export const SBCS = [
   {
-    id: 'wraith', name: 'WRAITH XI', blurb: 'Put 5 Wraith FC cards in your squad.',
+    id: 'club', name: 'CLUB XI', blurb: 'Put 5 cards from the same club in your squad.',
     reward: { coins: 400, pack: 'gold' },
     check: (state) => {
       const cards = squadCards(state);
-      const n = cards.filter((c) => c && c.club === 0).length;
-      return { ok: n === 5, text: `${n}/5 Wraith FC cards` };
+      const first = cards.find(Boolean);
+      const n = first && first.club >= 0 ? cards.filter((c) => c && c.club === first.club).length : 0;
+      return { ok: cards.length === 5 && cards.every(Boolean) && n === 5, text: `${n}/5 same club` };
     },
   },
   {
@@ -282,6 +325,15 @@ export const SBCS = [
       return { ok: cards.every(Boolean) && chem >= 80, text: `Chemistry ${chem}/80` };
     },
   },
+  {
+    id: 'speed', name: 'SPEED SQUAD', blurb: 'Put 5 cards with 85 pace or more in your squad.',
+    reward: { coins: 900, pack: 'rare' },
+    check: (state) => {
+      const cards = squadCards(state);
+      const n = cards.filter((c) => c && c.pace >= 85).length;
+      return { ok: n === 5, text: `${n}/5 fast cards` };
+    },
+  },
 ];
 
 export function sbcById(id) {
@@ -305,12 +357,15 @@ export function completeSbc(state, id, rng = Math.random) {
   const owned = new Set(state.cards.filter((cid) => !used.has(cid)));
   const fresh = drawn.map((c) => !owned.has(c.id));
   for (const c of drawn) owned.add(c.id);
+  const boosts = { ...(state.boosts || {}) };
+  for (const id of used) delete boosts[id];
   let next = {
     ...state,
     coins: state.coins + sbc.reward.coins,
     cards: Array.from(owned),
     squad: [null, null, null, null, null],
     sbcs: (state.sbcs || 0) + 1,
+    boosts,
   };
   next = autoFill(next);
   return { state: next, cards: drawn, fresh, coins: sbc.reward.coins, pack: sbc.reward.pack };
@@ -343,12 +398,14 @@ export function sellCard(state, cardId) {
   const card = getCard(cardId);
   if (!card) return null;
   const coins = SELL_PRICE[card.tier] || 15;
+  const boosts = { ...(state.boosts || {}) };
+  delete boosts[cardId];
   return {
-    state: { ...state, coins: state.coins + coins, cards: state.cards.filter((id) => id !== cardId) },
+    state: { ...state, coins: state.coins + coins, cards: state.cards.filter((id) => id !== cardId), boosts },
     coins,
   };
 }
 
 export function ownedCards(state) {
-  return state.cards.map(getCard).filter(Boolean).sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+  return state.cards.map((id) => boostedCard(state, getCard(id))).filter(Boolean).sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
 }

@@ -319,6 +319,10 @@ export function buildStadium(scene, renderer) {
   pitch.position.y = 0.012;
   pitch.receiveShadow = true;
   root.add(pitch);
+  const frost = new THREE.Mesh(new THREE.PlaneGeometry(44, 68), new THREE.MeshBasicMaterial({ color: 0xf2f7ff, transparent: true, opacity: 0, depthWrite: false }));
+  frost.rotation.x = -Math.PI / 2;
+  frost.position.y = 0.014;
+  root.add(frost);
 
   // ---------- goals ----------
   const netTex = makeNetTexture();
@@ -715,12 +719,46 @@ export function buildStadium(scene, renderer) {
   }
   writeRain();
 
-  // ---------- themes: night, dusk, day, rain ----------
+  // ---------- snow ----------
+  const SNOW_N = 900;
+  const snowGeo = new THREE.BufferGeometry();
+  const snowPos = new Float32Array(SNOW_N * 3);
+  const flakes = [];
+  for (let i = 0; i < SNOW_N; i++) {
+    flakes.push({ x: (Math.random() - 0.5) * 64, y: Math.random() * 26, z: (Math.random() - 0.5) * 88, v: 1.5 + Math.random() * 1.9, ph: Math.random() * 6.28 });
+    snowPos[i * 3] = flakes[i].x; snowPos[i * 3 + 1] = flakes[i].y; snowPos[i * 3 + 2] = flakes[i].z;
+  }
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  const snowTex = (() => {
+    const { c, g } = makeCanvas(32, 32);
+    const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)');
+    gr.addColorStop(0.5, 'rgba(255,255,255,0.75)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 32, 32);
+    return new THREE.CanvasTexture(c);
+  })();
+  const snowMat = new THREE.PointsMaterial({ size: 0.34, map: snowTex, transparent: true, opacity: 0.92, depthWrite: false, sizeAttenuation: true, color: 0xffffff });
+  const snow = new THREE.Points(snowGeo, snowMat);
+  snow.frustumCulled = false;
+  snow.visible = false;
+  root.add(snow);
+  function writeSnow() {
+    for (let i = 0; i < SNOW_N; i++) {
+      const f = flakes[i];
+      snowPos[i * 3] = f.x; snowPos[i * 3 + 1] = f.y; snowPos[i * 3 + 2] = f.z;
+    }
+    snowGeo.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- themes: night, dusk, day, rain, snow ----------
   const THEME_DEFS = {
     night: { top: [0.010, 0.018, 0.055], mid: [0.035, 0.065, 0.18], hor: [0.12, 0.18, 0.40], hemiSky: 0x9fc0ff, hemiGround: 0x1d4a2c, hemiI: 0.95, keyC: 0xfff4e0, keyI: 2.5, fillC: 0x86b6ff, fillI: 0.75, fogC: 0x0a1226, fogN: 110, fogF: 300, stars: 0.85, moon: true, sun: 0, flood: 1, rain: false, pitch: 0xffffff, pitchRough: 0.95, runoff: 0x1a5e37, outer: 0x0a1512 },
     dusk: { top: [0.05, 0.02, 0.12], mid: [0.22, 0.08, 0.24], hor: [0.85, 0.38, 0.18], hemiSky: 0xc09cff, hemiGround: 0x2a3a1c, hemiI: 0.9, keyC: 0xffb070, keyI: 2.2, fillC: 0x6a7cff, fillI: 0.6, fogC: 0x2a1a2e, fogN: 120, fogF: 300, stars: 0.35, moon: true, sun: 0.8, flood: 0.85, rain: false, pitch: 0xfff0e0, pitchRough: 0.95, runoff: 0x1a5e37, outer: 0x0a1512 },
     day: { top: [0.05, 0.22, 0.62], mid: [0.20, 0.48, 0.85], hor: [0.62, 0.80, 0.95], hemiSky: 0xffffff, hemiGround: 0x3a6a3a, hemiI: 1.15, keyC: 0xfff6e0, keyI: 2.8, fillC: 0x9fc8ff, fillI: 0.5, fogC: 0xbfe0ff, fogN: 150, fogF: 340, stars: 0, moon: false, sun: 1, flood: 0.12, rain: false, pitch: 0xffffff, pitchRough: 0.95, runoff: 0x1f7a45, outer: 0x0c1a14 },
-    rain: { top: [0.03, 0.04, 0.055], mid: [0.07, 0.09, 0.12], hor: [0.14, 0.17, 0.20], hemiSky: 0x9fb0c0, hemiGround: 0x1d3a2c, hemiI: 0.85, keyC: 0xdfe8f0, keyI: 1.7, fillC: 0x7a90a8, fillI: 0.55, fogC: 0x2a3642, fogN: 70, fogF: 220, stars: 0, moon: false, sun: 0, flood: 0.8, rain: true, pitch: 0xa8c0b0, pitchRough: 0.32, runoff: 0x14502f, outer: 0x08120f },
+    rain: { top: [0.03, 0.04, 0.055], mid: [0.07, 0.09, 0.12], hor: [0.14, 0.17, 0.20], hemiSky: 0x9fb0c0, hemiGround: 0x1d3a2c, hemiI: 0.85, keyC: 0xdfe8f0, keyI: 1.7, fillC: 0x7a90a8, fillI: 0.55, fogC: 0x2a3642, fogN: 70, fogF: 220, stars: 0, moon: false, sun: 0, flood: 0.8, rain: true, snow: false, pitch: 0xa8c0b0, pitchRough: 0.32, runoff: 0x14502f, outer: 0x08120f },
+    snow: { top: [0.10, 0.14, 0.22], mid: [0.30, 0.38, 0.50], hor: [0.72, 0.80, 0.90], hemiSky: 0xdfeaff, hemiGround: 0x8a9aa8, hemiI: 1.05, keyC: 0xf2f7ff, keyI: 2.0, fillC: 0x9fb8d8, fillI: 0.7, fogC: 0x9fb0c4, fogN: 60, fogF: 200, stars: 0, moon: false, sun: 0, flood: 0.9, rain: false, snow: true, pitch: 0xe6eef4, pitchRough: 0.9, runoff: 0xc8d6e2, outer: 0x9fb0c0 },
   };
   let theme = 'night';
   function setTheme(id) {
@@ -739,8 +777,11 @@ export function buildStadium(scene, renderer) {
     coneMat.opacity = 0.03 * d.flood;
     for (const m of glowMats) m.opacity = 0.95 * d.flood;
     rain.visible = d.rain;
+    snow.visible = !!d.snow;
     pitch.material.color.setHex(d.pitch);
     pitch.material.roughness = d.pitchRough;
+    frost.material.opacity = d.snow ? 0.62 : 0;
+    frost.visible = !!d.snow;
     runoff.material.color.setHex(d.runoff);
     outer.material.color.setHex(d.outer);
   }
@@ -756,6 +797,7 @@ export function buildStadium(scene, renderer) {
     crowdUniforms,
     setTheme,
     getTheme: () => theme,
+    snowOn: () => snow.visible,
     setExcitement(v) { excitement = v; },
     setScore(home, away, clock, half) {
       const key2 = `${home}-${away}-${clock}-${half}`;
@@ -790,6 +832,14 @@ export function buildStadium(scene, renderer) {
           if (d.y < 0.1) { d.y = 24 + Math.random() * 4; d.x = (Math.random() - 0.5) * 60; d.z = (Math.random() - 0.5) * 84; }
         }
         writeRain();
+      }
+      if (snow.visible) {
+        for (const f of flakes) {
+          f.y -= f.v * dt;
+          f.x += Math.sin(t * 0.9 + f.ph) * 0.5 * dt;
+          if (f.y < 0.05) { f.y = 24 + Math.random() * 4; f.x = (Math.random() - 0.5) * 64; f.z = (Math.random() - 0.5) * 88; }
+        }
+        writeSnow();
       }
       for (const f of flashes) {
         if (f.on > 0) {

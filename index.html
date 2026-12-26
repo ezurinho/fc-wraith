@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <title>WRAITH FC — Pocket Football</title>
-  <meta name="description" content="WRAITH FC is a fast 3D football game that runs in your browser. Play solo, build an Ultimate Team, run a full career, share the keyboard, or beat a friend online." />
+  <title>WRAITH FC — Free 3D Football Game · Real Clubs & All Countries</title>
+  <meta name="description" content="WRAITH FC is a fast 3D football game in your browser. Play with 318 real clubs from 16 leagues and 219 countries, build an Ultimate Team, run a full career, share the keyboard, or beat a friend online." />
+  <meta property="og:title" content="WRAITH FC — Free 3D Football Game" />
+  <meta property="og:description" content="318 real clubs. 219 countries. Ultimate Team, full career, cup runs and online 1v1. No install, just play." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#060a12" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060a12'/%3E%3Cpath d='M14 18h10l8 16 8-16h10L36 50h-8z' fill='%23c8ff2e'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./fonts/fonts.css" />
@@ -26,11 +30,11 @@
           <div class="scoreboard">
             <div class="sb-team">
               <span class="sb-crest" id="sb-crest-home"></span>
-              <span class="sb-name" id="sb-name-home">WRAITH</span>
+              <span class="sb-name" id="sb-name-home">HOME</span>
             </div>
             <div class="sb-score"><span id="sb-score-home">0</span><i>:</i><span id="sb-score-away">0</span></div>
             <div class="sb-team right">
-              <span class="sb-name" id="sb-name-away">HARBOR</span>
+              <span class="sb-name" id="sb-name-away">AWAY</span>
               <span class="sb-crest" id="sb-crest-away"></span>
             </div>
             <div class="sb-clock"><span id="sb-time">0:00</span><span id="sb-half">1ST HALF</span></div>
@@ -46,13 +50,13 @@
         <div class="player-card" id="player-card">
           <div class="pc-num" id="pc-num">9</div>
           <div class="pc-info">
-            <div class="pc-name" id="pc-name">ZED VANTA</div>
-            <div class="pc-role" id="pc-role">FWD · WRAITH FC</div>
+            <div class="pc-name" id="pc-name">PLAYER</div>
+            <div class="pc-role" id="pc-role">FWD</div>
             <div class="pc-power"><div class="pc-power-fill" id="pc-power"></div></div>
             <div class="pc-stamina"><div class="pc-stamina-fill" id="pc-stamina"></div></div>
           </div>
         </div>
-        <div class="commentary" id="commentary"><span class="c-live">LIVE</span><span id="commentary-text">Welcome to the Night League.</span></div>
+        <div class="commentary" id="commentary"><span class="c-live">LIVE</span><span id="commentary-text">Welcome to WRAITH FC.</span></div>
         <div class="minimap-wrap"><canvas id="minimap" width="180" height="120"></canvas></div>
       </div>
 
@@ -80,12 +84,18 @@
       <div class="menu-left">
         <div class="brand-row">
           <span class="brand-mark">WFC</span>
-          <span class="brand-tag">NIGHT LEAGUE <b id="ver-tag">v1.5.0</b></span>
+          <span class="brand-tag">WORLD EDITION <b id="ver-tag">v1.9.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
           <h1 class="title"><span>WRAITH</span><em>FC</em></h1>
-          <p class="tagline">Fast 5v5 football in your browser. Open packs in Ultimate Team, run a full career with transfers and contracts, share the keyboard, or beat a friend online. Win trophies and unlock new balls.</p>
+          <p class="tagline">Fast 5v5 football in your browser. Pick from 318 real clubs in 16 leagues and 219 countries. Open packs in Ultimate Team, run a full career with transfers and contracts, share the keyboard, or beat a friend online.</p>
+        </div>
+        <div class="daily-card" id="daily-card">
+          <span class="daily-kicker">DAILY CHALLENGE</span>
+          <span class="daily-text" id="daily-text">Win a match</span>
+          <span class="daily-prog" id="daily-prog">0/1</span>
+          <span class="daily-reward" id="daily-reward">+150 COINS · +40 XP</span>
         </div>
         <nav class="menu-list" aria-label="Main menu">
           <button class="menu-btn" data-action="solo">
@@ -183,7 +193,7 @@
           <div class="kicker">CAREER MODE</div>
           <h2 id="season-title">YOUR CLUB</h2>
         </div>
-        <div class="select-step" id="season-step">6 CLUBS · 5 ROUNDS</div>
+        <div class="select-step" id="season-step">PICK YOUR LEAGUE</div>
       </div>
       <div class="select-body" id="season-body">
         <!-- filled by menu.js -->
@@ -271,9 +281,9 @@
         <div class="kicker" id="result-kicker">FULL TIME</div>
         <h2 class="modal-title" id="result-title">FULL TIME</h2>
         <div class="result-score">
-          <div class="rs-team"><span class="rs-crest" id="res-crest-home"></span><span id="res-name-home">WRAITH</span></div>
+          <div class="rs-team"><span class="rs-crest" id="res-crest-home"></span><span id="res-name-home">HOME</span></div>
           <div class="rs-nums"><span id="res-score-home">0</span><i>:</i><span id="res-score-away">0</span></div>
-          <div class="rs-team right"><span id="res-name-away">HARBOR</span><span class="rs-crest" id="res-crest-away"></span></div>
+          <div class="rs-team right"><span id="res-name-away">AWAY</span><span class="rs-crest" id="res-crest-away"></span></div>
         </div>
         <div class="result-trophies hidden" id="result-trophies"></div>
         <div class="result-stats" id="result-stats"></div>

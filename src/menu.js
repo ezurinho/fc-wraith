@@ -3,10 +3,12 @@ import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION } from './config.j
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
-import { DIVISIONS, sortTable, playerFixture, objectiveProgress, TRAINING, championsPath, championsOpponent, championsRoundName, championsIsFinal } from './season.js';
+import { DIVISIONS, sortTable, playerFixture, objectiveProgress, TRAINING, championsPath, championsOpponent, championsRoundName, championsIsFinal, UPGRADES, MAX_UPGRADE, upgradeLevel, upgradeCost } from './season.js';
 import { squadRating, playerValue } from './squad.js';
-import { PACKS, SELL_PRICE, CHEM_STYLES, SBCS, sbcProgress, squadCards, teamRating, chemistry, utBoost, ownedCards } from './ultimate.js';
+import { PACKS, SELL_PRICE, CHEM_STYLES, SBCS, sbcProgress, squadCards, teamRating, chemistry, utBoost, ownedCards, boostedCard, evolveCost } from './ultimate.js';
+import { dailyById } from './daily.js';
 import { NATIONS, worldPath, worldOpponent, worldRoundName, worldIsFinal } from './world.js';
+import { CONFEDERATIONS } from './nations.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
@@ -34,22 +36,77 @@ function statRow(label, val) {
 }
 
 export function teamCard(club, idx, selected) {
+  const lg = LEAGUES.find((l) => l.id === club.league);
+  const badge = lg ? lg.short : club.league;
+  const tier = lg ? 't' + lg.tier : '';
   return `<button class="team-card ${selected ? 'sel' : ''}" data-team="${idx}" type="button">
     <div class="tc-top">
       <span class="tc-crest">${crestSvg(club.crest)}</span>
-      <span class="tc-meta"><span class="tc-name">${club.name}</span><span class="tc-city">${club.city} <em class="tc-league ${club.league}">${club.league === 'elite' ? 'ELITE' : club.league === 'night' ? 'NIGHT' : 'DAWN'}</em></span></span>
+      <span class="tc-meta"><span class="tc-name">${esc(club.name)}</span><span class="tc-city">${esc(club.city)} <em class="tc-league ${tier}">${esc(badge)}</em></span></span>
     </div>
     <div class="tc-stats">${statRow('ATT', club.rating.att)}${statRow('MID', club.rating.mid)}${statRow('DEF', club.rating.def)}</div>
     <div class="tc-kit"><i style="background:${club.colors.primary}"></i><i style="background:${club.colors.secondary}"></i><i style="background:${club.colors.shorts}"></i></div>
   </button>`;
 }
 
-function leagueTabs(sel, id) {
-  return `<div class="league-tabs" id="${id}">${LEAGUES.map((l) => `<button class="pill ${l.id === sel.league ? 'sel' : ''}" data-league="${l.id}" type="button">${l.name}</button>`).join('')}</div>`;
+function leagueTabs(sel, id, key = 'league') {
+  return `<div class="league-tabs scroll" id="${id}">${LEAGUES.map((l) => `<button class="pill ${l.id === sel[key] ? 'sel' : ''}" data-league="${l.id}" type="button" title="${esc(l.name)}">${esc(l.short)}</button>`).join('')}</div>`;
 }
 
 function clubsInLeague(league) {
   return CLUBS.map((c, i) => ({ c, i })).filter((x) => x.c.league === league);
+}
+
+function filterClubs(league, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return clubsInLeague(league);
+  return CLUBS.map((c, i) => ({ c, i })).filter(({ c }) => `${c.name} ${c.short} ${c.city} ${c.country}`.toLowerCase().includes(q));
+}
+
+function searchBox(id, value, placeholder) {
+  return `<input class="pick-search" id="${id}" type="search" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false" value="${esc(value || '')}" />`;
+}
+
+function bindSearch(body, id, app, apply, rerender) {
+  const el = body.querySelector('#' + id);
+  if (!el) return;
+  el.addEventListener('input', () => {
+    apply(el.value);
+    rerender();
+    const again = document.getElementById(id);
+    if (again) {
+      again.focus();
+      try { again.setSelectionRange(again.value.length, again.value.length); } catch (e) { /* ignore */ }
+    }
+  });
+}
+
+function gridHtml(list, selected, emptyText) {
+  if (!list.length) return `<p class="online-note grid-empty">${esc(emptyText)}</p>`;
+  return list.map(({ c, i }) => teamCard(c, i, i === selected)).join('');
+}
+
+function nationCard(n, idx, selected) {
+  const conf = CONFEDERATIONS.find((c) => c.id === n.conf);
+  return `<button class="team-card ${selected ? 'sel' : ''}" data-nation="${idx}" type="button">
+    <div class="tc-top">
+      <span class="tc-crest">${crestSvg(n.crest)}</span>
+      <span class="tc-meta"><span class="tc-name">${esc(n.name)}</span><span class="tc-city">${esc(n.code)} <em class="tc-league t2">${esc(conf ? conf.short : n.conf)}</em></span></span>
+    </div>
+    <div class="tc-stats">${statRow('ATT', n.rating.att)}${statRow('MID', n.rating.mid)}${statRow('DEF', n.rating.def)}</div>
+    <div class="tc-kit"><i style="background:${n.colors.primary}"></i><i style="background:${n.colors.secondary}"></i><i style="background:${n.colors.accent}"></i></div>
+  </button>`;
+}
+
+function filterNations(conf, query) {
+  const q = String(query || '').trim().toLowerCase();
+  const list = NATIONS.map((n, i) => ({ n, i }));
+  if (q) return list.filter(({ n }) => `${n.name} ${n.code} ${n.conf}`.toLowerCase().includes(q));
+  return list.filter(({ n }) => n.conf === conf);
+}
+
+function confTabs(sel, id) {
+  return `<div class="league-tabs scroll" id="${id}">${CONFEDERATIONS.map((c) => `<button class="pill ${c.id === sel.worldConf ? 'sel' : ''}" data-conf="${c.id}" type="button">${esc(c.short)}</button>`).join('')}</div>`;
 }
 
 export function controlsHtml() {
@@ -185,7 +242,19 @@ export function initMenu(app) {
   });
 }
 
+export function renderDaily(app) {
+  const card = $('daily-card');
+  const d = app.daily;
+  if (!card || !d) return;
+  const ch = dailyById(d.id);
+  card.classList.toggle('done', !!d.done);
+  $('daily-text').textContent = ch.text;
+  $('daily-prog').textContent = d.done ? 'DONE ✓' : `${d.progress}/${ch.goal}`;
+  $('daily-reward').textContent = d.done ? 'COME BACK TOMORROW' : `+${ch.coins} COINS · +${ch.xp} XP`;
+}
+
 export function updateMenuChips(app) {
+  renderDaily(app);
   $('btn-sound-menu').textContent = `SOUND: ${app.audio.muted ? 'OFF' : 'ON'}`;
   $('btn-quality-menu').textContent = `QUALITY: ${app.quality.toUpperCase()}`;
   $('btn-mute').classList.toggle('off', app.audio.muted);
@@ -232,16 +301,21 @@ export function renderSelect(app, mode) {
     body.className = 'select-body';
     const home = CLUBS[sel.home];
     const away = CLUBS[sel.away];
+    const rivalLeague = LEAGUES.some((l) => l.id === sel.rivalLeague) ? sel.rivalLeague : sel.league;
+    const rivals = clubsInLeague(rivalLeague);
+    const list = filterClubs(sel.league, sel.search);
     body.innerHTML = `
       <div class="panel">
         <div class="panel-title">YOUR CLUB <small>Pick the team you control</small></div>
         ${leagueTabs(sel, 'league-tabs')}
-        <div class="team-grid" id="grid-home">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
+        ${searchBox('club-search', sel.search, 'Search any club…')}
+        <div class="team-grid" id="grid-home">${gridHtml(list, sel.home, 'No club has that name. Try another search.')}</div>
       </div>
       <div class="panel">
         <div class="panel-title">RIVAL <small>The computer plays as this club</small></div>
+        ${leagueTabs({ league: rivalLeague }, 'rival-league-tabs')}
         <div class="rival-row" id="rival-row">
-          ${CLUBS.map((c, i) => `<button class="rival-btn ${i === sel.away ? 'sel' : ''}" data-rival="${i}" type="button" title="${c.name}">${crestSvg(c.crest)}</button>`).join('')}
+          ${rivals.map(({ c, i }) => `<button class="rival-btn ${i === sel.away ? 'sel' : ''}" data-rival="${i}" type="button" title="${esc(c.name)}">${crestSvg(c.crest)}</button>`).join('')}
           <button class="rival-btn random ${sel.away === -1 ? 'sel' : ''}" data-rival="-1" type="button" title="Random rival">?</button>
         </div>
         <div class="panel-title" style="margin-top:6px">DIFFICULTY</div>
@@ -255,7 +329,7 @@ export function renderSelect(app, mode) {
         </div>
         ${themeRow(sel, 'theme-row')}
         <div class="select-foot">
-          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">VS</span>${sel.away === -1 ? 'RANDOM' : away.short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(sel.away === -1 ? CLUBS[(sel.home + 1) % CLUBS.length].crest : away.crest)}</span></div>
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${esc(home.short)}<span class="vs">VS</span>${sel.away === -1 ? 'RANDOM' : esc(away.short)}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(sel.away === -1 ? CLUBS[(sel.home + 1) % CLUBS.length].crest : away.crest)}</span></div>
           <button class="btn-primary" id="btn-kickoff" type="button">KICK OFF</button>
         </div>
       </div>`;
@@ -264,6 +338,7 @@ export function renderSelect(app, mode) {
       el.addEventListener('click', () => {
         app.audio.ui();
         sel.league = el.dataset.league;
+        sel.search = '';
         if (CLUBS[sel.home].league !== sel.league) {
           const first = clubsInLeague(sel.league)[0].i;
           sel.home = first;
@@ -272,6 +347,20 @@ export function renderSelect(app, mode) {
         renderSelect(app, 'solo');
       });
     });
+    body.querySelectorAll('#rival-league-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.rivalLeague = el.dataset.league;
+        const pool = clubsInLeague(sel.rivalLeague);
+        if (!pool.some((x) => x.i === sel.away)) {
+          let pick = pool[0].i;
+          if (pick === sel.home && pool[1]) pick = pool[1].i;
+          sel.away = pick;
+        }
+        renderSelect(app, 'solo');
+      });
+    });
+    bindSearch(body, 'club-search', app, (v) => { sel.search = v; }, () => renderSelect(app, 'solo'));
     body.querySelectorAll('#grid-home .team-card').forEach((el) => {
       el.addEventListener('click', () => {
         app.audio.ui();
@@ -313,16 +402,17 @@ export function renderSelect(app, mode) {
     body.className = 'select-body two-col';
     const p1 = CLUBS[sel.home];
     const p2 = CLUBS[sel.away];
+    const list = filterClubs(sel.league, sel.search);
     const col = (who, teamIdx, club, label) => `
       <div class="panel">
         <div class="panel-title">${label} <small>${who === 1 ? 'Keyboard: WASD + Space / K / L / X' : 'Gamepad 1, or arrows + , . / ; \''}</small></div>
-        <div class="team-grid small" data-who="${who}">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === teamIdx)).join('')}</div>
+        <div class="team-grid small" data-who="${who}">${gridHtml(list, teamIdx, 'No club has that name. Try another search.')}</div>
       </div>`;
     body.innerHTML = `
-      <div class="panel" style="grid-column:1/-1;flex-direction:row;align-items:center;flex-wrap:wrap;gap:12px">
-        <div class="panel-title" style="margin:0">LEAGUE</div>
+      <div class="panel" style="grid-column:1/-1;gap:8px">
+        <div class="panel-title" style="margin:0">LEAGUE <small>${esc((LEAGUES.find((l) => l.id === sel.league) || LEAGUES[0]).blurb)}</small></div>
         ${leagueTabs(sel, 'league-tabs')}
-        <span class="online-note" style="margin-left:auto">${LEAGUES.find((l) => l.id === sel.league).blurb}</span>
+        ${searchBox('club-search', sel.search, 'Search any club…')}
       </div>
       ${col(1, sel.home, p1, 'PLAYER 1 CLUB')}
       ${col(2, sel.away, p2, 'PLAYER 2 CLUB')}
@@ -331,19 +421,21 @@ export function renderSelect(app, mode) {
         <div class="opt-row" id="len-row">
           ${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}
         </div>
-        <div class="matchup-mini" style="margin-left:auto"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(p1.crest)}</span>${p1.short}<span class="vs">VS</span>${p2.short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(p2.crest)}</span></div>
+        <div class="matchup-mini" style="margin-left:auto"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(p1.crest)}</span>${esc(p1.short)}<span class="vs">VS</span>${esc(p2.short)}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(p2.crest)}</span></div>
         <button class="btn-primary" id="btn-kickoff" type="button">KICK OFF</button>
       </div>`;
     body.querySelectorAll('#league-tabs .pill').forEach((el) => {
       el.addEventListener('click', () => {
         app.audio.ui();
         sel.league = el.dataset.league;
-        const list = clubsInLeague(sel.league);
-        if (CLUBS[sel.home].league !== sel.league) sel.home = list[0].i;
-        if (CLUBS[sel.away].league !== sel.league || sel.away === sel.home) sel.away = list.find((x) => x.i !== sel.home).i;
+        sel.search = '';
+        const pool = clubsInLeague(sel.league);
+        if (CLUBS[sel.home].league !== sel.league) sel.home = pool[0].i;
+        if (CLUBS[sel.away].league !== sel.league || sel.away === sel.home) sel.away = pool.find((x) => x.i !== sel.home).i;
         renderSelect(app, 'local');
       });
     });
+    bindSearch(body, 'club-search', app, (v) => { sel.search = v; }, () => renderSelect(app, 'local'));
     body.querySelectorAll('.team-grid').forEach((grid) => {
       const who = Number(grid.dataset.who);
       grid.querySelectorAll('.team-card').forEach((el) => {
@@ -455,7 +547,7 @@ export function renderCup(app) {
   const tabs = `<div class="season-tabs cup-tabs" id="cup-tabs">
       <button class="pill ${tab === 'club' ? 'sel' : ''}" data-ctab="club" type="button">CLUB CUP</button>
       <button class="pill ${tab === 'world' ? 'sel' : ''}" data-ctab="world" type="button">WORLD CUP</button>
-      <span class="season-rep">${tab === 'world' ? '8 NATIONS · 3 ROUNDS' : '8 CLUBS · 3 ROUNDS'}</span>
+      <span class="season-rep">${tab === 'world' ? `${NATIONS.length} NATIONS · 3 ROUNDS` : '8 CLUBS · 3 ROUNDS'}</span>
     </div>`;
   const bindTabs = () => {
     body.querySelectorAll('[data-ctab]').forEach((el) => el.addEventListener('click', () => { app.audio.ui(); app.setCupTab(el.dataset.ctab); }));
@@ -463,14 +555,17 @@ export function renderCup(app) {
   if (tab === 'world') { renderWorldCup(app, body, step, tabs, bindTabs); return; }
   const cup = app.cup;
   if (!cup) {
-    step.textContent = '8 CLUBS · 3 ROUNDS';
+    const pool = clubsInLeague(sel.league);
+    const list = filterClubs(sel.league, sel.search);
+    step.textContent = `${pool.length} CLUBS · 3 ROUNDS`;
     body.className = 'select-body';
     const home = CLUBS[sel.home];
     body.innerHTML = `${tabs}
       <div class="panel">
         <div class="panel-title">YOUR CLUB <small>Pick the club you lead</small></div>
         ${leagueTabs(sel, 'cup-league-tabs')}
-        <div class="team-grid" id="cup-grid">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
+        ${searchBox('cup-search', sel.search, 'Search any club…')}
+        <div class="team-grid" id="cup-grid">${gridHtml(list, sel.home, 'No club has that name. Try another search.')}</div>
       </div>
       <div class="panel">
         <div class="panel-title">HOW IT WORKS <small>Win or go home</small></div>
@@ -482,7 +577,7 @@ export function renderCup(app) {
         <div class="opt-row" id="cup-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
         ${themeRow(sel, 'cup-theme-row')}
         <div class="select-foot">
-          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+7</span>RIVALS</div>
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${esc(home.short)}<span class="vs">+7</span>RIVALS</div>
           <button class="btn-primary" id="btn-cup-start" type="button">START CUP</button>
         </div>
       </div>`;
@@ -490,10 +585,12 @@ export function renderCup(app) {
       el.addEventListener('click', () => {
         app.audio.ui();
         sel.league = el.dataset.league;
+        sel.search = '';
         if (CLUBS[sel.home].league !== sel.league) sel.home = clubsInLeague(sel.league)[0].i;
         renderCup(app);
       });
     });
+    bindSearch(body, 'cup-search', app, (v) => { sel.search = v; }, () => renderCup(app));
     body.querySelectorAll('#cup-grid .team-card').forEach((el) => {
       el.addEventListener('click', () => { app.audio.ui(); sel.home = Number(el.dataset.team); renderCup(app); });
     });
@@ -585,22 +682,22 @@ function renderWorldCup(app, body, step, tabs, bindTabs) {
   const sel = app.selection;
   const w = app.world;
   if (!w) {
-    step.textContent = '8 NATIONS · 3 ROUNDS';
-    body.className = 'select-body';
     const pick = Number.isInteger(sel.nation) && sel.nation >= 0 && sel.nation < NATIONS.length ? sel.nation : 0;
     const home = NATIONS[pick];
+    const conf = CONFEDERATIONS.some((c) => c.id === sel.worldConf) ? sel.worldConf : home.conf;
+    const list = filterNations(conf, sel.search);
+    step.textContent = `${NATIONS.length} NATIONS · 3 ROUNDS`;
+    body.className = 'select-body';
     body.innerHTML = `${tabs}
       <div class="panel">
-        <div class="panel-title">YOUR NATION <small>Pick the country you lead</small></div>
-        <div class="team-grid" id="world-grid">${NATIONS.map((n, i) => `<button class="team-card ${i === pick ? 'sel' : ''}" data-nation="${i}" type="button">
-          <div class="tc-top"><span class="tc-crest">${crestSvg(n.crest)}</span><span class="tc-meta"><span class="tc-name">${n.name}</span><span class="tc-city">${n.city} <em class="tc-league elite">NATION</em></span></span></div>
-          <div class="tc-stats">${statRow('ATT', n.rating.att)}${statRow('MID', n.rating.mid)}${statRow('DEF', n.rating.def)}</div>
-          <div class="tc-kit"><i style="background:${n.colors.primary}"></i><i style="background:${n.colors.secondary}"></i><i style="background:${n.colors.shorts}"></i></div>
-        </button>`).join('')}</div>
+        <div class="panel-title">YOUR NATION <small>${NATIONS.length} countries · pick the one you lead</small></div>
+        ${confTabs({ worldConf: conf }, 'world-conf-tabs')}
+        ${searchBox('world-search', sel.search, 'Search any country…')}
+        <div class="team-grid" id="world-grid">${list.length ? list.map(({ n, i }) => nationCard(n, i, i === pick)).join('') : '<p class="online-note grid-empty">No country has that name. Try another search.</p>'}</div>
       </div>
       <div class="panel">
         <div class="panel-title">HOW IT WORKS <small>Win or go home</small></div>
-        <p class="online-note">8 nations. Three rounds: quarter final, semi final and the final. Win every match to lift the World Cup. A draw goes to penalties. Your run is saved in the browser.</p>
+        <p class="online-note">${NATIONS.length} nations. Three rounds: quarter final, semi final and the final. Win every match to lift the World Cup. A draw goes to penalties. Your run is saved in the browser.</p>
         <div class="panel-title">DIFFICULTY</div>
         <div class="opt-row" id="world-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
         <div class="opt-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
@@ -608,12 +705,25 @@ function renderWorldCup(app, body, step, tabs, bindTabs) {
         <div class="opt-row" id="world-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
         ${themeRow(sel, 'world-theme-row')}
         <div class="select-foot">
-          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+7</span>NATIONS</div>
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${esc(home.short)}<span class="vs">+7</span>NATIONS</div>
           <button class="btn-primary" id="btn-world-start" type="button">START WORLD CUP</button>
         </div>
       </div>`;
+    body.querySelectorAll('#world-conf-tabs .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.worldConf = el.dataset.conf;
+        sel.search = '';
+        if (NATIONS[pick].conf !== sel.worldConf) {
+          const first = NATIONS.findIndex((n) => n.conf === sel.worldConf);
+          if (first >= 0) sel.nation = first;
+        }
+        renderCup(app);
+      });
+    });
+    bindSearch(body, 'world-search', app, (v) => { sel.search = v; }, () => renderCup(app));
     body.querySelectorAll('#world-grid .team-card').forEach((el) => {
-      el.addEventListener('click', () => { app.audio.ui(); sel.nation = Number(el.dataset.nation); renderCup(app); });
+      el.addEventListener('click', () => { app.audio.ui(); sel.nation = Number(el.dataset.nation); sel.worldConf = NATIONS[sel.nation].conf; renderCup(app); });
     });
     body.querySelectorAll('#world-diff-row .pill').forEach((el) => {
       el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderCup(app); });
@@ -626,8 +736,8 @@ function renderWorldCup(app, body, step, tabs, bindTabs) {
     $('btn-world-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewWorld(pick); });
     return;
   }
-  const rows = worldPath(w);
   const my = NATIONS[w.nation];
+  const rows = worldPath(w);
   const opp = w.alive && !w.champion ? NATIONS[worldOpponent(w)] : null;
   const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
   const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
@@ -700,7 +810,7 @@ function utCardHtml(c, slotIdx, extra = '') {
   const role = c ? c.role : ['GK', 'DEF', 'DEF', 'MID', 'FWD'][slotIdx];
   if (!c) return `<div class="ut-card empty ${extra}"><span class="ut-pos">${role}</span><span class="ut-empty-text">EMPTY</span></div>`;
   return `<div class="ut-card ${c.tier} ${extra}">
-    <div class="ut-card-top"><b class="ut-ovr">${c.rating}</b><span class="ut-pos">${c.role}</span></div>
+    <div class="ut-card-top"><b class="ut-ovr">${c.rating}${c.boost ? `<i class="ut-boost">+${c.boost}</i>` : ''}</b><span class="ut-pos">${c.role}</span></div>
     <div class="ut-card-name">${esc(c.name)}</div>
     <div class="ut-card-club">${c.icon ? 'ICON' : esc(CLUBS[c.club].short)} · ${esc(c.nation)}</div>
     <div class="ut-card-stats"><span>PAC ${c.pace}</span><span>SHO ${c.shoot}</span><span>PAS ${c.pass}</span><span>DEF ${c.def}</span><span>PHY ${c.phy}</span></div>
@@ -711,9 +821,10 @@ export function renderUltimate(app) {
   const body = $('ut-body');
   const step = $('ut-step');
   const st = app.ultimate;
-  if (!app.utSel) app.utSel = { slot: 4, reveal: null };
+  if (!app.utSel) app.utSel = { slot: 4, reveal: null, tab: 'packs' };
   const sel = app.utSel;
-  const cards = squadCards(st);
+  const tab = sel.tab === 'club' ? 'club' : 'packs';
+  const cards = squadCards(st).map((c) => boostedCard(st, c));
   const rating = teamRating(st);
   const chem = chemistry(st);
   const boost = Math.round(utBoost(st) * 100);
@@ -730,25 +841,28 @@ export function renderUltimate(app) {
     </div>`).join('');
   const clubHtml = ownedCards(st).map((c) => {
     const inSquad = st.squad.includes(c.id);
+    const cost = evolveCost(st, c.id);
     return `<div class="ut-row ${c.tier} ${inSquad ? 'in' : ''}">
-      <span class="ut-row-ovr">${c.rating}</span>
+      <span class="ut-row-ovr">${c.rating}${c.boost ? `<i class="ut-boost">+${c.boost}</i>` : ''}</span>
       <span class="ut-row-name">${esc(c.name)}<small>${c.role} · ${c.icon ? 'ICON' : esc(CLUBS[c.club].short)}</small></span>
       <button class="sq-btn" data-pick="${c.id}" type="button" ${inSquad ? 'disabled' : ''}>${inSquad ? 'IN SQUAD' : 'USE'}</button>
+      <button class="sq-btn evo" data-evolve="${c.id}" type="button" ${cost === null || st.coins < cost ? 'disabled' : ''}>${cost === null ? 'MAX' : '+1 · ' + cost}</button>
       ${inSquad ? '' : `<button class="sq-btn" data-sellcard="${c.id}" type="button">SELL ${SELL_PRICE[c.tier]}</button>`}
     </div>`;
   }).join('');
   const sbcHtml = SBCS.map((s) => {
     const pr = sbcProgress(st, s);
     return `<div class="ut-sbc ${pr.ok ? 'ready' : ''}">
-      <div class="ut-sbc-info"><b>${s.name}</b><span>${s.blurb}</span><small>${pr.text} · REWARD ${s.reward.coins} COINS + ${s.reward.pack.toUpperCase()} PACK</small></div>
+      <div class="ut-sbc-info"><b>${s.name}</b><small>${s.blurb}</small><small>${pr.text} · REWARD ${s.reward.coins} COINS + ${s.reward.pack.toUpperCase()} PACK</small></div>
       <button class="sq-btn buy" data-sbc="${s.id}" type="button" ${pr.ok ? '' : 'disabled'}>${pr.ok ? 'SUBMIT' : 'LOCKED'}</button>
     </div>`;
   }).join('');
+  const walk = !!sel.reveal && sel.reveal.some((r) => r.card.rating >= 88);
   const reveal = sel.reveal ? `<div class="ut-reveal" id="ut-reveal">
-      <div class="ut-reveal-box">
-        <div class="kicker">${sel.sbc ? 'CHALLENGE DONE' : 'PACK OPENED'}</div>
-        <h3 class="ut-reveal-title">${sel.sbc ? `+${sel.sbc.coins} COINS · ${sel.sbc.pack.toUpperCase()} PACK` : 'NEW CARDS'}</h3>
-        <div class="ut-reveal-cards">${sel.reveal.map((r, i) => `<div class="ut-reveal-item" style="animation-delay:${(i * 0.16).toFixed(2)}s">${utCardHtml(r.card, 0, r.fresh ? 'fresh' : '')}${r.fresh ? '<span class="ut-new">NEW</span>' : '<span class="ut-dup">DUPLICATE</span>'}</div>`).join('')}</div>
+      <div class="ut-reveal-box${walk ? ' walkout' : ''}">
+        <div class="kicker">${sel.sbc ? 'CHALLENGE DONE' : walk ? 'WALKOUT!' : 'PACK OPENED'}</div>
+        <h3 class="ut-reveal-title">${sel.sbc ? `+${sel.sbc.coins} COINS · ${sel.sbc.pack.toUpperCase()} PACK` : walk ? 'A STAR IS HERE' : 'NEW CARDS'}</h3>
+        <div class="ut-reveal-cards">${sel.reveal.map((r, i) => `<div class="ut-reveal-item${r.card.rating >= 88 ? ' walkout' : ''}" style="animation-delay:${(i * 0.16).toFixed(2)}s">${utCardHtml(r.card, 0, r.fresh ? 'fresh' : '')}${r.fresh ? '<span class="ut-new">NEW</span>' : '<span class="ut-dup">DUPLICATE</span>'}</div>`).join('')}</div>
         <button class="btn-primary" id="btn-ut-reveal-ok" type="button">CONTINUE</button>
       </div>
     </div>` : '';
@@ -772,18 +886,21 @@ export function renderUltimate(app) {
       </div>
     </div>
     <div class="season-right ut-right">
-      <div class="panel">
+      <div class="ut-tabs" id="ut-tabs">
+        <button class="pill ${tab === 'packs' ? 'sel' : ''}" data-uttab="packs" type="button">PACKS & CHALLENGES</button>
+        <button class="pill ${tab === 'club' ? 'sel' : ''}" data-uttab="club" type="button">CLUB · ${st.cards.length}</button>
+      </div>
+      ${tab === 'club' ? `<div class="panel ut-club-panel">
+        <div class="panel-title">CLUB <small>${st.cards.length} cards · ${st.coins} coins · ${st.evolves || 0} upgrades</small></div>
+        <div class="ut-club">${clubHtml}</div>
+      </div>` : `<div class="panel">
         <div class="panel-title">PACKS <small>${st.packs} opened · ${st.wins} wins in ${st.matches} matches</small></div>
         <div class="ut-packs">${packsHtml}</div>
       </div>
       <div class="panel">
         <div class="panel-title">CHALLENGES <small>${st.sbcs || 0} done · SBC</small></div>
         <div class="ut-sbcs">${sbcHtml}</div>
-      </div>
-      <div class="panel ut-club-panel">
-        <div class="panel-title">CLUB <small>${st.cards.length} cards · ${st.coins} coins</small></div>
-        <div class="ut-club">${clubHtml}</div>
-      </div>
+      </div>`}
     </div>
     ${reveal}`;
   body.querySelectorAll('[data-slot]').forEach((el) => {
@@ -803,6 +920,12 @@ export function renderUltimate(app) {
   });
   body.querySelectorAll('[data-sbc]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.uiBig(); app.utSbc(el.dataset.sbc); });
+  });
+  body.querySelectorAll('[data-uttab]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); sel.tab = el.dataset.uttab; renderUltimate(app); });
+  });
+  body.querySelectorAll('[data-evolve]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.utEvolve(el.dataset.evolve); });
   });
   const autoBtn = $('btn-ut-auto');
   if (autoBtn) autoBtn.addEventListener('click', () => { app.audio.ui(); app.utAuto(); });
@@ -826,23 +949,24 @@ export function renderSeason(app) {
   const s = app.season;
   const step = $('season-step');
   if (!s) {
-    step.textContent = '6 CLUBS · 5 ROUNDS';
+    const pool = clubsInLeague(sel.league);
+    const list = filterClubs(sel.league, sel.search);
+    const lg = LEAGUES.find((l) => l.id === sel.league) || LEAGUES[0];
+    step.textContent = `${pool.length} CLUBS · ${pool.length - 1} ROUNDS`;
     body.className = 'select-body';
     const home = CLUBS[sel.home];
-    const div = DIVISIONS.some((d) => d.id === sel.division) ? sel.division : 'night';
-    const divInfo = DIVISIONS.find((d) => d.id === div) || DIVISIONS[0];
     body.innerHTML = `
       <div class="panel">
         <div class="panel-title">YOUR CLUB <small>Pick the club you lead</small></div>
         ${leagueTabs(sel, 'season-league-tabs')}
-        <div class="team-grid" id="season-grid">${clubsInLeague(sel.league).map(({ c, i }) => teamCard(c, i, i === sel.home)).join('')}</div>
+        ${searchBox('season-search', sel.search, 'Search any club…')}
+        <div class="team-grid" id="season-grid">${gridHtml(list, sel.home, 'No club has that name. Try another search.')}</div>
       </div>
       <div class="panel">
-        <div class="panel-title">HOW IT WORKS <small>Five rounds, one table</small></div>
-        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win a league and you go up. Finish last and you go down. Win the Night League or finish top two in the Elite League to play in the Champions Cup next season. Your players grow after every match, and at the end of the season you get a budget to sign new players. Your season is saved in the browser.</p>
-        <div class="panel-title">DIVISION</div>
-        <div class="opt-row" id="season-div-row">${DIVISIONS.map((d) => `<button class="pill ${d.id === div ? 'sel' : ''}" data-div="${d.id}" type="button">${d.name}</button>`).join('')}</div>
-        <div class="opt-blurb">${divInfo.blurb}</div>
+        <div class="panel-title">HOW IT WORKS <small>${pool.length} clubs, one table</small></div>
+        <p class="online-note">Every club in the league plays every other club once. Win for 3 points, draw for 1. Win the league to lift the trophy and play in the Champions Cup next season. Finish in the bottom three and the board loses trust. Your players grow after every match, and at the end of the season you get a budget to sign new players. Your season is saved in the browser.</p>
+        <div class="panel-title">LEAGUE</div>
+        <div class="opt-blurb">${esc(lg.name)} · ${esc(lg.country)}. ${esc(lg.blurb)}</div>
         <div class="panel-title">DIFFICULTY</div>
         <div class="opt-row" id="season-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
         <div class="opt-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
@@ -850,7 +974,7 @@ export function renderSeason(app) {
         <div class="opt-row" id="season-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
         ${themeRow(sel, 'season-theme-row')}
         <div class="select-foot">
-          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+5</span>RIVALS</div>
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${esc(home.short)}<span class="vs">+${pool.length - 1}</span>RIVALS</div>
           <button class="btn-primary" id="btn-season-start" type="button">START CAREER</button>
         </div>
       </div>`;
@@ -858,15 +982,14 @@ export function renderSeason(app) {
       el.addEventListener('click', () => {
         app.audio.ui();
         sel.league = el.dataset.league;
+        sel.search = '';
         if (CLUBS[sel.home].league !== sel.league) sel.home = clubsInLeague(sel.league)[0].i;
         renderSeason(app);
       });
     });
+    bindSearch(body, 'season-search', app, (v) => { sel.search = v; }, () => renderSeason(app));
     body.querySelectorAll('#season-grid .team-card').forEach((el) => {
       el.addEventListener('click', () => { app.audio.ui(); sel.home = Number(el.dataset.team); renderSeason(app); });
-    });
-    body.querySelectorAll('#season-div-row .pill').forEach((el) => {
-      el.addEventListener('click', () => { app.audio.ui(); sel.division = el.dataset.div; renderSeason(app); });
     });
     body.querySelectorAll('#season-diff-row .pill').forEach((el) => {
       el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderSeason(app); });
@@ -875,7 +998,7 @@ export function renderSeason(app) {
       el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderSeason(app); });
     });
     bindTheme(body, app, () => renderSeason(app));
-    $('btn-season-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewSeason(div); });
+    $('btn-season-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewSeason(sel.league); });
     return;
   }
   const tab = app.seasonTab === 'club' ? 'club' : 'league';
@@ -915,6 +1038,16 @@ export function renderSeason(app) {
     const fin = s.finances || { income: 0, wages: 0, lastNet: 0 };
     const acad = s.academy || [];
     const hist = s.history || [];
+    const upgradesHtml = UPGRADES.map((u) => {
+      const lvl = upgradeLevel(s, u.id);
+      const cost = upgradeCost(s, u.id);
+      const dots = Array.from({ length: MAX_UPGRADE }, (_, i) => `<i class="${i < lvl ? 'on' : ''}"></i>`).join('');
+      return `<div class="upg-row">
+        <span class="upg-name">${u.name}<small>${u.blurb} · ${u.effect}</small></span>
+        <span class="upg-dots">${dots}</span>
+        <button class="sq-btn buy" data-upgrade="${u.id}" type="button" ${cost === null || (s.budget ?? 0) < cost ? 'disabled' : ''}>${cost === null ? 'MAX' : 'BUY ' + cost}</button>
+      </div>`;
+    }).join('');
     content = `<div class="panel club-panel">
       <div class="club-grid">
         <section class="club-card">
@@ -948,6 +1081,10 @@ export function renderSeason(app) {
           </div>`).join('') : '<p class="online-note">No kids right now. New kids come at the end of the season.</p>'}</div>
         </section>
         <section class="club-card wide">
+          <div class="panel-title">CLUB UPGRADES <small>Spend budget to grow the club</small></div>
+          <div class="upg-list">${upgradesHtml}</div>
+        </section>
+        <section class="club-card wide">
           <div class="panel-title">CONTRACTS <small>Renew before the season ends</small></div>
           <div class="squad-list">${squad.map((p, i) => `<div class="squad-row">
             <span class="sq-role">${p.role}</span>
@@ -964,7 +1101,7 @@ export function renderSeason(app) {
             <b>S${h.seasonNo}</b>
             <span>${(DIVISIONS.find((d) => d.id === h.division) || { name: h.division }).name}</span>
             <span>#${h.pos + 1} · ${h.pts} pts</span>
-            <span class="hist-out ${h.outcome}">${h.outcome === 'champion' ? 'CHAMPIONS' : h.outcome === 'relegated' ? 'RELEGATED' : 'SAFE'}</span>
+            <span class="hist-out ${h.outcome}">${h.outcome === 'champion' ? 'CHAMPIONS' : h.outcome === 'bottom' ? 'BOTTOM 3' : 'SAFE'}</span>
             <span>${h.topScorer ? esc(h.topScorer.name) + ' · ' + h.topScorer.goals + 'G' : ''}</span>
             <span>${h.objectives ?? 0}/${h.objectivesTotal ?? 3} objectives</span>
             ${h.champions ? `<span class="hist-ch">★ ${h.champions} Champions Cup</span>` : ''}
@@ -977,7 +1114,7 @@ export function renderSeason(app) {
     const rows = sorted.map((r, i) => {
       const c = CLUBS[r.club];
       const gd = r.gf - r.ga;
-      const posCls = i === 0 ? 'top' : i === sorted.length - 1 ? 'bottom' : '';
+      const posCls = i === 0 ? 'top' : i >= sorted.length - 3 ? 'bottom' : '';
       return `<div class="tbl-row ${r.club === s.club ? 'me' : ''} ${posCls}">
         <span class="tbl-pos">${i + 1}</span>
         <span class="tbl-club"><span class="cup-crest">${crestSvg(c.crest)}</span>${c.short}</span>
@@ -987,13 +1124,13 @@ export function renderSeason(app) {
     }).join('');
     let right;
     if (s.done) {
-      const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'relegated' ? 'RELEGATED' : 'SEASON OVER';
+      const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'bottom' ? 'BOTTOM THREE' : 'SEASON OVER';
       const nextDiv = DIVISIONS.find((d) => d.id === s.nextDivision) || div;
       const divTitle = (d) => d.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
       const outNote = s.outcome === 'champion'
-        ? (s.nextDivision !== s.division ? `You won the ${divTitle(div)} and go up to the ${divTitle(nextDiv)} next season.` : `You won the ${divTitle(div)} with ${myClub.name}.`)
-        : s.outcome === 'relegated' ? `You finished last in the ${divTitle(div)}. Next season you play in the ${divTitle(nextDiv)}.`
-        : `You finished ${s.position + 1} of 6 in the ${divTitle(div)}.`;
+        ? `You won the ${divTitle(div)} with ${myClub.name}. What a season!`
+        : s.outcome === 'bottom' ? `You finished in the bottom three of the ${divTitle(div)}. The board wants a big step up next season.`
+        : `You finished ${s.position + 1} of ${sorted.length} in the ${divTitle(div)}.`;
       const aw = s.awards;
       const awardsHtml = aw ? `<div class="awards-row">
           <span>★ GOLDEN BOOT <b>${esc(aw.goldenBoot ? aw.goldenBoot.name : '-')}</b> ${aw.goldenBoot ? aw.goldenBoot.goals : 0}G</span>
@@ -1001,11 +1138,11 @@ export function renderSeason(app) {
           <span>✓ OBJECTIVES <b>${aw.objectives}/3</b> +${aw.objectiveBonus}</span>
         </div>` : '';
       right = `<div class="panel cup-final">
-        <div class="cup-trophy">${s.outcome === 'champion' ? '★' : s.outcome === 'relegated' ? '↓' : '●'}</div>
+        <div class="cup-trophy">${s.outcome === 'champion' ? '★' : s.outcome === 'bottom' ? '↓' : '●'}</div>
         <div class="panel-title">${outTitle} <small>${myClub.name}</small></div>
         <p class="online-note">${outNote}</p>
         ${awardsHtml}
-        <div class="opt-blurb">Next season: ${nextDiv.name} · Season ${(s.seasonNo || 1) + 1} · Board trust ${s.reputation ?? 40}</div>
+        <div class="opt-blurb">Next season: ${div.name} · Season ${(s.seasonNo || 1) + 1} · Board trust ${s.reputation ?? 40}</div>
         <div class="select-foot">
           <button class="btn-ghost" id="btn-season-new" type="button">NEW CAREER</button>
           <button class="btn-primary" id="btn-season-next" type="button">NEXT SEASON</button>
@@ -1067,7 +1204,7 @@ export function renderSeason(app) {
       <div class="panel">
         <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
         <div class="tbl">${head}${rows}</div>
-        <div class="tbl-key"><span><i class="dot top"></i>${s.division !== 'elite' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division !== 'dawn' ? 'Last · goes down' : 'Last place'}</span></div>
+        <div class="tbl-key"><span><i class="dot top"></i>Champion · Champions Cup</span><span><i class="dot bottom"></i>Bottom three</span></div>
         <div class="panel-title squad-title">SQUAD <small>Rating ${squadRating(squad)} · Budget ${s.budget ?? 0}</small></div>
         <div class="squad-list">${squadRows}</div>
         <div class="panel-title squad-title">BOARD OBJECTIVES <small>Rewards go to the budget</small></div>
@@ -1099,6 +1236,9 @@ export function renderSeason(app) {
   });
   body.querySelectorAll('[data-renew]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.ui(); app.seasonRenew(Number(el.dataset.renew)); });
+  });
+  body.querySelectorAll('[data-upgrade]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.seasonUpgrade(el.dataset.upgrade); });
   });
   body.querySelectorAll('[data-promote]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.uiBig(); app.seasonPromote(el.dataset.promote); });

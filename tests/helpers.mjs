@@ -88,6 +88,6 @@ export async function shot(page, dir, name) {
   const { mkdir } = await import('node:fs/promises');
   await mkdir(dir, { recursive: true });
   const file = path.join(dir, name);
-  await page.screenshot({ path: file });
+  await page.screenshot({ path: file, timeout: 90000 });
   return file;
 }

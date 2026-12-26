@@ -25,6 +25,7 @@ export class GameAudio {
     this.crowdTarget = 0.2;
     this.crowdNodes = null;
     this.rainNodes = null;
+    this.windNodes = null;
     this.ready = false;
   }
 
@@ -331,6 +332,38 @@ export class GameAudio {
     g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
     try { src.stop(this.ctx.currentTime + 1.5); } catch (e) { /* ignore */ }
     this.rainNodes = null;
+  }
+  startWind() {
+    if (!this.ctx || this.windNodes) return;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+    const g = ctx.createGain();
+    g.gain.value = 0.0001;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.18;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 0.035;
+    lfo.connect(lfoG);
+    lfoG.connect(g.gain);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.crowdBus);
+    src.start();
+    lfo.start();
+    this.windNodes = { src, g, lfo };
+    g.gain.setTargetAtTime(0.09, ctx.currentTime, 1.2);
+  }
+  stopWind() {
+    if (!this.windNodes) return;
+    const { src, g, lfo } = this.windNodes;
+    g.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.4);
+    try { src.stop(this.ctx.currentTime + 1.5); lfo.stop(this.ctx.currentTime + 1.5); } catch (e) { /* ignore */ }
+    this.windNodes = null;
   }
   update(dt) {
     this.crowdLevel += (this.crowdTarget - this.crowdLevel) * Math.min(1, dt * 2);

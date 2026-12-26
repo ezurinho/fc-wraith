@@ -1,18 +1,21 @@
 // Unit tests for physics, match rules, AI and input mapping. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME } from '../src/config.js';
+import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME, THEMES } from '../src/config.js';
 import { createBall, stepBall } from '../src/physics.js';
 import { Match } from '../src/match.js';
 import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
-import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordSbc, CAREER_KEY } from '../src/career.js';
+import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordSbc, CAREER_KEY, onlineRank, ONLINE_RANKS } from '../src/career.js';
 import { emptyProfile, loadProfile, saveProfile, xpForLevel, levelInfo, addXp, matchXp, trophyList, checkTrophies, setBall, TROPHIES, BALLS, PROFILE_KEY } from '../src/achievements.js';
-import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, finishChampionsRound, makeChampions, championsPath, championsOpponent, DIVISIONS, SEASON_KEY } from '../src/season.js';
-import { allCards, newUltimate, loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, teamRating, chemistry, utBoost, recordUtMatch, sellCard, PACKS, CHEM_STYLES, SBCS, sbcProgress, completeSbc, setChemStyle, getCard, SELL_PRICE } from '../src/ultimate.js';
+import { newSeason, finishSeasonRound, playerFixture, startNextSeason, sortTable, saveSeason, loadSeason, seasonTeams, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, finishChampionsRound, makeChampions, championsPath, championsOpponent, DIVISIONS, SEASON_KEY, UPGRADES, MAX_UPGRADE, upgradeLevel, upgradeCost, buyUpgrade } from '../src/season.js';
+import { allCards, newUltimate, loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, teamRating, chemistry, utBoost, recordUtMatch, sellCard, PACKS, CHEM_STYLES, SBCS, sbcProgress, completeSbc, setChemStyle, getCard, SELL_PRICE, EVOLVE_COSTS, MAX_EVOLVE, cardRating, boostedCard, evolveCost, evolveCard, ownedCards, squadCards } from '../src/ultimate.js';
+import { DAILY_LIST, DAILY_KEY, dayKey, dailyById, dailyForDay, newDaily, loadDaily, saveDaily, dailyEvent } from '../src/daily.js';
 import { NATIONS, newWorld, finishWorldRound, worldPath, worldOpponent, worldRoundName, saveWorld, loadWorld, WORLD_KEY } from '../src/world.js';
 import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
+import { crestSvg } from '../src/crests.js';
+import { CONFEDERATIONS } from '../src/nations.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
 
 const DT = 1 / 60;
@@ -25,17 +28,27 @@ function run(match, seconds, inputs = [null, null], onStep = null) {
   }
 }
 
-test('config: clubs, leagues, difficulty and lengths are complete', () => {
-  assert.equal(CLUBS.length, 18);
+test('config: real clubs, leagues, difficulty and lengths are complete', () => {
+  assert.ok(CLUBS.length >= 300, 'all real clubs');
   const ids = new Set(CLUBS.map((c) => c.id));
-  assert.equal(ids.size, 18);
+  assert.equal(ids.size, CLUBS.length, 'club ids are unique');
   for (const c of CLUBS) {
     assert.match(c.colors.primary, /^#[0-9a-f]{6}$/i);
     assert.equal(c.players.length, 5);
+    assert.equal(new Set(c.players).size, 5, 'five different players');
     assert.ok(c.rating.att > 50 && c.rating.def > 50);
     assert.ok(LEAGUES.some((l) => l.id === c.league), 'club has a league');
   }
-  for (const l of LEAGUES) assert.equal(CLUBS.filter((c) => c.league === l.id).length, 6, 'six clubs per league');
+  assert.ok(LEAGUES.length >= 16, 'real leagues');
+  for (const l of LEAGUES) {
+    const n = CLUBS.filter((c) => c.league === l.id).length;
+    assert.ok(n >= 12 && n % 2 === 0, 'even league size for a full season');
+  }
+  assert.ok(CLUBS.some((c) => c.name === 'Real Madrid'));
+  assert.ok(CLUBS.some((c) => c.name === 'Manchester City'));
+  assert.ok(CLUBS.some((c) => c.name === 'Boca Juniors'));
+  assert.ok(CLUBS.some((c) => c.name === 'Bayern Munich'));
+  assert.ok(CLUBS.some((c) => c.name === 'Al-Hilal'));
   assert.deepEqual(Object.keys(DIFFICULTY), ['rookie', 'pro', 'legend']);
   assert.equal(LENGTHS.length, 3);
   assert.equal(FORMATION.length, 5);
@@ -501,24 +514,26 @@ function fakeStorage() {
 }
 
 test('career: record a match updates record, goals, best win and top scorer', () => {
+  const P0 = CLUBS[0].players;
+  const P1 = CLUBS[1].players;
   let c = emptyCareer();
-  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 3, ga: 1, scorers: [{ name: 'Zed Vanta', goals: 2 }, { name: 'Juno Pike', goals: 1 }] });
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 1, gf: 3, ga: 1, scorers: [{ name: P0[4], goals: 2 }, { name: P0[3], goals: 1 }] });
   assert.equal(c.matches, 1);
   assert.equal(c.wins, 1);
   assert.equal(c.goalsFor, 3);
   assert.equal(c.goalsAgainst, 1);
   assert.equal(c.bestWin, 2);
-  assert.equal(c.bestWinText, 'WRAITH 3-1 HARBOR');
-  assert.equal(c.topScorer.name, 'Zed Vanta');
+  assert.equal(c.bestWinText, `${CLUBS[0].short} 3-1 ${CLUBS[1].short}`);
+  assert.equal(c.topScorer.name, P0[4]);
   assert.equal(c.topScorer.goals, 2);
-  assert.equal(c.clubs.wraith.played, 1);
-  assert.equal(c.clubs.wraith.wins, 1);
+  assert.equal(c.clubs[CLUBS[0].id].played, 1);
+  assert.equal(c.clubs[CLUBS[0].id].wins, 1);
   assert.equal(c.recent.length, 1);
   c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 2, gf: 0, ga: 0, scorers: [] });
   assert.equal(c.draws, 1);
   assert.equal(c.cleanSheets, 1);
   assert.equal(c.bestWin, 2);
-  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 3, gf: 1, ga: 4, scorers: [{ name: 'Zed Vanta', goals: 1 }] });
+  c = recordMatch(c, { mode: 'solo', clubIdx: 0, oppIdx: 3, gf: 1, ga: 4, scorers: [{ name: P0[4], goals: 1 }] });
   assert.equal(c.losses, 1);
   assert.equal(c.topScorer.goals, 3);
   assert.equal(c.recent.length, 3);
@@ -531,14 +546,15 @@ test('career: cups, cup runs, save and load', () => {
   assert.equal(c.matches, 0);
   c = recordCupStart(c);
   assert.equal(c.cupRuns, 1);
-  c = recordMatch(c, { mode: 'cup', clubIdx: 4, oppIdx: 5, gf: 2, ga: 1, scorers: [{ name: 'Ari Fleur', goals: 2 }], cup: 'champion' });
+  const scorer = CLUBS[4].players[4];
+  c = recordMatch(c, { mode: 'cup', clubIdx: 4, oppIdx: 5, gf: 2, ga: 1, scorers: [{ name: scorer, goals: 2 }], cup: 'champion' });
   assert.equal(c.cups, 1);
   saveCareer(c, st);
   const back = loadCareer(st);
   assert.equal(back.matches, 1);
   assert.equal(back.cups, 1);
   assert.equal(back.cupRuns, 1);
-  assert.equal(back.topScorer.name, 'Ari Fleur');
+  assert.equal(back.topScorer.name, scorer);
   assert.equal(back.recent[0].cup, 'champion');
   assert.ok(st.getItem(CAREER_KEY));
   st.setItem(CAREER_KEY, 'not json');
@@ -850,96 +866,108 @@ test('practice: free kick helpers pick a spot and count goals', () => {
   assert.equal(freeKickResult(after, 'save').goals, 1);
 });
 
-test('season: six clubs, five rounds, every club plays once per round', () => {
-  const s = newSeason(0, 'night', makeRng(61));
-  assert.equal(s.teams.length, 6);
-  assert.equal(s.fixtures.length, 5);
-  assert.ok(s.teams.includes(0));
+test('season: every club in the league plays once per round', () => {
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  const s = newSeason(idx, 'sco', makeRng(61));
+  const n = CLUBS.filter((c) => c.league === 'sco').length;
+  assert.equal(n, 12);
+  assert.equal(s.teams.length, n);
+  assert.equal(s.fixtures.length, n - 1);
+  assert.ok(s.teams.includes(idx));
   for (const round of s.fixtures) {
-    assert.equal(round.length, 3);
+    assert.equal(round.length, n / 2);
     const seen = new Set();
     for (const [a, b] of round) { seen.add(a); seen.add(b); }
-    assert.equal(seen.size, 6, 'every club plays once per round');
+    assert.equal(seen.size, n, 'every club plays once per round');
   }
   const pairs = new Set();
   for (const round of s.fixtures) for (const [a, b] of round) pairs.add([Math.min(a, b), Math.max(a, b)].join('-'));
-  assert.equal(pairs.size, 15, 'every pair meets once');
-  assert.equal(s.table.length, 6);
+  assert.equal(pairs.size, (n * (n - 1)) / 2, 'every pair meets once');
+  assert.equal(s.table.length, n);
   assert.ok(playerFixture(s));
 });
 
 test('season: finishSeasonRound updates the table and simulates the other matches', () => {
-  const s = newSeason(0, 'night', makeRng(62));
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  const s = newSeason(idx, 'sco', makeRng(62));
   const fx = playerFixture(s);
   const res = finishSeasonRound(s, 3, 1, makeRng(63));
-  const row = res.season.table.find((r) => r.club === 0);
+  const row = res.season.table.find((r) => r.club === idx);
   assert.equal(row.played, 1);
   assert.equal(row.w, 1);
   assert.equal(row.pts, 3);
   assert.equal(row.gf, 3);
   assert.equal(row.ga, 1);
   const played = res.season.table.reduce((n, r) => n + r.played, 0);
-  assert.equal(played, 6, 'all three matches counted');
+  assert.equal(played, 12, 'all six matches counted');
   assert.equal(res.season.round, 1);
   assert.equal(res.season.results.length, 1);
   assert.equal(res.season.results[0].opp, fx.opp);
-  assert.equal(sortTable(res.season.table).length, 6);
+  assert.equal(sortTable(res.season.table).length, 12);
 });
 
-test('season: win the Dawn League, go up to the Night League', () => {
-  let s = newSeason(6, 'dawn', makeRng(64));
-  assert.equal(s.division, 'dawn');
+test('season: win the league, lift the trophy and qualify for the Champions Cup', () => {
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  let s = newSeason(idx, 'sco', makeRng(64));
+  assert.equal(s.division, 'sco');
   let res;
-  for (let i = 0; i < 5; i++) { res = finishSeasonRound(s, 4, 0, makeRng(65 + i)); s = res.season; }
+  const rounds = s.fixtures.length;
+  for (let i = 0; i < rounds; i++) { res = finishSeasonRound(s, 4, 0, makeRng(65 + i)); s = res.season; }
   assert.equal(s.done, true);
   assert.equal(res.outcome, 'champion');
   assert.equal(s.position, 0);
-  assert.equal(s.nextDivision, 'night');
+  assert.equal(s.nextDivision, 'sco');
   assert.equal(s.titles, 1);
+  assert.equal(s.championsQualified, true);
   const next = startNextSeason(s, makeRng(70));
-  assert.equal(next.division, 'night');
+  assert.equal(next.division, 'sco');
   assert.equal(next.seasonNo, 2);
-  assert.equal(next.teams.length, 6);
-  assert.ok(next.teams.includes(6));
+  assert.equal(next.teams.length, rounds + 1);
+  assert.ok(next.teams.includes(idx));
   assert.equal(next.titles, 1);
   assert.equal(next.history.length, 1);
+  assert.ok(next.champions, 'Champions Cup starts next season');
 });
 
-test('season: last place in the Night League sends you down', () => {
-  let s = newSeason(0, 'night', makeRng(71));
+test('season: bottom three loses board trust and stays in the league', () => {
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  let s = newSeason(idx, 'sco', makeRng(71));
   let res;
-  for (let i = 0; i < 5; i++) { res = finishSeasonRound(s, 0, 5, makeRng(72 + i)); s = res.season; }
+  const rounds = s.fixtures.length;
+  for (let i = 0; i < rounds; i++) { res = finishSeasonRound(s, 0, 5, makeRng(72 + i)); s = res.season; }
   assert.equal(s.done, true);
-  assert.equal(res.outcome, 'relegated');
-  assert.equal(s.position, 5);
-  assert.equal(s.nextDivision, 'dawn');
+  assert.equal(res.outcome, 'bottom');
+  assert.ok(s.position >= s.table.length - 3);
+  assert.equal(s.nextDivision, 'sco');
+  assert.equal(s.championsQualified, false);
+  assert.ok(s.reputation < 40, 'board trust drops');
   const next = startNextSeason(s, makeRng(80));
-  assert.equal(next.division, 'dawn');
-  assert.equal(next.teams.length, 6);
-  assert.ok(next.teams.includes(0));
+  assert.equal(next.division, 'sco');
+  assert.equal(next.teams.length, rounds + 1);
+  assert.ok(next.teams.includes(idx));
 });
 
-test('season: a club from another league takes a place in the division', () => {
-  const teams = seasonTeams(0, 'dawn');
-  assert.equal(teams.length, 6);
-  assert.ok(teams.includes(0));
-  assert.equal(teams.filter((i) => CLUBS[i].league === 'dawn').length, 5);
+test('season: seasonTeams returns every club in the league', () => {
+  const idx = CLUBS.findIndex((c) => c.id === 'porto');
+  const teams = seasonTeams(idx, 'por');
+  assert.equal(teams.length, 18);
+  assert.ok(teams.includes(idx));
+  assert.equal(teams.filter((i) => CLUBS[i].league === 'por').length, 18);
 });
 
 test('season: save and load keeps the season', () => {
   const mem = new Map();
   const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-  let s = newSeason(2, 'night', makeRng(81));
+  let s = newSeason(2, 'eng', makeRng(81));
   s = finishSeasonRound(s, 2, 1, makeRng(82)).season;
   saveSeason(s, storage);
   const loaded = loadSeason(storage);
   assert.equal(loaded.club, 2);
   assert.equal(loaded.round, 1);
-  assert.equal(loaded.table.length, 6);
+  assert.equal(loaded.table.length, 20);
   saveSeason(null, storage);
   assert.equal(loadSeason(storage), null);
 });
-
 
 test('squad: new squad has five roles and ratings near the club level', () => {
   const sq = newSquad(0, makeRng(91));
@@ -989,7 +1017,8 @@ test('squad: transfer market, signing and selling', () => {
 });
 
 test('season: squad grows each round and the transfer window opens at the end', () => {
-  let s = newSeason(6, 'dawn', makeRng(97));
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  let s = newSeason(idx, 'sco', makeRng(97));
   assert.equal(s.squad.length, 5);
   assert.equal(s.budget, BASE_BUDGET);
   let res = finishSeasonRound(s, 3, 0, makeRng(98), { scorers: [{ name: s.squad[4].name, goals: 2 }] });
@@ -998,7 +1027,7 @@ test('season: squad grows each round and the transfer window opens at the end', 
   assert.equal(s.squad[4].goals, 2);
   assert.ok(res.growth.length >= 1, 'growth report');
   assert.equal(s.window, false);
-  for (let i = 0; i < 4; i++) { res = finishSeasonRound(s, 4, 0, makeRng(99 + i)); s = res.season; }
+  for (let i = 0; i < s.fixtures.length - 1; i++) { res = finishSeasonRound(s, 4, 0, makeRng(99 + i)); s = res.season; }
   assert.equal(s.done, true);
   assert.equal(s.window, true);
   assert.ok(s.budget > BASE_BUDGET, 'prize money added');
@@ -1024,7 +1053,7 @@ test('season: squad grows each round and the transfer window opens at the end', 
 
 test('season: old saved seasons get a squad and budget when loaded', () => {
   const store = { data: {}, getItem(k) { return this.data[k] || null; }, setItem(k, v) { this.data[k] = v; }, removeItem(k) { delete this.data[k]; } };
-  const s = newSeason(0, 'night', makeRng(106));
+  const s = newSeason(0, 'eng', makeRng(106));
   delete s.squad; delete s.budget; delete s.transfers;
   store.setItem('fcw_season_v1', JSON.stringify(s));
   const loaded = loadSeason(store);
@@ -1227,14 +1256,14 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.7.0', () => {
-  assert.equal(VERSION, '1.7.0');
+test('config: game name and version 1.9.0', () => {
+  assert.equal(VERSION, '1.9.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
 test('ultimate: cards, packs, squad, chemistry and coins', () => {
   const cards = allCards();
-  assert.equal(cards.length, 192, 'ten cards per club plus 12 icons');
+  assert.equal(cards.length, CLUBS.length * 10 + 12, 'ten cards per club plus 12 icons');
   const roles = new Set(cards.map((c) => c.role));
   assert.deepEqual([...roles].sort(), ['DEF', 'FWD', 'GK', 'MID']);
   for (const c of cards) {
@@ -1292,7 +1321,7 @@ test('ultimate: cards, packs, squad, chemistry and coins', () => {
 
 test('career: training, contracts, academy, offers, money and history', () => {
   const rng = makeRng(11);
-  let s = newSeason(0, 'night', rng);
+  let s = newSeason(0, 'eng', rng);
   assert.equal(s.objectives.length, 3);
   assert.equal(s.academy.length, 2);
   assert.equal(s.reputation, 40);
@@ -1318,7 +1347,7 @@ test('career: training, contracts, academy, offers, money and history', () => {
   s = p;
   const startBudget = s.budget;
   let guard = 0;
-  while (!s.done && guard++ < 10) {
+  while (!s.done && guard++ < 30) {
     const res = finishSeasonRound(s, 2, 1, rng, { scorers: [{ name: s.squad[4].name, goals: 2 }] });
     s = res.season;
   }
@@ -1348,10 +1377,10 @@ test('career: training, contracts, academy, offers, money and history', () => {
   const mem = new Map();
   const storage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
   const old = {
-    club: 0, division: 'night', seasonNo: 1, round: 0, teams: [0, 1, 2, 3, 4, 5],
+    club: 0, division: 'eng', seasonNo: 1, round: 0, teams: [0, 1, 2, 3, 4, 5],
     fixtures: [[[0, 1], [2, 3], [4, 5]]],
     table: [0, 1, 2, 3, 4, 5].map((c) => ({ club: c, played: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 })),
-    results: [], done: false, outcome: '', position: -1, nextDivision: 'night', history: [],
+    results: [], done: false, outcome: '', position: -1, nextDivision: 'eng', history: [],
     squad: newSquad(0, rng).map((p) => ({ name: p.name, role: p.role, rating: p.rating, age: p.age, goals: 0, apps: 0, growth: 0 })),
     budget: 100, market: null, window: false, transfers: [], growth: [],
   };
@@ -1404,13 +1433,20 @@ test('match: sprint plus skill does a spin move (roulette)', () => {
 
 // ---------- 1.7.0: elite league, champions cup, world cup, UT packs/styles/SBCs, coop ----------
 
-test('config: three leagues and three divisions with six clubs each', () => {
-  assert.deepEqual(LEAGUES.map((l) => l.id), ['elite', 'night', 'dawn']);
-  assert.deepEqual(DIVISIONS.map((d) => d.id), ['elite', 'night', 'dawn']);
-  for (const l of LEAGUES) assert.equal(CLUBS.filter((c) => c.league === l.id).length, 6);
-  const elite = CLUBS.filter((c) => c.league === 'elite');
-  assert.ok(elite.every((c) => c.rating.att >= 85 && c.rating.def >= 84), 'elite clubs are strong');
-  assert.equal(new Set(CLUBS.map((c) => c.crest)).size, 18, 'every club has its own crest');
+test('config: real leagues are the career divisions and every club has its own crest', () => {
+  assert.ok(LEAGUES.length >= 16);
+  assert.deepEqual(DIVISIONS.map((d) => d.id), LEAGUES.map((l) => l.id));
+  for (const l of LEAGUES) {
+    const n = CLUBS.filter((c) => c.league === l.id).length;
+    assert.ok(n >= 12 && n % 2 === 0, 'even league size');
+  }
+  assert.equal(new Set(CLUBS.map((c) => c.crest)).size, CLUBS.length, 'every club has its own crest');
+  const top = CLUBS.filter((c) => c.league === 'eng');
+  assert.ok(top.every((c) => c.rating.att >= 70), 'premier league clubs are strong');
+  for (const c of CLUBS.slice(0, 40)) {
+    const svg = crestSvg(c.crest);
+    assert.ok(svg.includes('<svg') && svg.includes(c.short), 'crest shows the club code');
+  }
 });
 
 test('ultimate: rare and icon packs, icons link with everyone', () => {
@@ -1449,11 +1485,11 @@ test('ultimate: chemistry styles change the match boost', () => {
 });
 
 test('ultimate: SBCs check the squad, take the cards and give coins and a pack', () => {
-  assert.equal(SBCS.length, 4);
+  assert.equal(SBCS.length, 5);
   const st = { ...newUltimate(), coins: 100 };
-  const wraith = SBCS.find((s) => s.id === 'wraith');
-  assert.equal(sbcProgress(st, wraith).ok, true, 'starter squad is all Wraith FC');
-  const res = completeSbc(st, 'wraith', makeRng(3));
+  const clubSbc = SBCS.find((s) => s.id === 'club');
+  assert.equal(sbcProgress(st, clubSbc).ok, true, 'starter squad is all one club');
+  const res = completeSbc(st, 'club', makeRng(3));
   assert.ok(res, 'SBC completes');
   assert.equal(res.coins, 400);
   assert.equal(res.pack, 'gold');
@@ -1469,25 +1505,25 @@ test('ultimate: SBCs check the squad, take the cards and give coins and a pack',
   assert.equal(completeSbc(st2, 'league', makeRng(3)), null);
 });
 
-test('season: elite league promotion, relegation and the Champions Cup', () => {
+test('season: win a real league and play in the Champions Cup', () => {
   const rng = makeRng(21);
-  let s = newSeason(12, 'elite', rng);
-  assert.equal(s.division, 'elite');
-  assert.equal(s.teams.length, 6);
-  assert.ok(s.teams.every((i) => CLUBS[i].league === 'elite'));
-  for (let r = 0; r < 5; r++) {
-    const fx = playerFixture(s);
+  const idx = CLUBS.findIndex((c) => c.id === 'celtic');
+  let s = newSeason(idx, 'sco', rng);
+  assert.equal(s.division, 'sco');
+  assert.equal(s.teams.length, 12);
+  assert.ok(s.teams.every((i) => CLUBS[i].league === 'sco'));
+  for (let r = 0; r < s.fixtures.length; r++) {
     const res = finishSeasonRound(s, 4, 0, rng, { scorers: [] });
     s = res.season;
   }
   assert.equal(s.done, true);
   assert.equal(s.outcome, 'champion');
-  assert.equal(s.nextDivision, 'elite', 'elite champion stays in the elite league');
-  assert.equal(s.championsQualified, true, 'elite champion qualifies for the Champions Cup');
+  assert.equal(s.nextDivision, 'sco', 'the champion stays in the same league');
+  assert.equal(s.championsQualified, true, 'the champion qualifies for the Champions Cup');
   const next = startNextSeason(s, rng);
   assert.ok(next.champions, 'Champions Cup starts next season');
   assert.equal(next.champions.winners.length, 8);
-  assert.equal(next.champions.winners[0], 12);
+  assert.equal(next.champions.winners[0], idx);
   assert.ok(next.champions.winners.slice(1).every((i) => CLUBS[i].rating.att >= 84), 'strong clubs in the Champions Cup');
   // win all three rounds
   let season = next;
@@ -1503,27 +1539,22 @@ test('season: elite league promotion, relegation and the Champions Cup', () => {
   assert.equal(season.championsWon, 1);
   assert.equal(championsPath(season.champions).filter((r) => r.done && r.won).length, 3);
   // losing knocks you out
-  const ch = makeChampions(12, rng);
+  const ch = makeChampions(idx, rng);
   const out = finishChampionsRound({ ...season, champions: ch }, 0, 2, rng);
   assert.equal(out.outcome, 'lose');
   assert.equal(out.season.champions.alive, false);
-  // night champion goes up to elite, elite last goes down to night
-  let n = newSeason(0, 'night', rng);
-  for (let r = 0; r < 5; r++) n = finishSeasonRound(n, 5, 0, rng, { scorers: [] }).season;
-  assert.equal(n.outcome, 'champion');
-  assert.equal(n.nextDivision, 'elite');
-  assert.equal(n.championsQualified, true);
-  let e = newSeason(12, 'elite', rng);
-  for (let r = 0; r < 5; r++) e = finishSeasonRound(e, 0, 5, rng, { scorers: [] }).season;
-  assert.equal(e.outcome, 'relegated');
-  assert.equal(e.nextDivision, 'night');
-  assert.equal(e.championsQualified, false);
+  // second place also qualifies, bottom three does not
+  let n = newSeason(idx, 'sco', rng);
+  for (let r = 0; r < n.fixtures.length; r++) n = finishSeasonRound(n, 0, 5, rng, { scorers: [] }).season;
+  assert.equal(n.outcome, 'bottom');
+  assert.equal(n.championsQualified, false);
+  assert.equal(n.nextDivision, 'sco');
 });
 
 test('season: old saves get the Champions Cup fields', () => {
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  const s = newSeason(0, 'night', makeRng(4));
+  const s = newSeason(0, 'eng', makeRng(4));
   delete s.champions; delete s.championsQualified; delete s.championsWon;
   storage.setItem(SEASON_KEY, JSON.stringify(s));
   const loaded = loadSeason(storage);
@@ -1533,11 +1564,14 @@ test('season: old saves get the Champions Cup fields', () => {
 });
 
 test('world cup: nations, rounds, penalties and save', () => {
-  assert.equal(NATIONS.length, 8);
+  assert.equal(NATIONS.length, 219, 'all FIFA members plus countries outside FIFA');
   for (const n of NATIONS) {
     assert.equal(n.players.length, 5);
-    assert.ok(n.crest && n.colors.primary && n.rating.att > 80);
+    assert.equal(new Set(n.players).size, 5);
+    assert.ok(n.crest && n.colors.primary && n.rating.att > 45);
+    assert.ok(CONFEDERATIONS.some((c) => c.id === n.conf), 'nation has a confederation');
   }
+  assert.equal(new Set(NATIONS.map((n) => n.code)).size, NATIONS.length, 'codes are unique');
   const rng = makeRng(9);
   let w = newWorld(2, rng);
   assert.equal(w.nation, 2);
@@ -1545,7 +1579,7 @@ test('world cup: nations, rounds, penalties and save', () => {
   assert.equal(w.winners[0], 2);
   assert.equal(worldRoundName(w), 'QUARTER FINAL');
   const opp = worldOpponent(w);
-  assert.ok(opp >= 0 && opp < 8 && opp !== 2);
+  assert.ok(opp >= 0 && opp < NATIONS.length && opp !== 2);
   let res = finishWorldRound(w, 2, 0, rng);
   assert.equal(res.outcome, 'win');
   w = res.world;
@@ -1581,8 +1615,8 @@ test('world cup: nations, rounds, penalties and save', () => {
 
 test('match: world cup uses nations as clubs', () => {
   const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 120, humanTeams: [true, false], clubs: [NATIONS[0], NATIONS[1]], mode: 'world', rng: makeRng(5) });
-  assert.equal(m.teams[0].club.name, 'Aurelia');
-  assert.equal(m.teams[1].club.name, 'Nordmark');
+  assert.equal(m.teams[0].club.name, NATIONS[0].name);
+  assert.equal(m.teams[1].club.name, NATIONS[1].name);
   assert.equal(m.teams[0].players[4].name, NATIONS[0].players[4]);
   run(m, 2.5);
   assert.equal(m.phase, 'play');
@@ -1643,13 +1677,13 @@ test('match: new poses for missed shots, fouls, tackles and keeper throws', () =
 
 test('career: world cup, Champions Cup and SBC stats', () => {
   let c = emptyCareer();
-  c = recordMatch(c, { mode: 'world', clubIdx: 0, oppIdx: 1, clubObj: NATIONS[0], oppObj: NATIONS[1], gf: 2, ga: 0, scorers: [{ name: 'Leo Crown', goals: 2 }], cup: 'champion', at: 1 });
+  c = recordMatch(c, { mode: 'world', clubIdx: 0, oppIdx: 1, clubObj: NATIONS[0], oppObj: NATIONS[1], gf: 2, ga: 0, scorers: [{ name: NATIONS[0].players[4], goals: 2 }], cup: 'champion', at: 1 });
   assert.equal(c.stats.worldMatches, 1);
   assert.equal(c.stats.worldWins, 1);
   assert.equal(c.stats.worldCups, 1);
   assert.equal(c.worldCups, 1);
   assert.equal(c.cups, 0, 'world cup is not a club cup');
-  assert.equal(c.bestWinText, 'AURELIA 2-0 NORDMARK');
+  assert.equal(c.bestWinText, `${NATIONS[0].short} 2-0 ${NATIONS[1].short}`);
   c = recordMatch(c, { mode: 'champions', clubIdx: 0, oppIdx: 12, gf: 1, ga: 0, scorers: [], cup: 'champion', at: 2 });
   assert.equal(c.stats.championsMatches, 1);
   assert.equal(c.stats.championsWins, 1);
@@ -1658,4 +1692,229 @@ test('career: world cup, Champions Cup and SBC stats', () => {
   assert.equal(c.cups, 0);
   c = recordSbc(c);
   assert.equal(c.stats.sbcs, 1);
+});
+
+
+// ---------- 1.8.0: snow, referee, card upgrades, club upgrades, online rank, daily challenge ----------
+test('config: five stadium moods including snow', () => {
+  assert.equal(THEMES.length, 5);
+  assert.deepEqual(THEMES.map((t) => t.id), ['night', 'dusk', 'day', 'rain', 'snow']);
+  assert.ok(THEMES.every((t) => t.label && t.blurb));
+});
+
+test('ultimate: evolve cards with coins up to +3 rating', () => {
+  const st = { ...newUltimate(), coins: 2000 };
+  assert.equal(EVOLVE_COSTS.length, MAX_EVOLVE);
+  assert.equal(evolveCost(st, '0-4'), 150);
+  const c0 = getCard('0-4');
+  assert.equal(cardRating(st, c0), c0.rating);
+  const before = teamRating(st);
+  const st1 = evolveCard(st, '0-4');
+  assert.ok(st1, 'evolve works');
+  assert.equal(st1.coins, 1850);
+  assert.equal(st1.boosts['0-4'], 1);
+  assert.equal(st1.evolves, 1);
+  assert.equal(cardRating(st1, c0), c0.rating + 1);
+  assert.equal(boostedCard(st1, c0).boost, 1);
+  const sumRatings = (x) => squadCards(x).reduce((n, c) => n + cardRating(x, c), 0);
+  assert.equal(sumRatings(st1), sumRatings(st) + 1, 'squad rating sum goes up by 1');
+  assert.ok(teamRating(st1) >= before, 'team rating never goes down');
+  assert.equal(evolveCost(st1, '0-4'), 300);
+  const st2 = evolveCard(st1, '0-4');
+  const st3 = evolveCard(st2, '0-4');
+  assert.equal(st3.boosts['0-4'], 3);
+  assert.equal(evolveCost(st3, '0-4'), null, 'max level');
+  assert.equal(evolveCard(st3, '0-4'), null, 'cannot evolve past max');
+  assert.equal(evolveCard(st, 'nope'), null, 'must own the card');
+  const poor = { ...st, coins: 10 };
+  assert.equal(evolveCard(poor, '0-4'), null, 'needs coins');
+  assert.ok(ownedCards(st3).find((c) => c.id === '0-4').rating === c0.rating + 3, 'club list shows the boost');
+  // selling a card drops its boost
+  const sold = sellCard({ ...st3, squad: st3.squad.filter((id) => id !== '0-4') }, '0-4');
+  assert.ok(sold);
+  assert.equal(sold.state.boosts['0-4'], undefined);
+  // old saves get the new fields
+  const store = { getItem: () => JSON.stringify({ coins: 300, cards: ['0-0', '0-1', '0-2', '0-3', '0-4'], squad: ['0-0', '0-1', '0-2', '0-3', '0-4'], boosts: { '0-4': 2, '9-9': 3 } }), setItem() {} };
+  const loaded = loadUltimate(store);
+  assert.equal(loaded.boosts['0-4'], 2);
+  assert.equal(loaded.boosts['9-9'], undefined, 'unknown cards are dropped');
+  assert.equal(loaded.evolves, 0);
+});
+
+test('ultimate: speed squad SBC needs five fast cards', () => {
+  const speed = SBCS.find((s) => s.id === 'speed');
+  assert.ok(speed);
+  assert.equal(speed.reward.coins, 900);
+  assert.equal(speed.reward.pack, 'rare');
+  const st = newUltimate();
+  assert.equal(sbcProgress(st, speed).ok, false, 'starter squad is not fast enough');
+  const fast = allCards().filter((c) => c.pace >= 85 && !c.icon);
+  const squad = [null, null, null, null, null];
+  const cards = [];
+  for (let i = 0; i < 5; i++) {
+    const pick = fast.find((c) => c.role === ['GK', 'DEF', 'DEF', 'MID', 'FWD'][i] && !cards.includes(c.id));
+    if (pick) { squad[i] = pick.id; cards.push(pick.id); }
+  }
+  if (squad.every(Boolean)) {
+    const st2 = { ...st, cards: Array.from(new Set([...st.cards, ...cards])), squad };
+    assert.equal(sbcProgress(st2, speed).ok, true);
+    const res = completeSbc(st2, 'speed', makeRng(5));
+    assert.ok(res);
+    assert.equal(res.coins, 900);
+    assert.equal(res.pack, 'rare');
+    assert.equal(res.cards.length, 4);
+  }
+});
+
+test('season: club upgrades cost budget and change income, growth and youth', () => {
+  assert.equal(UPGRADES.length, 3);
+  const cIdx = CLUBS.findIndex((c) => c.id === 'celtic');
+  const s0 = newSeason(cIdx, 'sco', makeRng(11));
+  assert.deepEqual(s0.upgrades, { stadium: 0, training: 0, youth: 0 });
+  assert.equal(upgradeCost(s0, 'stadium'), 80);
+  const s1 = buyUpgrade({ ...s0, budget: 300 }, 'stadium');
+  assert.ok(s1);
+  assert.equal(s1.budget, 220);
+  assert.equal(upgradeLevel(s1, 'stadium'), 1);
+  assert.equal(upgradeCost(s1, 'stadium'), 160);
+  assert.equal(buyUpgrade({ ...s0, budget: 10 }, 'stadium'), null, 'needs budget');
+  assert.equal(buyUpgrade(s0, 'nope'), null);
+  // income goes up by 2 per stadium level
+  const a = finishSeasonRound({ ...s0, budget: 100 }, 1, 0, makeRng(2));
+  const b = finishSeasonRound({ ...s1, budget: 100 }, 1, 0, makeRng(2));
+  assert.equal(b.season.finances.income - a.season.finances.income, 2, 'stadium upgrade adds income');
+  // training upgrade adds growth
+  const g0 = growSquad(s0.squad, { scorers: [], margin: 1, training: null, trainingUpgrade: 0 }, makeRng(4));
+  const g3 = growSquad(s0.squad, { scorers: [], margin: 1, training: null, trainingUpgrade: 3 }, makeRng(4));
+  const sum = (g) => g.squad.reduce((n, p) => n + p.rating, 0);
+  assert.ok(sum(g3) > sum(g0), 'training upgrade grows players more');
+  // youth upgrade gives better prospects
+  const y0 = newSeason(cIdx, 'sco', makeRng(11), { upgrades: { stadium: 0, training: 0, youth: 0 } });
+  const y3 = newSeason(cIdx, 'sco', makeRng(11), { upgrades: { stadium: 0, training: 0, youth: 3 } });
+  const acadSum = (s) => s.academy.reduce((n, p) => n + p.rating, 0);
+  assert.equal(acadSum(y3) - acadSum(y0), 6, 'youth upgrade adds 1 rating per prospect per level');
+  // upgrades carry to the next season and old saves migrate
+  const nxt = startNextSeason({ ...s1, done: true, nextDivision: 'sco' }, makeRng(3));
+  assert.equal(nxt.upgrades.stadium, 1);
+  const store = { getItem: () => JSON.stringify({ club: cIdx, division: 'sco', table: s0.table, fixtures: s0.fixtures, teams: s0.teams, squad: s0.squad }), setItem() {} };
+  const loaded = loadSeason(store);
+  assert.deepEqual(loaded.upgrades, { stadium: 0, training: 0, youth: 0 });
+});
+
+test('career: online rank tiers grow with online wins', () => {
+  assert.equal(ONLINE_RANKS.length, 4);
+  assert.equal(onlineRank(0).name, 'BRONZE');
+  assert.equal(onlineRank(2).name, 'BRONZE');
+  assert.equal(onlineRank(3).name, 'SILVER');
+  assert.equal(onlineRank(6).toNext, 1);
+  assert.equal(onlineRank(7).name, 'GOLD');
+  assert.equal(onlineRank(12).name, 'LEGEND');
+  assert.equal(onlineRank(12).next, null);
+  assert.equal(onlineRank(99).name, 'LEGEND');
+});
+
+test('daily: one challenge per day with a reward once', () => {
+  assert.equal(DAILY_LIST.length, 5);
+  assert.equal(dailyForDay('2026-12-26'), dailyForDay('2026-12-26'), 'same day, same challenge');
+  assert.equal(dailyById('nope').id, DAILY_LIST[0].id);
+  const day = '2026-12-26';
+  const d0 = newDaily(day);
+  assert.equal(d0.progress, 0);
+  assert.equal(d0.done, false);
+  // win challenge
+  const win = { date: day, id: 'win', progress: 0, done: false };
+  const lose = dailyEvent(win, { type: 'match', win: false, gf: 0, ga: 1 });
+  assert.equal(lose.changed, false);
+  const won = dailyEvent(win, { type: 'match', win: true, gf: 2, ga: 0 });
+  assert.equal(won.done, true);
+  assert.equal(won.coins, 150);
+  assert.equal(won.xp, 40);
+  assert.equal(won.daily.done, true);
+  const again = dailyEvent(won.daily, { type: 'match', win: true, gf: 2, ga: 0 });
+  assert.equal(again.coins, 0, 'reward only once');
+  // goals challenge takes the best match
+  const goals = { date: day, id: 'goals', progress: 0, done: false };
+  const g1 = dailyEvent(goals, { type: 'match', win: false, gf: 2, ga: 3 });
+  assert.equal(g1.daily.progress, 2);
+  assert.equal(g1.done, false);
+  const g2 = dailyEvent(g1.daily, { type: 'match', win: true, gf: 3, ga: 0 });
+  assert.equal(g2.done, true);
+  // pack, online and skills
+  const pack = dailyEvent({ date: day, id: 'pack', progress: 0, done: false }, { type: 'pack' });
+  assert.equal(pack.done, true);
+  assert.equal(pack.coins, 100);
+  const online = dailyEvent({ date: day, id: 'online', progress: 0, done: false }, { type: 'match', online: true, win: false, gf: 0, ga: 1 });
+  assert.equal(online.done, true);
+  assert.equal(online.coins, 200);
+  const skills = dailyEvent({ date: day, id: 'skills', progress: 0, done: false }, { type: 'match', skills: 3, win: false, gf: 0, ga: 1 });
+  assert.equal(skills.done, true);
+  // storage: same day keeps progress, a new day resets
+  const mem = { data: {}, getItem(k) { return this.data[k] || null; }, setItem(k, v) { this.data[k] = v; } };
+  saveDaily({ date: day, id: 'win', progress: 1, done: true }, mem);
+  assert.equal(loadDaily(mem, day).done, true);
+  const nextDay = loadDaily(mem, '2026-12-27');
+  assert.equal(nextDay.date, '2026-12-27');
+  assert.equal(nextDay.done, false);
+  assert.equal(nextDay.progress, 0);
+  assert.equal(loadDaily(null, day).id, dailyForDay(day));
+  assert.match(dayKey(new Date(2026, 11, 26)), /^2026-12-26$/);
+});
+
+test('achievements: world tour trophy now needs all five moods', () => {
+  const t = TROPHIES.find((x) => x.id === 'themes_5');
+  assert.ok(t);
+  assert.equal(t.goal, 5);
+  assert.equal(TROPHIES.length, 20);
+});
+
+// ---------- 1.9.0: real clubs, all countries of the world ----------
+
+test('clubs: real teams from the top leagues of the world', () => {
+  const byLeague = {};
+  for (const c of CLUBS) byLeague[c.league] = (byLeague[c.league] || 0) + 1;
+  assert.equal(byLeague.eng, 20, 'premier league has 20 clubs');
+  assert.equal(byLeague.esp, 20, 'la liga has 20 clubs');
+  assert.equal(byLeague.ita, 20, 'serie a has 20 clubs');
+  assert.equal(byLeague.ger, 18, 'bundesliga has 18 clubs');
+  assert.equal(byLeague.fra, 18, 'ligue 1 has 18 clubs');
+  assert.ok(byLeague.bra >= 20 && byLeague.arg >= 20 && byLeague.usa >= 20, 'south america and usa are in');
+  for (const name of ['Arsenal', 'Liverpool', 'Real Madrid', 'Barcelona', 'Inter Milan', 'Bayern Munich', 'Paris Saint-Germain', 'Benfica', 'Ajax', 'Flamengo', 'Boca Juniors', 'Inter Miami', 'Al-Nassr', 'Galatasaray', 'Club Brugge', 'Celtic', 'West Ham United']) {
+    assert.ok(CLUBS.some((c) => c.name === name), name + ' is in the game');
+  }
+  for (const c of CLUBS) {
+    assert.ok(c.country && c.city && c.short, 'club has country, city and short name');
+    assert.ok(c.short.length >= 2 && c.short.length <= 4, 'short name fits on the crest');
+    assert.ok(crestSvg(c.crest).includes(c.short), 'crest shows the code');
+  }
+});
+
+test('nations: all FIFA members and countries outside FIFA', () => {
+  const conf = {};
+  for (const n of NATIONS) conf[n.conf] = (conf[n.conf] || 0) + 1;
+  assert.equal(conf.UEFA, 57, '55 UEFA members plus Monaco and Vatican City');
+  assert.equal(conf.CONMEBOL, 10);
+  assert.equal(conf.CONCACAF, 35);
+  assert.equal(conf.CAF, 54);
+  assert.equal(conf.AFC, 46);
+  assert.equal(conf.OFC, 17, '11 OFC members plus countries outside FIFA');
+  for (const name of ['Argentina', 'Brazil', 'France', 'England', 'Spain', 'Germany', 'Italy', 'Portugal', 'Netherlands', 'Japan', 'Korea Republic', 'Morocco', 'Senegal', 'United States', 'Mexico', 'Canada', 'Australia', 'New Zealand', 'Saudi Arabia', 'Iran', 'Qatar', 'Egypt', 'Nigeria', 'Costa Rica', 'Jamaica', 'Monaco', 'Vatican City', 'Tuvalu', 'Kiribati', 'Marshall Islands', 'Micronesia', 'Nauru', 'Palau']) {
+    assert.ok(NATIONS.some((n) => n.name === name), name + ' is in the game');
+  }
+  for (const n of NATIONS) {
+    assert.ok(n.code.length === 3, 'three letter code');
+    assert.ok(crestSvg(n.crest).includes(n.code), 'crest shows the country code');
+  }
+});
+
+test('season: every real league can run a full season', () => {
+  for (const l of LEAGUES) {
+    const idx = CLUBS.findIndex((c) => c.league === l.id);
+    const s = newSeason(idx, l.id, makeRng(31));
+    const n = CLUBS.filter((c) => c.league === l.id).length;
+    assert.equal(s.teams.length, n, l.id + ' has every club');
+    assert.equal(s.fixtures.length, n - 1, l.id + ' has a full round robin');
+    assert.equal(s.table.length, n);
+    assert.ok(s.objectives[0].target >= 2 && s.objectives[0].target <= n, 'objective fits the league size');
+    assert.ok(playerFixture(s), 'the player has a match in round one');
+  }
 });

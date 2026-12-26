@@ -4,36 +4,39 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 10): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 12): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.7.0
+## What is new in v1.9.0
 
-- **Elite League.** Six new top clubs (Titan, Phoenix, Onyx, Lumen, Vortex and Kraken) and a third division. 18 clubs in three leagues now: Elite, Night and Dawn. Win the Elite League to be the best club in the game. The last club of the Elite League goes down and the Night League champion goes up.
-- **Champions Cup.** Finish top two in the Elite League or win the Night League and you qualify for the Champions Cup next season. Three knockout rounds against the best clubs: quarter final, semi final and final. Every win pays budget, and the trophy adds reputation and a line in your history.
-- **World Cup.** Pick one of 8 nations and play a knockout run: quarter final, semi final and final. A draw goes to penalties. Your run is saved in the browser. It lives in the CUP screen, next to the Wraith Cup.
-- **Ultimate Team, deeper.** Two new packs: Rare Gold (4 cards, one 85 or more) and Icon (3 legends, 88 to 96). 12 new Icon cards that link with every team mate. Four chemistry styles: Balanced, Attack, Defense and Speed. Four SBC challenges: trade five cards for coins and a pack.
-- **Online 2v2 co-op.** In an online room the host can switch the mode to 2v2 CO-OP. Both players play on the same team against the computer. The guest controls the team mate nearest to the ball.
-- **New animations.** A lunge tackle pose, a keeper throw, a frustrated pose after a missed shot and an appeal to the ref after a foul.
-- **More graphics.** LED boards flash on every goal, sprinting players kick up dust, shorts show the number and socks have a stripe.
+- **Real clubs.** 318 real clubs from 16 leagues: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship. Every club has its own crest, kit colors, kit pattern, city, rating and five players.
+- **All countries of the world.** 219 national teams: all 211 FIFA members plus 8 countries outside FIFA (Monaco, Vatican City, Marshall Islands, Kiribati, Tuvalu, Micronesia, Nauru and Palau). Every nation has its own crest, kit and players. They are grouped by confederation: UEFA, CONMEBOL, CONCACAF, CAF, AFC and OFC.
+- **New pickers.** Pick a club or a country by league or confederation tab, or type a name in the search box. The rival picker has its own league tabs and a crest grid.
+- **Career mode with real leagues.** Pick any real league and club and play a full round-robin season (20 clubs = 19 rounds). Win the league to lift the trophy and qualify for the Champions Cup next season. Finish in the bottom three and the board loses trust. New club upgrades: stadium, training ground and youth academy, three levels each.
+- **World Cup with every country.** Pick any of the 219 nations and play the knockout run: quarter final, semi final and final.
+- **Ultimate Team.** 3,192 cards from all 318 clubs plus 12 legends. Five SBC challenges: CLUB XI, LEAGUE MIX, GOLD SQUAD, DREAM TEAM and SPEED SQUAD. EVOLVE a card up to 3 times for +1 rating each time. A walkout glow for 88+ stars.
+- **Snow mood.** A fifth stadium mood: falling snow, a white pitch and a cold sky.
+- **Referee.** A referee in yellow and black runs with the play.
+- **Daily challenge.** One small goal every day with a coin and XP reward.
+- **Online rank.** Bronze, Silver, Gold and Legend tiers as you win online matches.
 
 ## What is in the game
 
-- **Stadium in 3D with four moods**: pick Night, Dusk, Day or Rain before a match. Night has floodlights and a starry sky. Dusk has a warm sunset. Day has a bright blue sky. Rain has falling drops, a wet pitch and rain sound. Every stadium has mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, and a big screen with the live score.
+- **Stadium in 3D with five moods**: pick Night, Dusk, Day, Rain or Snow before a match. Night has floodlights and a starry sky. Dusk has a warm sunset. Day has a bright blue sky. Rain has falling drops, a wet pitch and rain sound. Snow has falling flakes, a white pitch and a cold sky. Every stadium has mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, and a big screen with the live score.
 - **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
 - **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
-- **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, fouls, saves, passes, tackles).
+- **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, fouls, saves, passes, tackles). A referee in yellow and black runs with the play.
 - **Cross and header**: press X (or □) with the ball to swing a high cross into the box. The striker runs to meet it and can head it at goal. The keeper can come out and claim it.
 - **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
 - **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
 - **Fouls and free kicks**: a late slide that hits a player away from the ball is a foul. The ref blows the whistle, the crowd boos, and the other team gets a free kick.
 - **Ways to play**:
   - **Solo match** vs the computer (Rookie, Pro or Legend).
-  - **Ultimate Team**: open five kinds of packs with coins (Bronze, Silver, Gold, Rare Gold and Icon), collect 192 cards from all 18 clubs plus 12 legends, build a squad with chemistry, pick a chemistry style (Balanced, Attack, Defense or Speed), sell spare cards, finish SBC challenges for coins and packs, and play matches for more coins. Your club, squad and coins are saved in the browser.
-  - **Career mode**: pick a club and play a 5-round league with 6 clubs in one of three divisions: Elite League, Night League or Dawn League. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Win the Night League and you go up to the Elite League. Finish last and you go down. Finish top two in the Elite League or win the Night League and you qualify for the Champions Cup next season: three knockout rounds against the best clubs. Between rounds pick a training focus, renew contracts, promote academy kids and watch the money. The board sets three objectives with rewards. At the end of the season you get prize money, awards, transfer offers and a transfer window. Every season goes into your history. Your career is saved in the browser.
-  - **Cup run**: a knockout cup with 8 clubs. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser. Press **PLAY ONLINE** in any round and quick match finds a real player for that match. Win and you go through in your cup.
-  - **World Cup**: pick one of 8 nations and play a knockout run: quarter final, semi final and final. A draw goes to penalties. Your run is saved in the browser.
+  - **Ultimate Team**: open five kinds of packs with coins (Bronze, Silver, Gold, Rare Gold and Icon), collect 3,192 cards from all 318 clubs plus 12 legends, build a squad with chemistry, pick a chemistry style (Balanced, Attack, Defense or Speed), EVOLVE a card up to 3 times for +1 rating each time, sell spare cards, finish five SBC challenges for coins and packs, and play matches for more coins. Your club, squad and coins are saved in the browser.
+  - **Career mode**: pick any real league and club and play a full round-robin season (20 clubs = 19 rounds). Win for 3 points, draw for 1. Win the league to lift the trophy and qualify for the Champions Cup next season: three knockout rounds against the best clubs. Finish in the bottom three and the board loses trust. Between rounds pick a training focus, renew contracts, promote academy kids and watch the money. The board sets three objectives with rewards. Buy club upgrades for the stadium, the training ground and the youth academy. At the end of the season you get prize money, awards, transfer offers and a transfer window. Every season goes into your history. Your career is saved in the browser.
+  - **Cup run**: a knockout cup with 8 clubs from your league. Win the quarter final, the semi final and the final to lift the Wraith Cup. A draw goes to penalties. Your run is saved in the browser. Press **PLAY ONLINE** in any round and quick match finds a real player for that match. Win and you go through in your cup.
+  - **World Cup**: pick any of the 219 nations and play a knockout run: quarter final, semi final and final. A draw goes to penalties. Your run is saved in the browser.
   - **Local 2P** on one screen: keyboard + gamepad, or two gamepads.
   - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
   - **Online 2v2 co-op**: in a room the host switches the mode to 2v2 CO-OP. Both players play on the same team against the computer. The guest controls the team mate nearest to the ball.
@@ -41,8 +44,10 @@ How it grew (stage 1 to 10): **https://fc-wraith.ezurinho.workers.dev/evolution.
 - **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Hold SPRINT and press SKILL to do a full spin move (roulette). Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
 - **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches. In the league season your squad has five players with rating, age, goals and matches. Players grow after every match and you sign and sell players in the transfer window.
 - **Trophies and rewards**: 20 trophies to win in the CAREER screen. Every match and every trophy gives XP and levels up your profile. Some trophies unlock new match balls: GOLD for your first win, NEON for 10 stepovers and EMBER for the cup. Pick your ball in the TROPHIES tab. The result screen shows your XP, new trophies and the star player of the match.
+- **Daily challenge**: one small goal every day on the menu, like win a match, score 3 goals or open a pack. Claim coins and XP once a day.
+- **Online rank**: Bronze, Silver, Gold and Legend tiers. Win online matches to move up.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
-- **Eighteen clubs in three leagues** (Elite League, Night League and Dawn League), each with its own crest, kit colors, kit pattern and player names. Plus 8 national teams for the World Cup, each with its own crest, kit and players.
+- **318 real clubs in 16 leagues** (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship), each with its own crest, kit colors, kit pattern, city, rating and five players. Plus **219 national teams**: all 211 FIFA members and 8 countries outside FIFA, each with its own crest, kit and players.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
 - **Goal show**: goal camera that zooms in on the scorer, confetti, fireworks over the stands, net ripple, a white goal flash, screen shake, LED boards that flash and a GOAL banner with the scorer and the minute. Then a **replay** shows the goal again from a low tracking camera with a REPLAY badge. The scorer celebrates with a corner run, a knee slide, a team group hug, a jump, a fist pump or a spin. Players watch the ball, lean into a sprint, jump for headers, lunge in to tackle, throw the ball out, look frustrated after a miss, appeal to the ref after a foul and put their hands on their knees when they are tired. Sprinting players kick up dust, shorts show the number and socks have a stripe. The camera swoops in at kick off and opens up near the goal.
@@ -137,13 +142,29 @@ Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting
 |---|---|
 | ![Rare pack](docs/renders/44-rare-pack.png) | ![SBC challenge](docs/renders/45-sbc.png) |
 
-| Elite League | Champions Cup |
+| Real league | Champions Cup |
 |---|---|
-| ![Elite League](docs/renders/46-elite-league.png) | ![Champions Cup](docs/renders/47-champions.png) |
+| ![Real league](docs/renders/46-real-league.png) | ![Champions Cup](docs/renders/47-champions.png) |
 
 | Online 2v2 co-op | Tackle lunge |
 |---|---|
 | ![Co-op](docs/renders/48-coop.png) | ![Tackle lunge](docs/renders/49-tackle.png) |
+
+| Real clubs | All countries |
+|---|---|
+| ![Real clubs](docs/renders/50-real-clubs.png) | ![All countries](docs/renders/51-world-nations.png) |
+
+| Snow stadium | Referee |
+|---|---|
+| ![Snow stadium](docs/renders/52-snow.png) | ![Referee](docs/renders/53-referee.png) |
+
+| EVOLVE cards | Walkout |
+|---|---|
+| ![EVOLVE](docs/renders/54-evolve.png) | ![Walkout](docs/renders/55-walkout.png) |
+
+| Daily challenge |
+|---|
+| ![Daily challenge](docs/renders/56-daily.png) |
 
 ## Play online
 
@@ -222,21 +243,24 @@ src/
   menu.js           main menu, team select, pause, result
   net.js            online client, interpolation, room lobby
   cup.js            cup run: draw, rounds, AI results, penalties
-  world.js          world cup: 8 nations, knockout rounds, penalties, saved run
-  season.js         career mode: fixtures, table, 3 divisions, promotion, Champions Cup, objectives, training, contracts, academy, offers, history
+  world.js          world cup: 219 nations, knockout rounds, penalties, saved run
+  season.js         career mode: fixtures, table, real leagues, Champions Cup, objectives, training, contracts, academy, offers, upgrades, history
   squad.js          squad, player growth, contracts, wages, academy, transfer market and prize money
-  ultimate.js       ultimate team: cards, icons, packs, squad, chemistry, styles, SBCs, coins
+  ultimate.js       ultimate team: cards, icons, packs, squad, chemistry, styles, SBCs, evolve, coins
+  daily.js          daily challenge: one goal every day with a coin and XP reward
   practice.js       penalty shootout and free kick practice logic
   achievements.js   trophies, XP, levels and match ball rewards
-  career.js         career stats saved in the browser
-  config.js         clubs, leagues, difficulty, lengths, constants
+  career.js         career stats and online rank saved in the browser
+  clubs.js          real clubs and leagues of the world
+  nations.js        all countries of the world and their confederations
+  config.js         difficulty, lengths, constants
   crests.js         club and nation crests as SVG
   utils.js          small math helpers
   styles.css        all UI styles
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.7)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.9)
 ```
 
 ## License

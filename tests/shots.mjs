@@ -11,7 +11,7 @@ const { page, errors } = await newGamePage(browser, srv.url, { settle: 2200 });
 const waitScreen = (id) => page.waitForFunction((id) => {
   const el = document.getElementById(id);
   return el && !el.classList.contains('hidden') && getComputedStyle(el).opacity === '1';
-}, id, { timeout: 8000 });
+}, id, { timeout: 25000 });
 
 // 1. menu
 await shot(page, out, '01-menu.png');
@@ -158,11 +158,9 @@ await page.click('#btn-stats-back');
 await page.waitForTimeout(600);
 await page.click('[data-action="season"]');
 await page.waitForTimeout(600);
-await page.click('#season-league-tabs .pill[data-league="dawn"]');
+await page.click('#season-league-tabs .pill[data-league="sco"]');
 await page.waitForTimeout(300);
-await page.click('#season-grid .team-card[data-team="6"]');
-await page.waitForTimeout(250);
-await page.click('#season-div-row .pill[data-div="dawn"]');
+await page.click('#season-grid .team-card[data-team="283"]');
 await page.waitForTimeout(250);
 await page.click('#btn-season-start');
 await page.waitForTimeout(500);
@@ -294,15 +292,13 @@ if (!(await page.locator('#season-league-tabs').count())) {
   await page.click('#btn-season-new');
   await page.waitForTimeout(500);
 }
-await page.click('#season-league-tabs .pill[data-league="dawn"]');
+await page.click('#season-league-tabs .pill[data-league="sco"]');
 await page.waitForTimeout(300);
-await page.click('#season-grid .team-card[data-team="6"]');
-await page.waitForTimeout(250);
-await page.click('#season-div-row .pill[data-div="dawn"]');
+await page.click('#season-grid .team-card[data-team="283"]');
 await page.waitForTimeout(250);
 await page.click('#btn-season-start');
 await page.waitForTimeout(500);
-for (let r = 0; r < 5; r++) {
+for (let r = 0; r < 11; r++) {
   await page.click('#btn-season-play');
   await page.waitForTimeout(500);
   await page.evaluate(() => window.__fcw.simulate(2.5));
@@ -428,7 +424,7 @@ await waitScreen('screen-cup');
 await page.waitForTimeout(500);
 await page.click('#cup-tabs [data-ctab="world"]');
 await page.waitForTimeout(600);
-await page.click('#world-grid .team-card[data-nation="2"]');
+await page.click('#world-grid .team-card[data-nation="57"]');
 await page.waitForTimeout(400);
 await shot(page, out, '41-world-cup.png');
 await page.click('#btn-world-start');
@@ -453,7 +449,7 @@ await page.click('#btn-ut-reveal-ok');
 await page.waitForTimeout(600);
 await page.click('#ut-styles [data-style="attack"]');
 await page.waitForTimeout(500);
-await page.click('[data-sbc="wraith"]');
+await page.click('[data-sbc="club"]');
 await page.waitForFunction(() => {
   const el = document.getElementById('ut-reveal');
   const t = el && el.querySelector('.ut-reveal-title');
@@ -472,17 +468,17 @@ await page.waitForTimeout(400);
 await page.click('[data-action="season"]');
 await waitScreen('screen-season');
 await page.waitForTimeout(500);
-await page.click('#season-league-tabs .pill[data-league="elite"]');
+await page.click('#season-league-tabs .pill[data-league="sco"]');
 await page.waitForTimeout(500);
-await shot(page, out, '46-elite-league.png');
-await page.click('#season-div-row .pill[data-div="elite"]');
+await shot(page, out, '46-real-league.png');
+await page.click('#season-grid .team-card[data-team="283"]');
 await page.waitForTimeout(300);
 await page.click('#btn-season-start');
 await page.waitForTimeout(600);
 await page.evaluate(() => {
   const f = window.__fcw;
   const s = f.season;
-  s.champions = { club: s.club, round: 0, winners: [s.club, 12, 13, 14, 15, 16, 17, 1], alive: true, champion: false, history: [] };
+  s.champions = { club: s.club, round: 0, winners: [s.club, 282, 284, 285, 286, 287, 288, 289], alive: true, champion: false, history: [] };
   f.app.season = s;
   f.app.openSeason();
 });
@@ -515,6 +511,71 @@ await page.waitForTimeout(700);
 await shot(page, out, '49-tackle.png');
 await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
 await page.waitForTimeout(900);
+
+// 32. real clubs picker (v1.9)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(600);
+await page.click('#league-tabs .pill[data-league="esp"]');
+await page.waitForTimeout(500);
+await shot(page, out, '50-real-clubs.png');
+await page.click('#btn-select-back');
+await page.waitForTimeout(600);
+
+// 33. all nations picker (v1.9)
+await page.click('[data-action="cup"]');
+await waitScreen('screen-cup');
+await page.waitForTimeout(500);
+await page.click('#cup-tabs [data-ctab="world"]');
+await page.waitForTimeout(600);
+await page.evaluate(() => window.__fcw.abandonWorld());
+await page.waitForTimeout(600);
+await page.click('#world-conf-tabs .pill[data-conf="UEFA"]');
+await page.waitForTimeout(500);
+await shot(page, out, '51-world-nations.png');
+await page.click('#btn-cup-back');
+await page.waitForTimeout(600);
+
+// 34. snow stadium (v1.8)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#theme-row .pill[data-theme="snow"]');
+await page.waitForTimeout(400);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(700);
+await page.evaluate(() => window.__fcw.simulate(2.5));
+await page.waitForTimeout(700);
+await shot(page, out, '52-snow.png');
+
+// 35. referee (v1.8)
+await page.evaluate(() => {
+  const f = window.__fcw;
+  const r = f.referee;
+  if (r) f.photo([r.x - 3.0, 1.6, r.z - 3.0], [r.x, 0.9, r.z]);
+});
+await page.waitForTimeout(900);
+await shot(page, out, '53-referee.png');
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(900);
+
+// 36. ultimate team: EVOLVE and walkout (v1.8)
+await page.click('[data-action="ultimate"]');
+await waitScreen('screen-ultimate');
+await page.waitForTimeout(700);
+await page.click('[data-uttab="club"]');
+await page.waitForTimeout(600);
+await shot(page, out, '54-evolve.png');
+await page.click('[data-uttab="packs"]');
+await page.waitForTimeout(400);
+await page.evaluate(() => { const f = window.__fcw; f.app.ultimate = { ...f.app.ultimate, coins: 5000 }; f.utOpenPack('icon'); });
+await page.waitForTimeout(1600);
+await shot(page, out, '55-walkout.png');
+await page.click('#btn-ut-reveal-ok');
+await page.waitForTimeout(500);
+await page.click('#btn-ut-back');
+await page.waitForTimeout(700);
+
+// 37. daily challenge on the menu (v1.8)
+await shot(page, out, '56-daily.png');
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

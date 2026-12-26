@@ -25,7 +25,7 @@ export const TROPHIES = [
   { id: 'volley_3', name: 'VOLLEY KING', desc: 'Score 3 volleys.', tier: 'silver', xp: 50, stat: 'volleyGoals', goal: 3 },
   { id: 'penalty_win', name: 'ICE COLD', desc: 'Win a penalty shootout.', tier: 'silver', xp: 50, stat: 'penaltyWins', goal: 1 },
   { id: 'freekick_10', name: 'FREE KICK ARTIST', desc: 'Score 10 free kicks in practice.', tier: 'silver', xp: 50, stat: 'freekickGoals', goal: 10 },
-  { id: 'themes_4', name: 'WORLD TOUR', desc: 'Play in all 4 stadium moods.', tier: 'bronze', xp: 40, stat: 'themes', goal: 4 },
+  { id: 'themes_5', name: 'WORLD TOUR', desc: 'Play in all 5 stadium moods.', tier: 'bronze', xp: 40, stat: 'themes', goal: 5 },
   { id: 'transfers_5', name: 'CLUB BUILDER', desc: 'Sign or sell 5 players.', tier: 'silver', xp: 50, stat: 'transfers', goal: 5 },
   { id: 'online_win', name: 'ONLINE ACE', desc: 'Win 5 online matches.', tier: 'gold', xp: 80, stat: 'onlineWins', goal: 5 },
   { id: 'online_cup', name: 'CUP HERO', desc: 'Win an online cup match.', tier: 'silver', xp: 60, stat: 'onlineCupWins', goal: 1 },

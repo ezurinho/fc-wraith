@@ -118,6 +118,31 @@ The game got a third league, a Champions Cup, a World Cup, a deeper Ultimate Tea
 - New animations: a lunge tackle pose, a keeper throw, a frustrated pose after a missed shot and an appeal to the ref after a foul.
 - More graphics: LED boards flash on every goal, sprinting players kick up dust, shorts show the number and socks have a stripe.
 
+## Stage 11 (v1.8) — The matchday
+
+More life on the pitch and more to do around it.
+
+- Snow mood: a fifth stadium mood with falling flakes, a white pitch and a cold sky.
+- Referee: a referee in yellow and black runs with the play.
+- Ultimate Team EVOLVE: spend coins to add +1 rating to a card, up to 3 times. A walkout glow for 88+ stars.
+- SPEED SQUAD SBC: a new challenge that needs five fast cards.
+- Club upgrades: buy stadium, training ground and youth academy levels with your budget. Three levels each.
+- Online rank: Bronze, Silver, Gold and Legend tiers as you win online matches.
+- Daily challenge: one small goal every day with a coin and XP reward.
+- WORLD TOUR trophy: play in all five stadium moods.
+
+## Stage 12 (v1.9) — Real world
+
+The whole football world in your browser.
+
+- 318 real clubs from 16 leagues: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship. Every club has its own crest, kit colors, kit pattern, city, rating and five players.
+- 219 national teams: all 211 FIFA members plus 8 countries outside FIFA (Monaco, Vatican City, Marshall Islands, Kiribati, Tuvalu, Micronesia, Nauru and Palau), grouped by confederation: UEFA, CONMEBOL, CONCACAF, CAF, AFC and OFC.
+- New pickers: league tabs, confederation tabs, a search box and a crest grid for the rival.
+- Career mode with real leagues: full round-robin seasons, the champion qualifies for the Champions Cup, the bottom three lose board trust.
+- World Cup with every country: pick any of the 219 nations.
+- Ultimate Team: 3,192 cards from all 318 clubs plus 12 legends, five SBC challenges (CLUB XI, LEAGUE MIX, GOLD SQUAD, DREAM TEAM and SPEED SQUAD).
+- New page title and description: WRAITH FC — Free 3D Football Game · Real Clubs & All Countries.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

@@ -5,56 +5,8 @@ export const WORLD_ROUND_NAMES = { QF: 'QUARTER FINAL', SF: 'SEMI FINAL', F: 'FI
 export const WORLD_ROUND_SHORT = { QF: 'QF', SF: 'SF', F: 'FINAL' };
 
 // Nations use the same shape as clubs so the match and the stadium can use them.
-export const NATIONS = [
-  {
-    id: 'aurelia', name: 'Aurelia', short: 'AURELIA', city: 'Aurelia', crest: 'nat-aurelia', pattern: 'solid',
-    colors: { primary: '#fbbf24', secondary: '#ffffff', shorts: '#1e3a8a', socks: '#fbbf24', accent: '#1e3a8a', gk: '#22d3ee', gk2: '#04222b' },
-    rating: { att: 90, mid: 88, def: 86 },
-    players: ['Leo Crown', 'Max Gold', 'Ari Sun', 'Theo Star', 'Nils King'],
-  },
-  {
-    id: 'nordmark', name: 'Nordmark', short: 'NORDMARK', city: 'Nordmark', crest: 'nat-nordmark', pattern: 'stripes',
-    colors: { primary: '#2563eb', secondary: '#ffffff', shorts: '#ffffff', socks: '#2563eb', accent: '#facc15', gk: '#f97316', gk2: '#2a1204' },
-    rating: { att: 87, mid: 89, def: 88 },
-    players: ['Sven Ice', 'Lars Fjord', 'Bram Snow', 'Ivo North', 'Nils Wolf'],
-  },
-  {
-    id: 'valoria', name: 'Valoria', short: 'VALORIA', city: 'Valoria', crest: 'nat-valoria', pattern: 'sash',
-    colors: { primary: '#dc2626', secondary: '#111827', shorts: '#111827', socks: '#dc2626', accent: '#fbbf24', gk: '#34d399', gk2: '#04231a' },
-    rating: { att: 89, mid: 86, def: 87 },
-    players: ['Rex Valor', 'Duke Flame', 'Axel Red', 'Bo Lion', 'Vik Crown'],
-  },
-  {
-    id: 'kestrel', name: 'Kestrel Isles', short: 'KESTREL', city: 'Kestrel Isles', crest: 'nat-kestrel', pattern: 'halves',
-    colors: { primary: '#ffffff', secondary: '#dc2626', shorts: '#1e3a8a', socks: '#ffffff', accent: '#1e3a8a', gk: '#a78bfa', gk2: '#1b1033' },
-    rating: { att: 86, mid: 88, def: 86 },
-    players: ['Kai Wing', 'Rory Gale', 'Finn Feather', 'Otis Cliff', 'Milo Coast'],
-  },
-  {
-    id: 'solara', name: 'Solara', short: 'SOLARA', city: 'Solara', crest: 'nat-solara', pattern: 'hoops',
-    colors: { primary: '#f97316', secondary: '#166534', shorts: '#166534', socks: '#f97316', accent: '#fde68a', gk: '#facc15', gk2: '#2b1c00' },
-    rating: { att: 88, mid: 87, def: 85 },
-    players: ['Rafa Heat', 'Diego Sun', 'Tomas Dust', 'Iker Sand', 'Leo Blaze'],
-  },
-  {
-    id: 'riven', name: 'Rivenland', short: 'RIVEN', city: 'Rivenland', crest: 'nat-riven', pattern: 'solid',
-    colors: { primary: '#7c3aed', secondary: '#e5e7eb', shorts: '#111827', socks: '#7c3aed', accent: '#e5e7eb', gk: '#fb923c', gk2: '#2a1204' },
-    rating: { att: 85, mid: 86, def: 89 },
-    players: ['Dax Stone', 'Cole Ridge', 'Finn Peak', 'Bram Cliff', 'Tate Rock'],
-  },
-  {
-    id: 'montara', name: 'Montara', short: 'MONTARA', city: 'Montara', crest: 'nat-montara', pattern: 'stripes',
-    colors: { primary: '#16a34a', secondary: '#ffffff', shorts: '#ffffff', socks: '#16a34a', accent: '#111827', gk: '#f472b6', gk2: '#2b0a1a' },
-    rating: { att: 86, mid: 85, def: 88 },
-    players: ['Hugo Leaf', 'Theo Pine', 'Remy Moss', 'Nils Fern', 'Ivo Root'],
-  },
-  {
-    id: 'zephyr', name: 'Zephyria', short: 'ZEPHYR', city: 'Zephyria', crest: 'nat-zephyr', pattern: 'sash',
-    colors: { primary: '#06b6d4', secondary: '#0f172a', shorts: '#0f172a', socks: '#06b6d4', accent: '#a5f3fc', gk: '#fbbf24', gk2: '#2b1c00' },
-    rating: { att: 88, mid: 86, def: 86 },
-    players: ['Kai Breeze', 'Sven Cloud', 'Lars Wind', 'Tate Storm', 'Noel Sky'],
-  },
-];
+export { NATIONS } from './nations.js';
+import { NATIONS } from './nations.js';
 
 function shuffle(arr, rng) {
   for (let i = arr.length - 1; i > 0; i--) {

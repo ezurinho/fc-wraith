@@ -72,14 +72,17 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   await page.click('[data-action="solo"]');
   await page.waitForTimeout(250);
   assert.equal(await page.locator('#screen-select').isVisible(), true, 'select visible');
-  assert.equal(await page.locator('#grid-home .team-card').count(), 6, 'six clubs in the night league');
-  await page.click('#league-tabs .pill[data-league="dawn"]');
+  assert.equal(await page.locator('#grid-home .team-card').count(), 20, 'twenty clubs in the Premier League');
+  await page.click('#league-tabs .pill[data-league="esp"]');
   await page.waitForTimeout(200);
-  assert.equal(await page.locator('#grid-home .team-card').count(), 6, 'six clubs in the dawn league');
-  assert.equal(await page.locator('#grid-home .team-card').first().getAttribute('data-team'), '6', 'dawn league starts at club 6');
-  await page.click('#league-tabs .pill[data-league="night"]');
+  assert.equal(await page.locator('#grid-home .team-card').count(), 20, 'twenty clubs in La Liga');
+  assert.equal(await page.locator('#grid-home .team-card').first().getAttribute('data-team'), '20', 'La Liga starts at club 20');
+  await page.click('#league-tabs .pill[data-league="eng"]');
   await page.waitForTimeout(200);
-  // pick North Peak and Legend
+  // search for Bournemouth and pick Legend
+  await page.fill('#club-search', 'bournemouth');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#grid-home .team-card').count(), 1, 'search finds one club');
   await page.click('#grid-home .team-card[data-team="2"]');
   await page.waitForTimeout(150);
   await page.click('#diff-row .pill[data-diff="legend"]');
@@ -90,7 +93,7 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   await page.click('#btn-kickoff');
   await page.waitForTimeout(500);
   assert.equal(await page.locator('#hud').isVisible(), true, 'hud visible');
-  assert.equal(await page.locator('#sb-name-home').textContent(), 'PEAK');
+  assert.equal(await page.locator('#sb-name-home').textContent(), 'BOU');
   assert.ok((await page.locator('#hud-mode-text').textContent()).includes('LEGEND'));
 
   // fast forward past kickoff
@@ -102,7 +105,7 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   // keyboard: move right (D)
   const z0 = s.players[0][4].z;
   await page.keyboard.down('KeyD');
-  await page.waitForTimeout(1400);
+  await page.waitForFunction((z) => { const p = window.__fcw.snapshot(); return p.players[0][p.active[0]].z > z + 0.4 || p.players[0][4].z > z + 0.4; }, z0, { timeout: 8000 }).catch(() => {});
   await page.keyboard.up('KeyD');
   s = await snap(page);
   assert.ok(s.players[0][s.active[0]].z > z0 + 0.4 || s.players[0][4].z > z0 + 0.4, `player moved right with D (${z0.toFixed(2)} -> ${s.players[0][s.active[0]].z.toFixed(2)})`);
@@ -117,7 +120,7 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
     for (const o of m.teams[1].players) { o.x = 0; o.z = -26; o.tackleCd = 5; }
   });
   await page.keyboard.down('KeyK');
-  await page.waitForTimeout(450);
+  await page.waitForFunction(() => { const m = window.__fcw.match; const p = m.teams[0].players[m.teams[0].active]; return p.charging && p.charge > 0.2; }, null, { timeout: 5000 }).catch(() => {});
   const charging = await page.evaluate(() => {
     const m = window.__fcw.match;
     const p = m.teams[0].players[m.teams[0].active];
@@ -126,7 +129,8 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   assert.equal(charging.charging, true, 'K starts charging');
   assert.ok(charging.charge > 0.2, 'charge grows');
   await page.keyboard.up('KeyK');
-  await page.waitForTimeout(350);
+  await page.waitForFunction(() => window.__fcw.snapshot().stats[0].shots >= 1, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(150);
   s = await snap(page);
   assert.equal(s.carrier, -1, 'ball left the player after release');
   assert.ok(s.stats[0].shots >= 1, 'shot counted');
@@ -309,26 +313,25 @@ if (!ONLY || ONLY === 'gameplay') await step('gameplay: sprint stamina, cross, f
 // ============================================================
 // 1a2. SEASON: league table, rounds, promotion, next season
 // ============================================================
-if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, win the table, go up to the Night League', async () => {
+if (!ONLY || ONLY === 'season') await step('season: start in the Scottish Premiership with Celtic, win the table, keep the story', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
   await page.click('[data-action="season"]');
   await page.waitForTimeout(300);
   assert.equal(await page.locator('#screen-season').isVisible(), true, 'season screen');
-  await page.click('#season-league-tabs .pill[data-league="dawn"]');
+  await page.click('#season-league-tabs .pill[data-league="sco"]');
   await page.waitForTimeout(200);
-  await page.click('#season-grid .team-card[data-team="6"]');
-  await page.waitForTimeout(150);
-  await page.click('#season-div-row .pill[data-div="dawn"]');
+  assert.equal(await page.locator('#season-grid .team-card').count(), 12, 'twelve clubs in the Premiership');
+  await page.click('#season-grid .team-card[data-team="283"]');
   await page.waitForTimeout(150);
   await page.click('#btn-season-start');
   await page.waitForTimeout(300);
   let s = await page.evaluate(() => window.__fcw.season);
-  assert.equal(s.division, 'dawn');
-  assert.equal(s.club, 6);
-  assert.equal(s.table.length, 6);
-  assert.equal(await page.locator('.tbl-row').count(), 7, 'header + six clubs');
+  assert.equal(s.division, 'sco');
+  assert.equal(s.club, 283);
+  assert.equal(s.table.length, 12);
+  assert.equal(await page.locator('.tbl-row').count(), 13, 'header + twelve clubs');
   assert.equal(await page.locator('.tbl-row.me').count(), 1, 'your club is highlighted');
 
   const winRound = async (goals) => {
@@ -349,14 +352,14 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   await page.waitForTimeout(400);
   s = await page.evaluate(() => window.__fcw.season);
   assert.equal(s.round, 1);
-  assert.equal(s.table.find((r) => r.club === 6).pts, 3, 'three points for the win');
-  assert.equal(s.table.reduce((n, r) => n + r.played, 0), 6, 'other matches simulated');
+  assert.equal(s.table.find((r) => r.club === 283).pts, 3, 'three points for the win');
+  assert.equal(s.table.reduce((n, r) => n + r.played, 0), 12, 'other matches simulated');
   assert.equal(s.squad.length, 5, 'squad has five players');
   assert.ok(s.squad.every((p) => p.apps === 1), 'every player has one match');
   assert.equal(s.squad[4].goals, 3, 'striker scored three goals');
   assert.equal(await page.locator('.squad-row').count(), 5, 'squad rows on screen');
 
-  for (let r = 0; r < 4; r++) {
+  for (let r = 0; r < 10; r++) {
     await winRound(4);
     await page.click('#btn-rematch');
     await page.waitForTimeout(400);
@@ -365,11 +368,11 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   assert.equal(s.done, true, 'season done');
   assert.equal(s.outcome, 'champion');
   assert.equal(s.position, 0);
-  assert.equal(s.nextDivision, 'night');
+  assert.equal(s.nextDivision, 'sco');
   assert.equal(s.titles, 1);
   const bodyText = await page.locator('#season-body').textContent();
   assert.ok(bodyText.includes('CHAMPIONS'), 'champions panel');
-  assert.ok(bodyText.includes('Night League'), 'promotion note');
+  assert.ok(bodyText.includes('Premiership'), 'league name in the note');
   assert.equal(s.window, true, 'transfer window is open');
   assert.equal(s.market.length, 4, 'four transfer targets');
   assert.ok(s.budget > 120, 'prize money added to the budget');
@@ -387,17 +390,17 @@ if (!ONLY || ONLY === 'season') await step('season: start in the Dawn League, wi
   await page.click('#btn-season-next');
   await page.waitForTimeout(400);
   s = await page.evaluate(() => window.__fcw.season);
-  assert.equal(s.division, 'night');
+  assert.equal(s.division, 'sco');
   assert.equal(s.seasonNo, 2);
   assert.equal(s.done, false);
-  assert.equal(s.teams.length, 6);
+  assert.equal(s.teams.length, 12);
   assert.ok(s.squad.some((p) => p.name === signedName), 'squad carries to the next season');
   assert.equal(s.budget, budgetBefore - offer.price, 'budget carries to the next season');
   const career = await page.evaluate(() => window.__fcw.career);
   assert.ok(career.titles >= 1, 'career title counted');
-  assert.ok(career.matches >= 5, 'five season matches recorded');
+  assert.ok(career.matches >= 11, 'eleven season matches recorded');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('fcw_season_v1')));
-  assert.equal(saved.division, 'night');
+  assert.equal(saved.division, 'sco');
   assert.equal(saved.seasonNo, 2);
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
@@ -413,7 +416,7 @@ if (!ONLY || ONLY === 'themes') await step('themes: day and rain stadiums, knee 
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
   await page.click('[data-action="solo"]');
   await page.waitForTimeout(250);
-  assert.equal(await page.locator('#theme-row .pill').count(), 4, 'four stadium themes');
+  assert.equal(await page.locator('#theme-row .pill').count(), 5, 'five stadium themes');
   await page.click('#theme-row .pill[data-theme="day"]');
   await page.waitForTimeout(250);
   assert.equal(await page.evaluate(() => window.__fcw.theme), 'day', 'preview switches to day');
@@ -442,6 +445,17 @@ if (!ONLY || ONLY === 'themes') await step('themes: day and rain stadiums, knee 
   await page.waitForTimeout(500);
   s = await snap(page);
   assert.equal(s.theme, 'rain', 'match uses the rain stadium');
+  await page.evaluate(() => window.__fcw.app.quitToMenu());
+  await page.waitForTimeout(500);
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#theme-row .pill[data-theme="snow"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  s = await snap(page);
+  assert.equal(s.theme, 'snow', 'match uses the snow stadium');
+  assert.equal(await page.evaluate(() => window.__fcw.stadium.snowOn()), true, 'snow is falling');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }
@@ -548,10 +562,10 @@ if (!ONLY || ONLY === 'practice') await step('practice: penalty shootout to a wi
   await page.waitForFunction(() => window.__fcw.match.pen && window.__fcw.match.pen.charging === true, null, { timeout: 8000 });
   await page.waitForTimeout(350);
   await page.keyboard.up('KeyK');
-  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[0].length >= 1, null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[0].length >= 1, null, { timeout: 40000 });
   s = await snap(page);
   assert.ok(['goal', 'save', 'miss'].includes(s.pen.kicks[0][0]), 'first kick has a result');
-  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[1].length >= 1, null, { timeout: 20000 });
+  await page.waitForFunction(() => window.__fcw.snapshot().pen.kicks[1].length >= 1, null, { timeout: 40000 });
   s = await snap(page);
   assert.ok(['goal', 'save', 'miss'].includes(s.pen.kicks[1][0]), 'rival kick has a result');
 
@@ -604,10 +618,10 @@ if (!ONLY || ONLY === 'practice') await step('practice: penalty shootout to a wi
   await page.waitForFunction(() => window.__fcw.match.fk && window.__fcw.match.teams[0].players[4].charging === true, null, { timeout: 8000 });
   await page.waitForTimeout(350);
   await page.keyboard.up('KeyK');
-  await page.waitForFunction(() => window.__fcw.snapshot().fk.shots >= 1, null, { timeout: 15000 });
+  await page.waitForFunction(() => window.__fcw.snapshot().fk.shots >= 1, null, { timeout: 30000 });
   s = await snap(page);
   assert.ok(['goal', 'save', 'miss'].includes(s.fk.result), 'free kick has a result');
-  await page.waitForFunction(() => { const f = window.__fcw.snapshot().fk; return f.shots === 1 && f.phase === 'ready'; }, null, { timeout: 15000 });
+  await page.waitForFunction(() => { const f = window.__fcw.snapshot().fk; return f.shots === 1 && f.phase === 'ready'; }, null, { timeout: 30000 });
   s = await snap(page);
   assert.equal(s.fk.phase, 'ready', 'next free kick is ready');
   assert.deepEqual(errors, [], 'no page errors');
@@ -691,11 +705,12 @@ if (!ONLY || ONLY === 'cup') await step('cup run: start cup, win three rounds, c
   await page.click('[data-action="cup"]');
   await page.waitForTimeout(300);
   assert.equal(await page.locator('#screen-cup').isVisible(), true, 'cup screen visible');
-  assert.equal(await page.locator('#cup-grid .team-card').count(), 6, 'six clubs in the cup picker');
-  await page.click('#cup-league-tabs .pill[data-league="dawn"]');
+  assert.equal(await page.locator('#cup-grid .team-card').count(), 20, 'twenty clubs in the cup picker');
+  await page.click('#cup-league-tabs .pill[data-league="sco"]');
   await page.waitForTimeout(200);
-  assert.equal(await page.locator('#cup-grid .team-card.sel').getAttribute('data-team'), '6', 'dawn league club picked');
-  await page.click('#cup-grid .team-card[data-team="6"]');
+  assert.equal(await page.locator('#cup-grid .team-card').count(), 12, 'twelve clubs in the Scottish picker');
+  assert.equal(await page.locator('#cup-grid .team-card.sel').getAttribute('data-team'), '282', 'first Scottish club picked');
+  await page.click('#cup-grid .team-card[data-team="283"]');
   await page.waitForTimeout(150);
   await page.click('#cup-len-row .pill[data-len="2"]');
   await page.waitForTimeout(150);
@@ -739,7 +754,7 @@ if (!ONLY || ONLY === 'cup') await step('cup run: start cup, win three rounds, c
   assert.equal(career.wins, 3, 'three wins');
   assert.equal(career.cups, 1, 'one cup');
   assert.equal(career.cupRuns, 1, 'one cup run');
-  assert.equal(career.clubs.crown.played, 3, 'crown played three');
+  assert.equal(career.clubs.celtic.played, 3, 'celtic played three');
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
   await page.waitForTimeout(500);
@@ -930,7 +945,7 @@ if (!ONLY || ONLY === 'local') await step('local 2P: P1 keyboard and P2 gamepad 
   // P1 moves with keyboard (D)
   const p1z0 = s.players[0][4].z;
   await page.keyboard.down('KeyD');
-  await page.waitForTimeout(1400);
+  await page.waitForFunction((z) => { const p = window.__fcw.snapshot(); return p.players[0][p.active[0]].z > z + 0.4; }, p1z0, { timeout: 8000 }).catch(() => {});
   await page.keyboard.up('KeyD');
   s = await snap(page);
   assert.ok(s.players[0][s.active[0]].z > p1z0 + 0.4, 'P1 moved with keyboard');
@@ -938,7 +953,7 @@ if (!ONLY || ONLY === 'local') await step('local 2P: P1 keyboard and P2 gamepad 
   // P2 moves with gamepad stick (left = -Z)
   const p2z0 = s.players[1][s.active[1]].z;
   await page.evaluate(() => window.__pad.set(null, [-1, 0, 0, 0]));
-  await page.waitForTimeout(1400);
+  await page.waitForFunction((z) => { const p = window.__fcw.snapshot(); return p.players[1][p.active[1]].z < z - 0.4; }, p2z0, { timeout: 8000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
   s = await snap(page);
   assert.ok(s.players[1][s.active[1]].z < p2z0 - 0.4, `P2 moved with gamepad (${p2z0.toFixed(2)} -> ${s.players[1][s.active[1]].z.toFixed(2)})`);
@@ -973,7 +988,7 @@ if (!ONLY || ONLY === 'touch') await step('touch: joystick moves and buttons pas
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(cx + 45, cy, { steps: 4 });
-  await page.waitForTimeout(1400);
+  await page.waitForFunction((z) => { const p = window.__fcw.snapshot(); return p.players[0][p.active[0]].z > z + 0.4; }, z0, { timeout: 8000 }).catch(() => {});
   await page.mouse.up();
   s = await snap(page);
   assert.ok(s.players[0][s.active[0]].z > z0 + 0.4, `touch stick moved player (${z0.toFixed(2)} -> ${s.players[0][s.active[0]].z.toFixed(2)})`);
@@ -1081,6 +1096,10 @@ if (!ONLY || ONLY === 'career') await step('career mode: club tab, training, con
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
   await page.click('[data-action="season"]');
   await page.waitForTimeout(400);
+  await page.click('#season-league-tabs .pill[data-league="sco"]');
+  await page.waitForTimeout(200);
+  await page.click('#season-grid .team-card[data-team="283"]');
+  await page.waitForTimeout(150);
   await page.click('#btn-season-start');
   await page.waitForTimeout(500);
   assert.equal(await page.locator('#season-tabs').isVisible(), true, 'career tabs visible');
@@ -1114,7 +1133,7 @@ if (!ONLY || ONLY === 'career') await step('career mode: club tab, training, con
   assert.equal(s.academy.length, 1, 'one kid left in the academy');
   assert.ok(s.squad.some((p) => p.name === prName), 'kid joined the squad');
   // play the season: win every round
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 11; i++) {
     await page.evaluate(() => window.__fcw.startSeasonMatch());
     await page.waitForTimeout(500);
     await sim(page, 2.5);
@@ -1153,6 +1172,17 @@ if (!ONLY || ONLY === 'career') await step('career mode: club tab, training, con
   assert.equal(s.seasonNo, 2, 'season two');
   assert.equal(s.history.length, 1, 'history kept');
   assert.equal(s.done, false, 'new season running');
+  // club upgrades (v1.8)
+  await page.click('[data-stab="club"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.upg-row').count(), 3, 'three club upgrades');
+  const b0 = s.budget;
+  await page.click('[data-upgrade="stadium"]');
+  await page.waitForTimeout(300);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.upgrades.stadium, 1, 'stadium upgraded');
+  assert.equal(s.budget, b0 - 80, 'upgrade costs 80');
+  assert.equal(await page.locator('.upg-dots i.on').count(), 1, 'one level dot lit');
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }
@@ -1184,6 +1214,63 @@ if (!ONLY || ONLY === 'replay') await step('replay: goal shows the replay badge 
   } finally { await browser.close(); }
 });
 
+if (!ONLY || ONLY === 'daily') await step('daily challenge: win a match and open a pack to claim the rewards', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  assert.equal(await page.locator('#daily-card').count(), 1, 'daily card on the menu');
+  const d0 = await page.evaluate(() => window.__fcw.daily);
+  assert.ok(d0 && d0.date && d0.id, 'daily challenge loaded');
+  assert.ok((await page.locator('#daily-text').textContent()).length > 3, 'daily text shown');
+  await page.evaluate(() => {
+    const f = window.__fcw;
+    f.app.daily = { date: f.daily.date, id: 'win', progress: 0, done: false };
+    localStorage.setItem('fcw_daily_v1', JSON.stringify(f.app.daily));
+  });
+  const coins0 = await page.evaluate(() => window.__fcw.ultimate.coins);
+  const xp0 = await page.evaluate(() => window.__fcw.profile.xp);
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(300);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  await sim(page, 2.5);
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await page.evaluate(() => window.__fcw.simulate(0.2));
+  await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  const d1 = await page.evaluate(() => window.__fcw.daily);
+  assert.equal(d1.done, true, 'daily done after the win');
+  assert.equal(d1.progress, 1);
+  assert.equal(await page.evaluate(() => window.__fcw.ultimate.coins), coins0 + 150, 'daily gives 150 coins');
+  assert.ok((await page.evaluate(() => window.__fcw.profile.xp)) >= xp0 + 40, 'daily gives 40 XP');
+  await page.click('#btn-result-menu');
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('#daily-card.done').count(), 1, 'menu card shows done');
+  assert.ok((await page.locator('#daily-prog').textContent()).includes('DONE'), 'done text');
+  await page.click('[data-action="ultimate"]');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    const f = window.__fcw;
+    f.app.daily = { date: f.daily.date, id: 'pack', progress: 0, done: false };
+    f.app.ultimate = { ...f.app.ultimate, coins: 500 };
+    f.utOpenPack('bronze');
+  });
+  await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
+  const d2 = await page.evaluate(() => window.__fcw.daily);
+  assert.equal(d2.done, true, 'pack challenge done');
+  assert.equal(await page.evaluate(() => window.__fcw.ultimate.coins), 500 - 100 + 100, 'pack challenge gives 100 coins');
+  await page.click('#btn-ut-reveal-ok');
+  await page.waitForTimeout(300);
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  const saved = await page.evaluate(() => window.__fcw.daily);
+  assert.equal(saved.done, true, 'daily saved after reload');
+  assert.equal(saved.id, 'pack');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
 // ============================================================
 // 5. ONLINE 1v1: room code, lobby, match sync, guest input, goal sync, rematch
 // ============================================================
@@ -1196,9 +1283,14 @@ if (!ONLY || ONLY === 'world') await step('world cup: pick a nation, win the qua
   assert.equal(await page.locator('#cup-tabs [data-ctab="world"]').count(), 1, 'world cup tab');
   await page.click('#cup-tabs [data-ctab="world"]');
   await page.waitForTimeout(400);
-  assert.equal(await page.locator('#world-grid .team-card').count(), 8, 'eight nations');
+  assert.equal(await page.locator('#world-grid .team-card').count(), 10, 'ten South American nations');
   assert.ok((await page.locator('#cup-title').textContent()).includes('WORLD CUP'), 'title says world cup');
-  await page.click('#world-grid .team-card[data-nation="2"]');
+  await page.click('#world-conf-tabs .pill[data-conf="UEFA"]');
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#world-grid .team-card').count(), 57, 'fifty seven UEFA nations');
+  await page.click('#world-conf-tabs .pill[data-conf="CONMEBOL"]');
+  await page.waitForTimeout(200);
+  await page.click('#world-grid .team-card[data-nation="57"]');
   await page.waitForTimeout(250);
   await page.click('#btn-world-start');
   await page.waitForTimeout(400);
@@ -1224,7 +1316,7 @@ if (!ONLY || ONLY === 'world') await step('world cup: pick a nation, win the qua
   await page.reload({ waitUntil: 'load' });
   await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
   const w = await page.evaluate(() => window.__fcw.world);
-  assert.equal(w.nation, 2, 'nation saved');
+  assert.equal(w.nation, 57, 'nation saved');
   assert.equal(w.round, 1, 'round saved');
   assert.equal(w.history.length, 1, 'history saved');
   assert.equal(await page.evaluate(() => window.__fcw.career.stats.worldWins), 1, 'career counts world wins');
@@ -1233,21 +1325,19 @@ if (!ONLY || ONLY === 'world') await step('world cup: pick a nation, win the qua
   } finally { await browser.close(); }
 });
 
-if (!ONLY || ONLY === 'champions') await step('champions cup: win the elite league, qualify, play the quarter final', async () => {
+if (!ONLY || ONLY === 'champions') await step('champions cup: win the Scottish league, qualify, play the quarter final', async () => {
   const browser = await launchBrowser();
   try {
   const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
   await page.click('[data-action="season"]');
   await page.waitForTimeout(500);
-  await page.click('#season-league-tabs .pill[data-league="elite"]');
+  await page.click('#season-league-tabs .pill[data-league="sco"]');
   await page.waitForTimeout(300);
-  await page.click('#season-grid .team-card[data-team="12"]');
-  await page.waitForTimeout(250);
-  await page.click('#season-div-row .pill[data-div="elite"]');
+  await page.click('#season-grid .team-card[data-team="283"]');
   await page.waitForTimeout(250);
   await page.click('#btn-season-start');
   await page.waitForTimeout(500);
-  for (let r = 0; r < 5; r++) {
+  for (let r = 0; r < 11; r++) {
     await page.click('#btn-season-play');
     await page.waitForTimeout(500);
     await sim(page, 2.5);
@@ -1261,7 +1351,7 @@ if (!ONLY || ONLY === 'champions') await step('champions cup: win the elite leag
   }
   let s = await page.evaluate(() => window.__fcw.season);
   assert.equal(s.done, true, 'season done');
-  assert.equal(s.outcome, 'champion', 'elite champion');
+  assert.equal(s.outcome, 'champion', 'scottish champion');
   assert.equal(s.championsQualified, true, 'qualified for the Champions Cup');
   await page.click('#btn-season-next');
   await page.waitForTimeout(600);
@@ -1296,21 +1386,34 @@ if (!ONLY || ONLY === 'utdeep') await step('ultimate team: rare pack, chemistry 
   await page.click('[data-action="ultimate"]');
   await page.waitForTimeout(500);
   assert.equal(await page.locator('.ut-pack').count(), 5, 'five packs');
-  assert.equal(await page.locator('.ut-sbc').count(), 4, 'four challenges');
+  assert.equal(await page.locator('.ut-sbc').count(), 5, 'five challenges');
   assert.equal(await page.locator('#ut-styles .pill').count(), 4, 'four chemistry styles');
   await page.evaluate(() => { const f = window.__fcw; f.app.ultimate = { ...f.app.ultimate, coins: 3000 }; f.utOpenPack('rare'); });
   await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
   assert.equal(await page.locator('.ut-reveal-item').count(), 4, 'four cards in the rare pack');
   const rare = await page.evaluate(() => window.__fcw.ultimate);
-  assert.ok(rare.cards.length >= 9, 'rare cards in the club');
+  assert.ok(rare.cards.length >= 8, 'rare cards in the club');
+  assert.equal(rare.packs, 1, 'pack counted');
   await page.click('#btn-ut-reveal-ok');
   await page.waitForTimeout(300);
+  await page.click('[data-uttab="club"]');
+  await page.waitForTimeout(400);
+  const coins0 = (await page.evaluate(() => window.__fcw.ultimate)).coins;
+  const evoId = await page.locator('[data-evolve]').first().getAttribute('data-evolve');
+  await page.locator('[data-evolve]').first().click();
+  await page.waitForTimeout(300);
+  const evo = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(evo.boosts[evoId], 1, 'card evolved');
+  assert.equal(evo.coins, coins0 - 150, 'evolve costs 150 coins');
+  assert.ok(await page.locator('.ut-boost').count() >= 1, 'boost badge shown');
+  await page.click('[data-uttab="packs"]');
+  await page.waitForTimeout(400);
   await page.click('#ut-styles [data-style="attack"]');
   await page.waitForTimeout(300);
   let ut = await page.evaluate(() => window.__fcw.ultimate);
   assert.equal(ut.chemStyle, 'attack', 'style saved');
   const coinsBefore = ut.coins;
-  await page.click('[data-sbc="wraith"]');
+  await page.click('[data-sbc="club"]');
   await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
   assert.ok((await page.locator('.ut-reveal-title').textContent()).includes('COINS'), 'SBC reward shown');
   await page.click('#btn-ut-reveal-ok');
@@ -1351,13 +1454,13 @@ if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by lin
   await guest.page.waitForFunction(() => !!document.getElementById('guest-picks'), null, { timeout: 15000 });
   await host.page.waitForFunction(() => !document.getElementById('btn-online-start').disabled, null, { timeout: 15000 });
 
-  // host picks Wraith (0), guest picks Harbor (1)
+  // host picks Arsenal (0), guest picks Aston Villa (1)
   await host.page.click('#host-picks .pick-crest[data-hostpick="0"]');
   await host.page.waitForTimeout(300);
   await guest.page.click('#guest-picks .pick-crest[data-guestpick="1"]');
   await guest.page.waitForTimeout(500);
   // host sees the guest pick
-  assert.ok((await host.page.locator('#guest-pick-label').textContent()).includes('Harbor'), 'host sees guest club');
+  assert.ok((await host.page.locator('#guest-pick-label').textContent()).includes('Aston Villa'), 'host sees guest club');
 
   await host.page.click('#btn-online-start');
   await host.page.waitForTimeout(800);

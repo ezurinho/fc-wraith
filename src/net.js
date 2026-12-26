@@ -1,9 +1,10 @@
 // Online 1v1: WebSocket client, snapshot interpolation and the room lobby UI.
-import { CLUBS, LENGTHS, THEMES } from './config.js';
+import { CLUBS, LEAGUES, LENGTHS, THEMES } from './config.js';
 import { crestSvg } from './crests.js';
 import { clamp, lerp, angleDiff } from './utils.js';
 import { showResult } from './menu.js';
 import { playerOpponent, roundName } from './cup.js';
+import { onlineRank } from './career.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -274,7 +275,7 @@ export function initOnline(app) {
   const loadName = () => { try { return cleanName(window.localStorage.getItem(NAME_KEY) || ''); } catch (e) { return 'PLAYER'; } };
   const saveName = (n) => { try { window.localStorage.setItem(NAME_KEY, n); } catch (e) { /* ignore */ } };
   let myName = loadName();
-  const lobby = { hostTeam: app.selection.home, guestTeam: app.selection.away, length: app.selection.length, theme: app.selection.theme || 'night', hostName: myName, guestName: 'GUEST', cup: false, coop: false };
+  const lobby = { hostTeam: app.selection.home, guestTeam: app.selection.away, hostLeague: CLUBS[app.selection.home].league, guestLeague: CLUBS[app.selection.away].league, length: app.selection.length, theme: app.selection.theme || 'night', hostName: myName, guestName: 'GUEST', cup: false, coop: false };
   const activeCup = () => (app.cup && app.cup.alive && !app.cup.champion ? app.cup : null);
   let view = 'choose';
   let errText = '';
@@ -286,8 +287,18 @@ export function initOnline(app) {
 
   function setStatus(t) { statusEl.textContent = t; }
 
-  function pickRow(selected, disabled, attr) {
-    return CLUBS.map((c, i) => `<button class="pick-crest ${i === selected ? 'sel' : ''}" data-${attr}="${i}" type="button" title="${c.name}" ${disabled ? 'disabled' : ''}>${crestSvg(c.crest)}</button>`).join('');
+  function pickRow(selected, disabled, attr, league) {
+    return CLUBS.map((c, i) => ({ c, i })).filter((x) => x.c.league === league).map(({ c, i }) => `<button class="pick-crest ${i === selected ? 'sel' : ''}" data-${attr}="${i}" type="button" title="${escHtml(c.name)}" ${disabled ? 'disabled' : ''}>${crestSvg(c.crest)}</button>`).join('');
+  }
+
+  function pickLeagueTabs(league, attr) {
+    return `<div class="league-tabs scroll pick-league-tabs">${LEAGUES.map((l) => `<button class="pill ${l.id === league ? 'sel' : ''}" data-${attr}="${l.id}" type="button" title="${escHtml(l.name)}">${escHtml(l.short)}</button>`).join('')}</div>`;
+  }
+
+  function firstInLeague(league, notTeam) {
+    const list = CLUBS.map((c, i) => ({ c, i })).filter((x) => x.c.league === league);
+    const pick = list.find((x) => x.i !== notTeam) || list[0];
+    return pick ? pick.i : notTeam;
   }
 
   function themePills(id, selected) {
@@ -358,6 +369,8 @@ export function initOnline(app) {
           lobby.hostName = 'HOST';
           lobby.guestName = myName;
         }
+        lobby.hostLeague = CLUBS[lobby.hostTeam].league;
+        lobby.guestLeague = CLUBS[lobby.guestTeam].league;
         lobby.length = app.selection.length;
         lobby.theme = app.selection.theme || 'night';
         net.connect(msg.code, role);
@@ -379,6 +392,7 @@ export function initOnline(app) {
     const cup = activeCup();
     setStatus(quickSearching ? (cupSearch ? 'CUP SEARCH…' : 'SEARCHING…') : 'OFFLINE');
     const pre = (app.pendingRoom || '').toUpperCase();
+    const rank = onlineRank((app.career && app.career.stats && app.career.stats.onlineWins) || 0);
     body.className = 'online-body';
     const cupBanner = cupSearch && cup ? `<div class="panel wide cup-banner">
         <div class="panel-title">ONLINE CUP <small>${roundName(cup)} · ${CLUBS[cup.club].name}</small></div>
@@ -391,7 +405,7 @@ export function initOnline(app) {
         ${quickSearching
           ? `<div class="wait-line"><span class="spin"></span><span>Looking for another player…</span></div><button class="btn-ghost" id="btn-quick-cancel" type="button">CANCEL</button>`
           : `<p class="online-note">Press PLAY and we find another player for you. No code needed. You get a room like normal.</p><button class="btn-primary" id="btn-quick" type="button">PLAY QUICK MATCH</button>`}
-        <div class="panel-title" style="margin-top:6px">YOUR NAME <small>Shown on the board</small></div>
+        <div class="panel-title" style="margin-top:6px">YOUR NAME <small>Rank <b class="rank-${rank.id}">${rank.name}</b> · ${rank.next ? `${rank.toNext} win${rank.toNext === 1 ? '' : 's'} to ${rank.next}` : 'top rank'}</small></div>
         <input class="name-input" id="player-name" maxlength="12" placeholder="PLAYER" autocomplete="off" spellcheck="false" value="${escHtml(myName)}" />
         <div class="online-err" id="online-err">${escHtml(errText)}</div>
       </div>
@@ -438,6 +452,8 @@ export function initOnline(app) {
         const code = await net.createRoom();
         lobby.hostTeam = app.selection.home;
         lobby.guestTeam = app.selection.away === lobby.hostTeam ? (lobby.hostTeam + 1) % CLUBS.length : app.selection.away;
+        lobby.hostLeague = CLUBS[lobby.hostTeam].league;
+        lobby.guestLeague = CLUBS[lobby.guestTeam].league;
         lobby.length = app.selection.length;
         lobby.theme = app.selection.theme || 'night';
         lobby.hostName = myName;
@@ -495,9 +511,11 @@ export function initOnline(app) {
           <button class="pill ${lobby.coop ? 'sel' : ''}" data-mode="coop" type="button">2v2 CO-OP</button>
         </div>
         <div class="panel-title">YOUR CLUB <small>${lobby.coop ? 'Both players' : 'Home team'} · ${escHtml(myName)}</small></div>
-        <div class="pick-row" id="host-picks">${pickRow(lobby.hostTeam, false, 'hostpick')}</div>
+        ${pickLeagueTabs(lobby.hostLeague, 'hostleague')}
+        <div class="pick-row" id="host-picks">${pickRow(lobby.hostTeam, false, 'hostpick', lobby.hostLeague)}</div>
         <div class="panel-title">${lobby.coop ? 'AI CLUB' : 'OPPONENT CLUB'} <small id="guest-pick-label">${lobby.coop ? `Computer · ${CLUBS[lobby.guestTeam].name}` : net.peer ? `${escHtml(lobby.guestName)} · ${CLUBS[lobby.guestTeam].name}` : 'Waiting…'}</small></div>
-        <div class="pick-row" id="guest-picks">${pickRow(lobby.guestTeam, !lobby.coop, 'guestpick')}</div>
+        ${pickLeagueTabs(lobby.guestLeague, 'guestleague')}
+        <div class="pick-row" id="guest-picks">${pickRow(lobby.guestTeam, !lobby.coop, 'guestpick', lobby.guestLeague)}</div>
         ${cupNote ? `<p class="online-note cup-note">${cupNote}</p>` : ''}
         <div class="panel-title">MATCH LENGTH</div>
         <div class="opt-row" id="online-len">${LENGTHS.map((l) => `<button class="pill ${l.id === lobby.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
@@ -529,11 +547,31 @@ export function initOnline(app) {
         renderHost();
       });
     });
+    body.querySelectorAll('[data-hostleague]').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        lobby.hostLeague = el.dataset.hostleague;
+        if (CLUBS[lobby.hostTeam].league !== lobby.hostLeague) lobby.hostTeam = firstInLeague(lobby.hostLeague, lobby.guestTeam);
+        if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = firstInLeague(lobby.guestLeague, lobby.hostTeam);
+        sendLobby();
+        renderHost();
+      });
+    });
+    body.querySelectorAll('[data-guestleague]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (!lobby.coop) return;
+        app.audio.ui();
+        lobby.guestLeague = el.dataset.guestleague;
+        if (CLUBS[lobby.guestTeam].league !== lobby.guestLeague) lobby.guestTeam = firstInLeague(lobby.guestLeague, lobby.hostTeam);
+        sendLobby();
+        renderHost();
+      });
+    });
     body.querySelectorAll('#host-picks .pick-crest').forEach((el) => {
       el.addEventListener('click', () => {
         app.audio.ui();
         lobby.hostTeam = Number(el.dataset.hostpick);
-        if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = (lobby.hostTeam + 1) % CLUBS.length;
+        if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = firstInLeague(lobby.guestLeague, lobby.hostTeam);
         sendLobby();
         renderHost();
       });
@@ -543,7 +581,7 @@ export function initOnline(app) {
         if (!lobby.coop) return;
         app.audio.ui();
         lobby.guestTeam = Number(el.dataset.guestpick);
-        if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = (lobby.hostTeam + 1) % CLUBS.length;
+        if (lobby.guestTeam === lobby.hostTeam) lobby.guestTeam = firstInLeague(lobby.guestLeague, lobby.hostTeam);
         sendLobby();
         renderHost();
       });
@@ -596,13 +634,24 @@ export function initOnline(app) {
       </div>
       <div class="panel">
         <div class="panel-title">${lobby.coop ? 'YOUR TEAM' : 'YOUR CLUB'} <small>${lobby.coop ? 'Co-op with ' + escHtml(lobby.hostName) : 'Away team · ' + escHtml(myName)}</small></div>
-        <div class="pick-row" id="guest-picks">${pickRow(lobby.coop ? lobby.hostTeam : lobby.guestTeam, lobby.coop || !!(lobby.cup && cup), 'guestpick')}</div>
+        ${lobby.coop ? '' : pickLeagueTabs(lobby.guestLeague, 'guestleague')}
+        <div class="pick-row" id="guest-picks">${pickRow(lobby.coop ? lobby.hostTeam : lobby.guestTeam, lobby.coop || !!(lobby.cup && cup), 'guestpick', lobby.coop ? CLUBS[lobby.hostTeam].league : lobby.guestLeague)}</div>
         <div class="panel-title">${lobby.coop ? 'AI CLUB' : 'HOST CLUB'} <small id="host-pick-label">${lobby.coop ? 'Computer · ' + CLUBS[lobby.guestTeam].name : escHtml(lobby.hostName) + ' · ' + CLUBS[lobby.hostTeam].name}</small></div>
-        <div class="pick-row" id="host-picks">${pickRow(lobby.guestTeam, true, 'hostpick')}</div>
+        <div class="pick-row" id="host-picks">${pickRow(lobby.guestTeam, true, 'hostpick', CLUBS[lobby.guestTeam].league)}</div>
         <div class="select-foot">
           <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.hostTeam].crest)}</span>${CLUBS[lobby.hostTeam].short}<span class="vs">VS</span>${CLUBS[lobby.guestTeam].short}<span class="tc-crest" style="width:34px;height:34px">${crestSvg(CLUBS[lobby.guestTeam].crest)}</span></div>
         </div>
       </div>`;
+    body.querySelectorAll('[data-guestleague]').forEach((el) => {
+      el.addEventListener('click', () => {
+        if (lobby.coop || (lobby.cup && cup)) return;
+        app.audio.ui();
+        lobby.guestLeague = el.dataset.guestleague;
+        if (CLUBS[lobby.guestTeam].league !== lobby.guestLeague) lobby.guestTeam = firstInLeague(lobby.guestLeague, lobby.hostTeam);
+        net.send({ k: 'pick', team: lobby.guestTeam });
+        renderGuest();
+      });
+    });
     body.querySelectorAll('#guest-picks .pick-crest').forEach((el) => {
       el.addEventListener('click', () => {
         app.audio.ui();
@@ -662,6 +711,8 @@ export function initOnline(app) {
     }
   });
   net.on('lobby', (d) => {
+    if (d.hostTeam !== lobby.hostTeam) lobby.hostLeague = CLUBS[d.hostTeam].league;
+    if (d.guestTeam !== lobby.guestTeam) lobby.guestLeague = CLUBS[d.guestTeam].league;
     lobby.hostTeam = d.hostTeam;
     lobby.guestTeam = d.guestTeam;
     lobby.length = d.length || lobby.length;
@@ -674,6 +725,7 @@ export function initOnline(app) {
   net.on('pick', (d) => {
     if (view === 'host') {
       lobby.guestTeam = d.team;
+      lobby.guestLeague = CLUBS[d.team].league;
       renderHost();
     }
   });
@@ -746,6 +798,8 @@ export function initOnline(app) {
     lobby.cup = true;
     lobby.hostTeam = cup.club;
     lobby.guestTeam = playerOpponent(cup);
+    lobby.hostLeague = CLUBS[lobby.hostTeam].league;
+    lobby.guestLeague = CLUBS[lobby.guestTeam].league;
     lobby.length = app.selection.length;
     lobby.theme = app.selection.theme || 'night';
     lobby.hostName = myName;

@@ -1,4 +1,7 @@
 // Club crests drawn as inline SVG. Each club has its own shape and mark.
+// Real clubs and countries get an original crest built from their colors and code.
+import { CLUBS } from './clubs.js';
+import { NATIONS } from './nations.js';
 
 const SHIELD = 'M32 3 L59 11 V33 C59 47 47 57 32 62 C17 57 5 47 5 33 V11 Z';
 const SHIELD_IN = 'M32 8 L54 14.5 V33 C54 44.5 44 53 32 57.2 C20 53 10 44.5 10 33 V14.5 Z';
@@ -11,6 +14,50 @@ function wrap(inner, c1, c2, c3) {
   <path d="${SHIELD}" fill="${c3}" stroke="${c1}" stroke-width="2.4" stroke-linejoin="round"/>
   <path d="${SHIELD_IN}" fill="url(#g${c1.slice(1)})" opacity="0.95"/>
   ${inner}
+</svg>`;
+}
+
+
+const PROC_CRESTS = {};
+for (const c of CLUBS) PROC_CRESTS[c.crest] = { colors: c.colors, code: c.short, pattern: c.pattern };
+for (const n of NATIONS) PROC_CRESTS[n.crest] = { colors: n.colors, code: n.short, pattern: n.pattern };
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function patternSvg(pattern, color) {
+  if (pattern === 'stripes') {
+    let out = '';
+    for (let x = 8; x < 62; x += 12) out += `<rect x="${x}" y="0" width="6" height="64" fill="${color}"/>`;
+    return out;
+  }
+  if (pattern === 'hoops') {
+    let out = '';
+    for (let y = 8; y < 62; y += 12) out += `<rect x="0" y="${y}" width="64" height="6" fill="${color}"/>`;
+    return out;
+  }
+  if (pattern === 'sash') return `<path d="M-4 46 L46 -4 L60 -4 L-4 60 Z" fill="${color}"/>`;
+  if (pattern === 'halves') return `<rect x="32" y="0" width="32" height="64" fill="${color}"/>`;
+  return '';
+}
+
+export function procCrestSvg(id) {
+  const info = PROC_CRESTS[id];
+  if (!info) return '';
+  const { colors, code, pattern } = info;
+  const safe = String(id).replace(/[^a-z0-9-]/gi, '');
+  const size = code.length >= 4 ? 10.5 : code.length === 3 ? 13 : 16;
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" class="crest-svg" aria-hidden="true">
+  <defs><clipPath id="cp-${safe}"><path d="${SHIELD}"/></clipPath></defs>
+  <path d="${SHIELD}" fill="${colors.primary}"/>
+  <g clip-path="url(#cp-${safe})">${patternSvg(pattern, colors.secondary)}</g>
+  <path d="${SHIELD}" fill="none" stroke="${colors.secondary}" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="${SHIELD_IN}" fill="none" stroke="rgba(6,10,18,0.35)" stroke-width="1.2"/>
+  <rect x="7" y="24" width="50" height="18" fill="rgba(6,10,18,0.82)"/>
+  <rect x="7" y="24" width="50" height="1.4" fill="${colors.accent}"/>
+  <rect x="7" y="40.6" width="50" height="1.4" fill="${colors.accent}"/>
+  <text x="32" y="37.6" text-anchor="middle" font-family="'Arial Black', Impact, 'Segoe UI', sans-serif" font-weight="900" font-size="${size}" fill="#ffffff" letter-spacing="0.4">${esc(code)}</text>
 </svg>`;
 }
 
@@ -195,8 +242,11 @@ export function crestSvg(id) {
         <path d="M14 34 H48 C54 34 54 42 48 42" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
         <path d="M18 44 H34 C40 44 40 50 34 50" fill="none" stroke="#a5f3fc" stroke-width="3.4" stroke-linecap="round"/>
       `, '#06b6d4', '#075e6b', '#0f172a');
-    default:
+    default: {
+      const proc = procCrestSvg(id);
+      if (proc) return proc;
       return wrap(`<circle cx="32" cy="32" r="12" fill="#fff"/>`, '#c8ff2e', '#7fae12', '#0b1220');
+    }
   }
 }
 

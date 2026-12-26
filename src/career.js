@@ -3,6 +3,23 @@ import { CLUBS } from './config.js';
 
 export const CAREER_KEY = 'fcw_career_v1';
 
+// Online rank tiers: more online wins move you up.
+export const ONLINE_RANKS = [
+  { id: 'bronze', name: 'BRONZE', min: 0 },
+  { id: 'silver', name: 'SILVER', min: 3 },
+  { id: 'gold', name: 'GOLD', min: 7 },
+  { id: 'legend', name: 'LEGEND', min: 12 },
+];
+
+export function onlineRank(wins) {
+  const w = Math.max(0, Math.round(wins || 0));
+  let idx = 0;
+  for (let i = 0; i < ONLINE_RANKS.length; i++) if (w >= ONLINE_RANKS[i].min) idx = i;
+  const cur = ONLINE_RANKS[idx];
+  const next = ONLINE_RANKS[idx + 1] || null;
+  return { id: cur.id, name: cur.name, wins: w, next: next ? next.name : null, toNext: next ? next.min - w : 0, min: cur.min };
+}
+
 export function emptyStats() {
   return {
     skills: 0, through: 0, volleys: 0, volleyGoals: 0,

@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION, ROLES } from './config.js';
-import { clamp, damp, lerp, smoothstep, angleDiff } from './utils.js';
+import { clamp, damp, lerp, smoothstep, angleDiff, dampAngle } from './utils.js';
 import { Match } from './match.js';
 import { buildStadium } from './stadium.js';
 import { buildPlayer, animatePlayer } from './player.js';
@@ -15,14 +15,15 @@ import { createFx } from './fx.js';
 import { GameAudio } from './audio.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
-import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, renderUltimate, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult } from './menu.js';
+import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, renderUltimate, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult, renderDaily } from './menu.js';
 import { initOnline, serializeEvent } from './net.js';
 import { newCup, finishRound, playerOpponent, roundName } from './cup.js';
-import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordUt, recordPack, recordSbc } from './career.js';
+import { loadCareer, saveCareer, recordMatch, recordCupStart, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordUt, recordPack, recordSbc, onlineRank } from './career.js';
 import { loadProfile, saveProfile, addXp, matchXp, checkTrophies, setBall, levelInfo } from './achievements.js';
-import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, finishChampionsRound, championsOpponent, championsRoundName, DIVISIONS } from './season.js';
-import { loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, sellCard, utBoost, recordUtMatch, getCard, squadCards, completeSbc, setChemStyle } from './ultimate.js';
+import { loadSeason, saveSeason, newSeason, finishSeasonRound, playerFixture, startNextSeason, seasonSign, seasonSell, seasonBoost, seasonTrain, seasonRenew, seasonPromote, seasonAcceptOffer, seasonRejectOffer, finishChampionsRound, championsOpponent, championsRoundName, DIVISIONS, buyUpgrade } from './season.js';
+import { loadUltimate, saveUltimate, openPack, setSquadSlot, autoFill, sellCard, utBoost, recordUtMatch, getCard, squadCards, completeSbc, setChemStyle, evolveCard } from './ultimate.js';
 import { NATIONS, loadWorld, saveWorld, newWorld, finishWorldRound, worldOpponent, worldRoundName } from './world.js';
+import { loadDaily, saveDaily, dailyEvent } from './daily.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -108,7 +109,7 @@ const app = {
   onlineConfig: null,
   paused: false,
   quality: 'high',
-  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: 'night', theme: 'night', division: 'night' },
+  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: CLUBS[0].league, rivalLeague: CLUBS[1].league, theme: 'night', division: CLUBS[0].league, nation: Math.max(0, NATIONS.findIndex((n) => n.code === 'ARG')), worldConf: 'CONMEBOL', search: '' },
   match: null,
   localTeam: 0,
   pendingRoom: '',
@@ -116,6 +117,7 @@ const app = {
   season: loadSeason(store),
   career: loadCareer(store),
   profile: loadProfile(store),
+  daily: loadDaily(store),
   ultimate: loadUltimate(store),
   world: loadWorld(store),
   cupTab: 'club',
@@ -128,6 +130,8 @@ const app = {
 };
 
 let playerMeshes = [];
+let refRp = null;
+const REF_CLUB = { colors: { primary: '#facc15', secondary: '#111827', shorts: '#111827', socks: '#facc15', accent: '#111827', gk: '#facc15', gk2: '#111827' } };
 let camPos = new THREE.Vector3(-46, 24, 0);
 let camLook = new THREE.Vector3(0, 1, 0);
 let shake = 0;
@@ -185,6 +189,36 @@ function buildPlayerMeshes(match) {
       playerMeshes.push(mesh);
     }
   }
+  const refMesh = buildPlayer(REF_CLUB, 1, { seed: 11, number: '' });
+  scene.add(refMesh);
+  refRp = { mesh: refMesh, vx: 0, vz: 0, state: 'idle', stateTime: 0, animPhase: 0, stamina: 1, sprinting: false, lookYaw: 0, pose: null, spinCur: 0, diveDir: 1, x: 0, z: 6, yaw: 0, targetYaw: 0 };
+  playerMeshes.push(refMesh);
+}
+
+function updateRef(m, dt) {
+  if (!refRp) return;
+  const show = app.state === 'match' && app.matchMode !== 'penalty' && app.matchMode !== 'freekick';
+  refRp.mesh.visible = show;
+  if (!show) return;
+  const b = m.ball;
+  const tx = clamp(b.x * 0.5 - 2.4, -PITCH.halfW + 1.6, PITCH.halfW - 1.6);
+  const tz = clamp(b.z * 0.7 - (b.z >= 0 ? 3.2 : -3.2), -PITCH.halfL + 2.2, PITCH.halfL - 2.2);
+  const dx = tx - refRp.x, dz = tz - refRp.z;
+  const d = Math.hypot(dx, dz);
+  const speed = d > 0.35 ? Math.min(6.4, d * 2.6) : 0;
+  const nx = d > 0.001 ? dx / d : 0, nz = d > 0.001 ? dz / d : 0;
+  refRp.vx = nx * speed; refRp.vz = nz * speed;
+  refRp.x += refRp.vx * dt; refRp.z += refRp.vz * dt;
+  refRp.sprinting = speed > 5.4;
+  const wantYaw = speed > 0.4 ? Math.atan2(nx, nz) : Math.atan2(b.x - refRp.x, b.z - refRp.z);
+  refRp.yaw = dampAngle(refRp.yaw, wantYaw, 7, dt);
+  refRp.targetYaw = refRp.yaw;
+  refRp.state = speed > 0.4 ? 'run' : 'idle';
+  refRp.stateTime += dt;
+  refRp.lookYaw = 0;
+  refRp.mesh.position.set(refRp.x, 0, refRp.z);
+  refRp.mesh.rotation.y = refRp.yaw;
+  animatePlayer(refRp, dt);
 }
 
 function makeMenuMatch() {
@@ -301,6 +335,7 @@ function enterMatch(match, opts) {
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-ultimate').classList.add('hidden');
   hidePause();
@@ -317,6 +352,7 @@ function enterMatch(match, opts) {
   const theme = opts.theme || app.selection.theme || 'night';
   stadium.setTheme(theme);
   if (theme === 'rain') audio.startRain(); else audio.stopRain();
+  if (theme === 'snow') audio.startWind(); else audio.stopWind();
   updateHints(true);
   camPos.set(-42.5, 27.5, 0);
   camLook.set(0, 0.4, 0);
@@ -423,6 +459,7 @@ function leaveMatchUi() {
   hud.hide();
   audio.stopCrowd();
   audio.stopRain();
+  audio.stopWind();
   audio.setMusic('menu');
   stadium.setTheme('night');
 }
@@ -436,6 +473,7 @@ app.openSelect = (mode) => {
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-select').classList.remove('hidden');
   renderSelect(app, mode);
@@ -488,6 +526,7 @@ app.openOnline = () => {
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   app.onlineUI.open();
 };
@@ -500,6 +539,7 @@ app.openCup = () => {
   $('screen-online').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-cup').classList.remove('hidden');
   renderCup(app);
@@ -513,6 +553,7 @@ app.openSeason = () => {
   $('screen-online').classList.add('hidden');
   $('screen-cup').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-season').classList.remove('hidden');
   renderSeason(app);
@@ -565,6 +606,16 @@ app.seasonSell = (idx) => {
 app.setSeasonTab = (tab) => {
   app.seasonTab = tab === 'club' ? 'club' : 'league';
   renderSeason(app);
+};
+
+app.seasonUpgrade = (id) => {
+  if (!app.season) return false;
+  const next = buyUpgrade(app.season, id);
+  if (!next) return false;
+  app.season = next;
+  saveSeason(app.season, store);
+  renderSeason(app);
+  return true;
 };
 
 app.seasonTrain = (focus) => {
@@ -632,6 +683,7 @@ app.openUltimate = () => {
   audio.setMusic('menu');
   audio.stopCrowd();
   audio.stopRain();
+  audio.stopWind();
   audio.setCrowd(0.15);
   stadium.setTheme('night');
   for (const id of ['screen-menu', 'screen-select', 'screen-online', 'screen-cup', 'screen-season', 'screen-practice', 'screen-stats']) $(id).classList.add('hidden');
@@ -649,6 +701,7 @@ app.utOpenPack = (packId) => {
   saveUltimate(app.ultimate, store);
   app.career = recordPack(app.career);
   saveCareer(app.career, store);
+  app.dailyTick({ type: 'pack' });
   app.utSel.reveal = res.cards.map((c, i) => ({ card: c, fresh: res.fresh[i] }));
   renderUltimate(app);
   return true;
@@ -729,6 +782,7 @@ app.openStats = (tab) => {
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.remove('hidden');
   renderStats(app);
 };
@@ -767,7 +821,7 @@ app.setCupTab = (tab) => {
 };
 
 app.startNewWorld = (nationIdx) => {
-  const idx = Number.isInteger(nationIdx) ? nationIdx : (app.selection.home % NATIONS.length);
+  const idx = Number.isInteger(nationIdx) && nationIdx >= 0 && nationIdx < NATIONS.length ? nationIdx : (Number.isInteger(app.selection.nation) ? app.selection.nation : 0);
   app.world = newWorld(idx);
   saveWorld(app.world, store);
   renderCup(app);
@@ -816,6 +870,15 @@ app.utChemStyle = (id) => {
   return true;
 };
 
+app.utEvolve = (cardId) => {
+  const next = evolveCard(app.ultimate, cardId);
+  if (!next) return false;
+  app.ultimate = next;
+  saveUltimate(app.ultimate, store);
+  renderUltimate(app);
+  return true;
+};
+
 app.utSbc = (id) => {
   const res = completeSbc(app.ultimate, id, Math.random);
   if (!res) return false;
@@ -847,6 +910,7 @@ app.goMenu = () => {
   $('screen-cup').classList.add('hidden');
   $('screen-season').classList.add('hidden');
   $('screen-practice').classList.add('hidden');
+  $('screen-ultimate').classList.add('hidden');
   $('screen-stats').classList.add('hidden');
   $('screen-ultimate').classList.add('hidden');
   $('screen-menu').classList.remove('hidden');
@@ -856,6 +920,7 @@ app.goMenu = () => {
   audio.setMusic('menu');
   audio.stopCrowd();
   audio.stopRain();
+  audio.stopWind();
   audio.setCrowd(0.15);
   stadium.setTheme('night');
   // put the players back on the pitch for the menu background
@@ -975,6 +1040,25 @@ app.quitToMenu = () => {
     app.net.close();
   }
   app.goMenu();
+};
+
+app.dailyTick = (ev) => {
+  const res = dailyEvent(app.daily, ev);
+  if (!res.changed) return res;
+  app.daily = res.daily;
+  saveDaily(app.daily, store);
+  if (res.done) {
+    app.ultimate = { ...app.ultimate, coins: app.ultimate.coins + res.coins };
+    saveUltimate(app.ultimate, store);
+    const xpRes = addXp(app.profile, res.xp);
+    app.profile = xpRes.profile;
+    saveProfile(app.profile, store);
+    app.checkTrophies();
+    hud.toast(`DAILY DONE! +${res.coins} COINS · +${res.xp} XP`, null, null, 3400);
+    audio.uiBig();
+  }
+  renderDaily(app);
+  return res;
 };
 
 app.checkTrophies = () => {
@@ -1213,6 +1297,7 @@ function recordCareerForMatch(m, cupOutcome, titleWin = false) {
   };
   app.career = recordMatch(app.career, info);
   saveCareer(app.career, store);
+  app.dailyTick({ type: 'match', win: gf > ga, gf, ga, online, skills: st.skills || 0 });
   const xpGain = matchXp(info);
   const xpRes = addXp(app.profile, xpGain);
   app.profile = xpRes.profile;
@@ -1427,6 +1512,10 @@ function onFulltime() {
     note = h.score === a.score ? 'Draw game!' : h.score > a.score ? `${h.club.name} win!` : `${a.club.name} win!`;
   }
   const rec = recordCareerForMatch(m, cupOutcome, seasonTitle);
+  if (app.matchMode === 'online' && !(app.onlineConfig && app.onlineConfig.coop)) {
+    const rank = onlineRank(app.career.stats.onlineWins);
+    note += ` Online rank: ${rank.name}${rank.next ? ` (${rank.toNext} win${rank.toNext === 1 ? '' : 's'} to ${rank.next})` : ' (top rank!)'}.`;
+  }
   showResult(app, {
     kicker: app.matchMode === 'online' ? (isCupOnline ? 'ONLINE CUP' : (app.onlineConfig && app.onlineConfig.coop ? 'ONLINE 2v2 CO-OP' : 'ONLINE 1V1')) : app.matchMode === 'local' ? 'LOCAL 2P' : app.matchMode === 'cup' ? 'CUP RUN' : app.matchMode === 'world' ? 'WORLD CUP' : app.matchMode === 'champions' ? 'CHAMPIONS CUP' : app.matchMode === 'ut' ? 'ULTIMATE TEAM' : app.matchMode === 'season' ? 'CAREER MODE' : 'SOLO MATCH',
     title,
@@ -1680,6 +1769,7 @@ function updateVisuals(dt, now) {
         }
       }
     }
+    updateRef(m, dt);
     updateBallVisual(ballObj, m.ball, dt);
   }
   if (replayBadge) replayBadge.classList.toggle('show', !!(replay && replay.active));
@@ -1968,6 +2058,7 @@ function boot() {
     get ultimate() { return app.ultimate; },
     get world() { return app.world; },
     get replay() { return replay ? { active: replay.active, t: replay.t, frames: replay.frames.length } : null; },
+    get referee() { return refRp ? { x: refRp.x, z: refRp.z, state: refRp.state } : null; },
     openUltimate: () => app.openUltimate(),
     utOpenPack: (id) => app.utOpenPack(id),
     utPick: (id) => app.utPick(id),
@@ -1975,6 +2066,8 @@ function boot() {
     utSell: (id) => app.utSell(id),
     utChemStyle: (id) => app.utChemStyle(id),
     utSbc: (id) => app.utSbc(id),
+    utEvolve: (id) => app.utEvolve(id),
+    dailyTick: (ev) => app.dailyTick(ev),
     startUtMatch: () => app.startUtMatch(),
     setCupTab: (t) => app.setCupTab(t),
     startNewWorld: (i) => app.startNewWorld(i),
@@ -1983,6 +2076,7 @@ function boot() {
     startChampionsMatch: () => app.startChampionsMatch(),
     setSeasonTab: (t) => app.setSeasonTab(t),
     seasonTrain: (f) => app.seasonTrain(f),
+    seasonUpgrade: (id) => app.seasonUpgrade(id),
     seasonRenew: (i) => app.seasonRenew(i),
     seasonPromote: (id) => app.seasonPromote(id),
     seasonAcceptOffer: (id) => app.seasonAcceptOffer(id),
@@ -1990,6 +2084,7 @@ function boot() {
     openCup: () => app.openCup(),
     openStats: (tab) => app.openStats(tab),
     get profile() { return app.profile; },
+    get daily() { return app.daily; },
     get ballSkin() { return ballObj.skin; },
     get cupOnline() { return app.cupOnline; },
     setBall: (id) => app.setBall(id),

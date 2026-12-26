@@ -76,6 +76,7 @@ export function growSquad(squad, info = {}, rng = Math.random) {
     if ((info.margin || 0) > 0) delta += 0.1;
     if (info.training === 'attack' && (p.role === 'FWD' || p.role === 'MID')) delta += 0.2;
     if (info.training === 'defense' && (p.role === 'GK' || p.role === 'DEF')) delta += 0.2;
+    if (info.trainingUpgrade) delta += 0.15 * info.trainingUpgrade;
     delta = Math.round(delta * 10) / 10;
     const cap = Math.max(p.potential || 99, p.rating);
     const rating = Math.max(40, Math.min(99, Math.min(cap, Math.round((p.rating + delta) * 10) / 10)));
