@@ -773,7 +773,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   let s = await snap(page);
   const p0 = s.players[0][s.active[0]];
   await page.evaluate(() => window.__pad.set(null, [1, 0, 0, 0]));
-  await page.waitForTimeout(1400);
+  await page.waitForFunction(([i, z]) => window.__fcw.snapshot().players[0][i].z > z + 0.4, [s.active[0], p0.z], { timeout: 6000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
   s = await snap(page);
   const p1 = s.players[0][s.active[0]];
@@ -792,7 +792,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   });
   const passesBefore = (await snap(page)).stats[0].passes;
   await page.evaluate(() => window.__pad.set([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(350);
+  await page.waitForFunction((n) => window.__fcw.snapshot().stats[0].passes > n, passesBefore, { timeout: 4000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   await page.waitForTimeout(250);
   s = await snap(page);
@@ -807,7 +807,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   });
   const shotsBefore = (await snap(page)).stats[0].shots;
   await page.evaluate(() => window.__pad.set([0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => { const m = window.__fcw.match; const p = m.teams[0].players[m.teams[0].active]; return p.charging && p.charge > 0.2; }, null, { timeout: 4000 }).catch(() => {});
   const ch = await page.evaluate(() => {
     const m = window.__fcw.match;
     const p = m.teams[0].players[m.teams[0].active];
@@ -816,7 +816,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   assert.equal(ch.charging, true, 'B starts charging');
   assert.ok(ch.charge > 0.2, 'B charge grows while held');
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(400);
+  await page.waitForFunction((n) => window.__fcw.snapshot().stats[0].shots > n, shotsBefore, { timeout: 4000 }).catch(() => {});
   s = await snap(page);
   assert.ok(s.stats[0].shots > shotsBefore, 'B release shot the ball');
 
@@ -828,7 +828,10 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
     p.state = 'idle'; p.stateTime = 0; p.tackleCd = 0;
   });
   await page.evaluate(() => window.__pad.set([0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(120);
+  await page.waitForFunction(() => {
+    const m = window.__fcw.match;
+    return m.teams[0].players[m.teams[0].active].state === 'slide';
+  }, null, { timeout: 4000 }).catch(() => {});
   const slideState = await page.evaluate(() => {
     const m = window.__fcw.match;
     return m.teams[0].players[m.teams[0].active].state;
@@ -846,7 +849,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   });
   const passes2 = (await snap(page)).stats[0].passes;
   await page.evaluate(() => window.__pad.set([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(350);
+  await page.waitForFunction((n) => window.__fcw.snapshot().stats[0].passes > n, passes2, { timeout: 4000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   await page.waitForTimeout(200);
   s = await snap(page);
@@ -868,7 +871,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   });
   const act0 = (await snap(page)).active[0];
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(300);
+  await page.waitForFunction((a) => window.__fcw.snapshot().active[0] !== a, act0, { timeout: 4000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   await page.waitForTimeout(150);
   const act1 = (await snap(page)).active[0];
@@ -876,7 +879,7 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
 
   // Start = pause
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]));
-  await page.waitForTimeout(350);
+  await page.waitForFunction(() => { const el = document.getElementById('screen-pause'); return el && !el.classList.contains('hidden'); }, null, { timeout: 4000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]));
   await page.waitForTimeout(250);
   assert.equal(await page.locator('#screen-pause').isVisible(), true, 'Start button paused the match');
@@ -1184,6 +1187,148 @@ if (!ONLY || ONLY === 'replay') await step('replay: goal shows the replay badge 
 // ============================================================
 // 5. ONLINE 1v1: room code, lobby, match sync, guest input, goal sync, rematch
 // ============================================================
+if (!ONLY || ONLY === 'world') await step('world cup: pick a nation, win the quarter final, saved after reload', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="cup"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#cup-tabs [data-ctab="world"]').count(), 1, 'world cup tab');
+  await page.click('#cup-tabs [data-ctab="world"]');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#world-grid .team-card').count(), 8, 'eight nations');
+  assert.ok((await page.locator('#cup-title').textContent()).includes('WORLD CUP'), 'title says world cup');
+  await page.click('#world-grid .team-card[data-nation="2"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-world-start');
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.cup-row').count(), 3, 'three rounds');
+  assert.ok((await page.locator('#cup-step').textContent()).includes('QUARTER FINAL'), 'quarter final next');
+  await page.click('#btn-world-play');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__fcw.app.matchMode), 'world', 'world match started');
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('WORLD CUP'), 'hud shows world cup');
+  await sim(page, 2.5);
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await page.evaluate(() => window.__fcw.forceGoal(1));
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await page.evaluate(() => window.__fcw.simulate(0.2));
+  await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  assert.equal(await page.locator('#result-kicker').textContent(), 'WORLD CUP', 'result kicker');
+  assert.ok((await page.locator('#result-title').textContent()).includes('THROUGH'), 'through to the semi final');
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => window.__fcw.app.state), 'cup', 'back to the cup screen');
+  assert.ok((await page.locator('#cup-step').textContent()).includes('SEMI FINAL'), 'semi final next');
+  assert.equal(await page.evaluate(() => window.__fcw.world.round), 1, 'world round 1');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  const w = await page.evaluate(() => window.__fcw.world);
+  assert.equal(w.nation, 2, 'nation saved');
+  assert.equal(w.round, 1, 'round saved');
+  assert.equal(w.history.length, 1, 'history saved');
+  assert.equal(await page.evaluate(() => window.__fcw.career.stats.worldWins), 1, 'career counts world wins');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+if (!ONLY || ONLY === 'champions') await step('champions cup: win the elite league, qualify, play the quarter final', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="season"]');
+  await page.waitForTimeout(500);
+  await page.click('#season-league-tabs .pill[data-league="elite"]');
+  await page.waitForTimeout(300);
+  await page.click('#season-grid .team-card[data-team="12"]');
+  await page.waitForTimeout(250);
+  await page.click('#season-div-row .pill[data-div="elite"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-season-start');
+  await page.waitForTimeout(500);
+  for (let r = 0; r < 5; r++) {
+    await page.click('#btn-season-play');
+    await page.waitForTimeout(500);
+    await sim(page, 2.5);
+    await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+    await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+    await page.evaluate(() => window.__fcw.simulate(0.2));
+    await page.waitForTimeout(400);
+    await page.click('#btn-rematch');
+    await page.waitForFunction(() => { const el = document.getElementById('screen-season'); return el && !el.classList.contains('hidden'); }, null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+  }
+  let s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.done, true, 'season done');
+  assert.equal(s.outcome, 'champion', 'elite champion');
+  assert.equal(s.championsQualified, true, 'qualified for the Champions Cup');
+  await page.click('#btn-season-next');
+  await page.waitForTimeout(600);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.ok(s.champions, 'Champions Cup created');
+  assert.equal(await page.locator('.ch-panel').count(), 1, 'champions panel shown');
+  await page.click('#btn-ch-play');
+  await page.waitForTimeout(600);
+  assert.equal(await page.evaluate(() => window.__fcw.app.matchMode), 'champions', 'champions match started');
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('CHAMPIONS'), 'hud shows champions cup');
+  await sim(page, 2.5);
+  await page.evaluate(() => { window.__fcw.forceGoal(1); window.__fcw.forceGoal(1); });
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await page.evaluate(() => window.__fcw.simulate(0.2));
+  await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  assert.equal(await page.locator('#result-kicker').textContent(), 'CHAMPIONS CUP', 'result kicker');
+  await page.click('#btn-rematch');
+  await page.waitForTimeout(600);
+  s = await page.evaluate(() => window.__fcw.season);
+  assert.equal(s.champions.round, 1, 'semi final next');
+  assert.equal(s.champions.history.length, 1, 'champions history saved');
+  assert.equal(await page.evaluate(() => window.__fcw.career.stats.championsWins), 1, 'career counts champions wins');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
+if (!ONLY || ONLY === 'utdeep') await step('ultimate team: rare pack, chemistry styles and SBC challenges', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+  await page.click('[data-action="ultimate"]');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('.ut-pack').count(), 5, 'five packs');
+  assert.equal(await page.locator('.ut-sbc').count(), 4, 'four challenges');
+  assert.equal(await page.locator('#ut-styles .pill').count(), 4, 'four chemistry styles');
+  await page.evaluate(() => { const f = window.__fcw; f.app.ultimate = { ...f.app.ultimate, coins: 3000 }; f.utOpenPack('rare'); });
+  await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
+  assert.equal(await page.locator('.ut-reveal-item').count(), 4, 'four cards in the rare pack');
+  const rare = await page.evaluate(() => window.__fcw.ultimate);
+  assert.ok(rare.cards.length >= 9, 'rare cards in the club');
+  await page.click('#btn-ut-reveal-ok');
+  await page.waitForTimeout(300);
+  await page.click('#ut-styles [data-style="attack"]');
+  await page.waitForTimeout(300);
+  let ut = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(ut.chemStyle, 'attack', 'style saved');
+  const coinsBefore = ut.coins;
+  await page.click('[data-sbc="wraith"]');
+  await page.waitForSelector('#ut-reveal', { state: 'visible', timeout: 6000 });
+  assert.ok((await page.locator('.ut-reveal-title').textContent()).includes('COINS'), 'SBC reward shown');
+  await page.click('#btn-ut-reveal-ok');
+  await page.waitForTimeout(300);
+  ut = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(ut.sbcs, 1, 'SBC counted');
+  assert.equal(ut.coins, coinsBefore + 400, 'SBC gives 400 coins');
+  assert.equal(await page.evaluate(() => window.__fcw.career.stats.sbcs), 1, 'career counts SBCs');
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  const saved = await page.evaluate(() => window.__fcw.ultimate);
+  assert.equal(saved.chemStyle, 'attack', 'style saved after reload');
+  assert.equal(saved.sbcs, 1, 'SBC saved after reload');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
 if (!ONLY || ONLY === 'online') await step('online 1v1: create room, join by link, start, sync state, guest input, goal, rematch', async () => {
   const hb = await launchBrowser();
   const gb = await launchBrowser();
@@ -1348,6 +1493,50 @@ if (!ONLY || ONLY === 'quick') await step('quick match: two players get matched,
   const winnerName = hostIsHost ? 'TESTHOST' : 'TESTGUEST';
   const entry = board.find((e) => e.name === winnerName);
   assert.ok(entry && entry.wins >= 1, `winner on the board (${board.map((e) => e.name).join(',')})`);
+  assert.deepEqual(host.errors, [], 'no host errors');
+  assert.deepEqual(guest.errors, [], 'no guest errors');
+  await host.ctx.close();
+  await guest.ctx.close();
+  } finally { await hb.close(); await gb.close(); }
+});
+
+if (!ONLY || ONLY === 'coop') await step('online 2v2 co-op: host and guest play on the same team vs the computer', async () => {
+  const hb = await launchBrowser();
+  const gb = await launchBrowser();
+  try {
+  const host = await newGamePage(hb, ONLINE_URL + FAST, { settle: 900 });
+  const guest = await newGamePage(gb, ONLINE_URL + FAST, { settle: 600 });
+  await host.page.click('[data-action="online"]');
+  await host.page.waitForTimeout(400);
+  await host.page.click('#btn-create-room');
+  await host.page.waitForFunction(() => { const el = document.getElementById('room-code'); return el && el.textContent.length === 4; }, null, { timeout: 10000 });
+  const code = await host.page.locator('#room-code').textContent();
+  await guest.page.goto(`${ONLINE_URL}/?room=${code}&fast=1`, { waitUntil: 'load' });
+  await guest.page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  await guest.page.waitForTimeout(600);
+  assert.equal(await guest.page.locator('#join-code').inputValue(), code, 'code filled from link');
+  await guest.page.click('#btn-join-room');
+  await guest.page.waitForFunction(() => !!document.getElementById('guest-picks'), null, { timeout: 15000 });
+  await host.page.waitForFunction(() => document.getElementById('btn-online-start') && !document.getElementById('btn-online-start').disabled, null, { timeout: 15000 });
+  await host.page.click('#online-mode .pill[data-mode="coop"]');
+  await host.page.waitForTimeout(500);
+  await host.page.click('#btn-online-start');
+  await host.page.waitForFunction(() => window.__fcw.app.state === 'match' && window.__fcw.app.matchMode === 'online', null, { timeout: 10000 });
+  await guest.page.waitForFunction(() => window.__fcw.app.state === 'match' && window.__fcw.app.matchMode === 'online', null, { timeout: 10000 });
+  assert.equal(await host.page.evaluate(() => window.__fcw.app.onlineConfig.coop), true, 'host is in co-op');
+  assert.equal(await guest.page.evaluate(() => window.__fcw.app.onlineConfig.coop), true, 'guest is in co-op');
+  assert.equal(await guest.page.evaluate(() => window.__fcw.app.localTeam), 0, 'guest plays for team 0');
+  assert.ok((await host.page.locator('#hud-mode-text').textContent()).includes('CO-OP'), 'hud shows co-op');
+  await host.page.evaluate(() => window.__fcw.simulate(2.6));
+  await host.page.waitForTimeout(400);
+  const before = await host.page.evaluate(() => { const m = window.__fcw.match; return { partner: m.partnerIdx, x: m.teams[0].players[m.partnerIdx].x, z: m.teams[0].players[m.partnerIdx].z }; });
+  await guest.page.keyboard.down('KeyD');
+  await guest.page.waitForTimeout(900);
+  await guest.page.keyboard.up('KeyD');
+  await host.page.waitForTimeout(600);
+  const after = await host.page.evaluate(() => { const m = window.__fcw.match; return { partner: m.partnerIdx, x: m.teams[0].players[m.partnerIdx].x, z: m.teams[0].players[m.partnerIdx].z }; });
+  assert.ok(Math.hypot(after.x - before.x, after.z - before.z) > 0.3, 'guest input moves the partner player');
+  await guest.page.waitForFunction(() => window.__fcw.match.partnerIdx >= 1, null, { timeout: 8000 });
   assert.deepEqual(host.errors, [], 'no host errors');
   assert.deepEqual(guest.errors, [], 'no guest errors');
   await host.ctx.close();

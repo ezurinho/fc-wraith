@@ -749,6 +749,7 @@ export function buildStadium(scene, renderer) {
   let jumboTimer = 0;
   let lastScore = '';
   let excitement = 0;
+  let goalPulse = 0;
 
   return {
     root,
@@ -766,10 +767,16 @@ export function buildStadium(scene, renderer) {
     ripple(side) {
       const g = goals.find((x) => x.side === side);
       if (g) g.ripple = 0;
+      goalPulse = 1;
     },
     update(dt, t) {
       boardTexLong.offset.x = (boardTexLong.offset.x - dt * 0.045) % 1;
       boardTexEnd.offset.x = (boardTexEnd.offset.x - dt * 0.045) % 1;
+      if (goalPulse > 0) {
+        goalPulse = Math.max(0, goalPulse - dt * 1.3);
+        const glow = 1.5 + goalPulse * 2.6;
+        for (const m of boardMats) m.emissiveIntensity = glow;
+      }
       crowdUniforms.uTime.value = t;
       crowdUniforms.uJump.value += (excitement - crowdUniforms.uJump.value) * Math.min(1, dt * 3);
       for (const f of flags) f.flag.rotation.y = Math.sin(t * 3.2 + f.phase) * 0.45;

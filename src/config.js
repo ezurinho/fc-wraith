@@ -1,6 +1,6 @@
 // WRAITH FC - game settings and data. All words are simple English.
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 export const GAME_NAME = 'WRAITH FC';
 
 export const PITCH = {
@@ -198,9 +198,82 @@ export const CLUBS = [
     rating: { att: 81, mid: 82, def: 87 },
     players: ['Milo Park', 'Otis Old', 'Jude Stone', 'Rory Arch', 'Finn Gate'],
   },
+  {
+    id: 'titan',
+    league: 'elite',
+    name: 'Titan FC',
+    short: 'TITAN',
+    city: 'Steelworks',
+    crest: 'titan',
+    pattern: 'stripes',
+    colors: { primary: '#b91c1c', secondary: '#111827', shorts: '#111827', socks: '#b91c1c', accent: '#fbbf24', gk: '#22d3ee', gk2: '#04222b' },
+    rating: { att: 89, mid: 87, def: 86 },
+    players: ['Axel Forge', 'Rex Iron', 'Duke Steel', 'Vik Anvil', 'Bo Hammer'],
+  },
+  {
+    id: 'phoenix',
+    league: 'elite',
+    name: 'Phoenix Rise',
+    short: 'PHOENIX',
+    city: 'Ashford',
+    crest: 'phoenix',
+    pattern: 'sash',
+    colors: { primary: '#f97316', secondary: '#1c1917', shorts: '#1c1917', socks: '#f97316', accent: '#fde68a', gk: '#a78bfa', gk2: '#1b1033' },
+    rating: { att: 90, mid: 86, def: 84 },
+    players: ['Ash Blaze', 'Rory Ember', 'Kai Cinder', 'Nils Pyre', 'Ivo Flame'],
+  },
+  {
+    id: 'onyx',
+    league: 'elite',
+    name: 'Onyx Athletic',
+    short: 'ONYX',
+    city: 'Blackgate',
+    crest: 'onyx',
+    pattern: 'halves',
+    colors: { primary: '#1f2937', secondary: '#e5e7eb', shorts: '#e5e7eb', socks: '#1f2937', accent: '#a78bfa', gk: '#f472b6', gk2: '#2b0a1a' },
+    rating: { att: 86, mid: 88, def: 89 },
+    players: ['Dax Slate', 'Cole Shade', 'Finn Dusk', 'Otis Coal', 'Milo Vex'],
+  },
+  {
+    id: 'lumen',
+    league: 'elite',
+    name: 'Lumen City',
+    short: 'LUMEN',
+    city: 'Brightwater',
+    crest: 'lumen',
+    pattern: 'hoops',
+    colors: { primary: '#facc15', secondary: '#1e3a8a', shorts: '#1e3a8a', socks: '#facc15', accent: '#ffffff', gk: '#34d399', gk2: '#04231a' },
+    rating: { att: 88, mid: 89, def: 85 },
+    players: ['Leo Beam', 'Ari Glow', 'Sami Ray', 'Noel Halo', 'Theo Spark'],
+  },
+  {
+    id: 'vortex',
+    league: 'elite',
+    name: 'Vortex United',
+    short: 'VORTEX',
+    city: 'Stormwatch',
+    crest: 'vortex',
+    pattern: 'solid',
+    colors: { primary: '#06b6d4', secondary: '#1e1b4b', shorts: '#1e1b4b', socks: '#06b6d4', accent: '#f0abfc', gk: '#fbbf24', gk2: '#2b1c00' },
+    rating: { att: 87, mid: 87, def: 87 },
+    players: ['Kai Swirl', 'Sven Coil', 'Bram Spire', 'Lars Gust', 'Tate Gale'],
+  },
+  {
+    id: 'kraken',
+    league: 'elite',
+    name: 'Kraken Bay',
+    short: 'KRAKEN',
+    city: 'Deepwater',
+    crest: 'kraken',
+    pattern: 'stripes',
+    colors: { primary: '#0f766e', secondary: '#f0fdfa', shorts: '#0f766e', socks: '#f0fdfa', accent: '#f43f5e', gk: '#fb923c', gk2: '#2a1204' },
+    rating: { att: 85, mid: 86, def: 90 },
+    players: ['Rook Deep', 'Finn Trench', 'Mack Reef', 'Jude Kelp', 'Otis Wave'],
+  },
 ];
 
 export const LEAGUES = [
+  { id: 'elite', name: 'ELITE LEAGUE', blurb: 'The best six clubs. Win it all.' },
   { id: 'night', name: 'NIGHT LEAGUE', blurb: 'The first six clubs. Fast and loud.' },
   { id: 'dawn', name: 'DAWN LEAGUE', blurb: 'Six new clubs. Same hunger.' },
 ];
@@ -271,6 +344,10 @@ export const COMMENTARY = {
   roulette: ['A full spin! The defender is dizzy!', 'Roulette! He turns and he is gone!', 'Spin move! What a turn!'],
   replay: ['Let us see that again.', 'Watch this from another angle.', 'Here is the replay.'],
   intro: ['Welcome to WRAITH FC. The night is loud and the pitch is fast.', 'WRAITH FC is back. Five a side, full speed.', 'Good evening from the Wraith Arena.'],
+  miss: ['Wide! He will want that one back.', 'Off target. The crowd groans.', 'Just past the post!'],
+  throwOut: ['The keeper rolls it out quickly.', 'Fast throw from the keeper.', 'The keeper starts the attack.'],
+  champions: ['The Champions Cup! The best clubs in the land.', 'Champions Cup night. The whole world is watching.', 'This is what every club dreams of.'],
+  world: ['The World Cup! Nations collide on the pitch.', 'World Cup football. Pride on the line.', 'The whole world stops for this one.'],
 };
 
 export const TEAM_NAMES = ['HOME', 'AWAY'];

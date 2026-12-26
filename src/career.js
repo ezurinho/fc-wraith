@@ -9,7 +9,9 @@ export function emptyStats() {
     penaltyWins: 0, freekickGoals: 0, freekickShots: 0,
     onlineWins: 0, onlineMatches: 0, onlineCupWins: 0,
     transfers: 0, hatTricks: 0, streak: 0, bestStreak: 0,
-    utWins: 0, utMatches: 0, packs: 0,
+    utWins: 0, utMatches: 0, packs: 0, sbcs: 0,
+    worldMatches: 0, worldWins: 0, worldCups: 0,
+    championsMatches: 0, championsWins: 0, championsCups: 0,
     themes: {},
   };
 }
@@ -19,7 +21,7 @@ export function emptyCareer() {
     matches: 0, wins: 0, draws: 0, losses: 0,
     goalsFor: 0, goalsAgainst: 0, cleanSheets: 0,
     bestWin: 0, bestWinText: '',
-    cups: 0, cupRuns: 0, titles: 0,
+    cups: 0, cupRuns: 0, titles: 0, worldCups: 0, championsCups: 0,
     topScorer: { name: '', goals: 0 },
     scorers: {},
     clubs: {},
@@ -88,6 +90,10 @@ export function recordPack(career) {
   return withStats(career, (s) => { s.packs++; });
 }
 
+export function recordSbc(career) {
+  return withStats(career, (s) => { s.sbcs++; });
+}
+
 export function recordPenaltyWin(career) {
   return withStats(career, (s) => { s.penaltyWins++; });
 }
@@ -120,10 +126,12 @@ export function recordMatch(career, info) {
   c.goalsFor += gf;
   c.goalsAgainst += ga;
   if (ga === 0) c.cleanSheets++;
+  const club = info.clubObj || CLUBS[info.clubIdx];
+  const opp = info.oppObj || CLUBS[info.oppIdx];
   const margin = gf - ga;
   if (margin > c.bestWin) {
     c.bestWin = margin;
-    c.bestWinText = `${CLUBS[info.clubIdx].short} ${gf}-${ga} ${CLUBS[info.oppIdx].short}`;
+    c.bestWinText = `${club.short} ${gf}-${ga} ${opp.short}`;
   }
   let hat = false;
   for (const s of info.scorers || []) {
@@ -146,12 +154,22 @@ export function recordMatch(career, info) {
       if (info.cupOnline) st.onlineCupWins++;
     }
   }
+  if (info.mode === 'world') {
+    st.worldMatches++;
+    if (gf > ga) st.worldWins++;
+    if (info.cup === 'champion') { st.worldCups++; c.worldCups = (c.worldCups || 0) + 1; }
+  }
+  if (info.mode === 'champions') {
+    st.championsMatches++;
+    if (gf > ga) st.championsWins++;
+    if (info.cup === 'champion') { st.championsCups++; c.championsCups = (c.championsCups || 0) + 1; }
+  }
   const extra = info.extra || {};
   for (const k of ['skills', 'through', 'volleys', 'volleyGoals']) {
     if (extra[k]) st[k] += extra[k];
   }
   if (extra.theme) st.themes[extra.theme] = true;
-  const clubId = CLUBS[info.clubIdx].id;
+  const clubId = club.id;
   const cc = c.clubs[clubId] || { played: 0, wins: 0, draws: 0, losses: 0, gf: 0, ga: 0 };
   cc.played++;
   cc.gf += gf;
@@ -160,7 +178,7 @@ export function recordMatch(career, info) {
   else if (gf < ga) cc.losses++;
   else cc.draws++;
   c.clubs[clubId] = cc;
-  if (info.cup === 'champion') c.cups++;
+  if (info.cup === 'champion' && info.mode !== 'world' && info.mode !== 'champions') c.cups++;
   if (info.title) c.titles = (c.titles || 0) + 1;
   c.recent.unshift({ mode: info.mode, club: info.clubIdx, opp: info.oppIdx, gf, ga, cup: info.cup || null, at: info.at || 0 });
   if (c.recent.length > 8) c.recent.length = 8;

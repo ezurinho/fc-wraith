@@ -1,4 +1,4 @@
-// Ultimate Team: packs, cards, chemistry and coins. Pure logic; storage is passed in.
+// Ultimate Team: packs, cards, chemistry, styles, SBCs and coins. Pure logic; storage is passed in.
 import { CLUBS, ROLES } from './config.js';
 import { baseRating } from './squad.js';
 
@@ -8,14 +8,31 @@ export const PACKS = [
   { id: 'bronze', name: 'BRONZE PACK', price: 100, count: 3, min: 60, max: 73, blurb: '3 bronze cards. Cheap and quick.' },
   { id: 'silver', name: 'SILVER PACK', price: 250, count: 3, min: 68, max: 81, blurb: '3 silver cards. A good step up.' },
   { id: 'gold', name: 'GOLD PACK', price: 600, count: 3, min: 78, max: 94, blurb: '3 gold cards. Stars are inside.' },
+  { id: 'rare', name: 'RARE GOLD PACK', price: 1200, count: 4, min: 82, max: 94, blurb: '4 rare gold cards. One is 85 or more.' },
+  { id: 'icon', name: 'ICON PACK', price: 2500, count: 3, min: 88, max: 96, blurb: '3 legend cards. They link with everyone.' },
 ];
 
-export const SELL_PRICE = { bronze: 15, silver: 40, gold: 120 };
+export const SELL_PRICE = { bronze: 15, silver: 40, gold: 120, icon: 400 };
+
+export const CHEM_STYLES = [
+  { id: 'balanced', label: 'BALANCED', blurb: 'No extra bonus. A safe pick.' },
+  { id: 'attack', label: 'ATTACK', blurb: 'Shots and passes get a small boost.' },
+  { id: 'defense', label: 'DEFENSE', blurb: 'Tackles and saves get a small boost.' },
+  { id: 'speed', label: 'SPEED', blurb: 'Sprint speed gets a small boost.' },
+];
 
 const FIRST = ['Ace', 'Milo', 'Kai', 'Rory', 'Jude', 'Eli', 'Finn', 'Cole', 'Otis', 'Dax', 'Nils', 'Ivo', 'Theo', 'Hugo', 'Remy', 'Tate', 'Sven', 'Bram', 'Lars', 'Noel', 'Ari', 'Sami', 'Leo', 'Mack', 'Zed', 'Juno', 'Rook', 'Nox'];
 const LAST = ['Vale', 'Mercer', 'Hale', 'Pike', 'Vanta', 'Crane', 'Rowen', 'Bell', 'Shore', 'Marlow', 'Frost', 'Alder', 'Kole', 'Vint', 'Berg', 'Sol', 'Luz', 'Rey', 'Mar', 'Cielo', 'Clair', 'Rue', 'Lune', 'Vin', 'Fleur', 'Moss', 'Ash', 'Glen', 'Fern', 'Thorn', 'Stone', 'Redd', 'Forge', 'Iron', 'Flint', 'Reef', 'Tide', 'Cove', 'Blue', 'Wave', 'Hill', 'Gold', 'Sun', 'Crest', 'Dawn', 'Gale', 'Bolt', 'Cloud', 'Rain', 'Thunder', 'Park', 'Old', 'Arch', 'Gate'];
 
-export function tierOf(rating) {
+// Legend cards. They have no club and they link with every neighbour.
+const ICON_NAMES = [
+  ['Zico Vane', 'FWD', 96], ['Rui Storm', 'MID', 95], ['Nero King', 'DEF', 94], ['Tito Wall', 'GK', 93],
+  ['Pele Dawn', 'FWD', 95], ['Marco Wave', 'MID', 94], ['Aldo Rock', 'DEF', 93], ['Gino Glove', 'GK', 92],
+  ['Luca Fire', 'FWD', 94], ['Sandro Pass', 'MID', 93], ['Bruno Steel', 'DEF', 92], ['Dino Safe', 'GK', 91],
+];
+
+export function tierOf(rating, icon = false) {
+  if (icon) return 'icon';
   return rating >= 80 ? 'gold' : rating >= 70 ? 'silver' : 'bronze';
 }
 
@@ -32,7 +49,7 @@ function statsFor(role, rating) {
 
 let CARD_CACHE = null;
 
-// All cards in the game: 5 stars and 5 squad players for every club.
+// All cards in the game: 5 stars and 5 squad players for every club, plus 12 icons.
 export function allCards() {
   if (CARD_CACHE) return CARD_CACHE;
   const out = [];
@@ -51,6 +68,9 @@ export function allCards() {
       out.push({ id: `${ci}-r${pi}`, name, role, club: ci, nation: club.city, rating, tier: tierOf(rating), ...statsFor(role, rating) });
     }
   });
+  ICON_NAMES.forEach(([name, role, rating], i) => {
+    out.push({ id: `icon-${i}`, name, role, club: -1, nation: 'LEGEND', rating, tier: 'icon', icon: true, ...statsFor(role, rating) });
+  });
   CARD_CACHE = out;
   return out;
 }
@@ -59,9 +79,13 @@ export function getCard(id) {
   return allCards().find((c) => c.id === id) || null;
 }
 
+export function cardClub(c) {
+  return c && c.club >= 0 ? CLUBS[c.club] : null;
+}
+
 export function newUltimate() {
   const starter = [0, 1, 2, 3, 4].map((pi) => `0-${pi}`);
-  return { coins: 500, cards: starter.slice(), squad: starter.slice(), packs: 0, wins: 0, matches: 0, best: 0 };
+  return { coins: 500, cards: starter.slice(), squad: starter.slice(), packs: 0, wins: 0, matches: 0, best: 0, chemStyle: 'balanced', sbcs: 0 };
 }
 
 export function loadUltimate(storage) {
@@ -81,6 +105,8 @@ export function loadUltimate(storage) {
       wins: Number.isFinite(data.wins) ? data.wins : 0,
       matches: Number.isFinite(data.matches) ? data.matches : 0,
       best: Number.isFinite(data.best) ? data.best : 0,
+      chemStyle: CHEM_STYLES.some((s) => s.id === data.chemStyle) ? data.chemStyle : 'balanced',
+      sbcs: Number.isFinite(data.sbcs) ? data.sbcs : 0,
     };
     for (let i = 0; i < 5; i++) {
       const c = getCard(st.squad[i]);
@@ -102,7 +128,10 @@ export function packById(id) {
 }
 
 function drawCards(pack, rng) {
-  const pool = allCards().filter((c) => c.rating >= pack.min && c.rating <= pack.max);
+  const all = allCards();
+  const pool = pack.id === 'icon'
+    ? all.filter((c) => c.icon)
+    : all.filter((c) => !c.icon && c.rating >= pack.min && c.rating <= pack.max);
   const picked = [];
   const used = new Set();
   let guard = 0;
@@ -111,6 +140,14 @@ function drawCards(pack, rng) {
     if (!c || used.has(c.id)) continue;
     used.add(c.id);
     picked.push(c);
+  }
+  if (pack.id === 'rare' && picked.length && !picked.some((c) => c.rating >= 85)) {
+    const stars = pool.filter((c) => c.rating >= 85 && !used.has(c.id));
+    if (stars.length) {
+      let low = 0;
+      for (let i = 1; i < picked.length; i++) if (picked[i].rating < picked[low].rating) low = i;
+      picked[low] = stars[Math.floor(rng() * stars.length)];
+    }
   }
   return picked;
 }
@@ -175,6 +212,7 @@ export function teamRating(state) {
 }
 
 // Links between neighbours in the squad: same club is strong, same league and same city help.
+// Icons link with every neighbour.
 export function chemistry(state) {
   const cards = squadCards(state);
   let total = 0;
@@ -182,19 +220,100 @@ export function chemistry(state) {
     const a = cards[i], b = cards[i + 1];
     if (!a || !b) continue;
     let link = 0;
-    if (a.club === b.club) link += 3;
-    if (CLUBS[a.club].league === CLUBS[b.club].league) link += 1;
-    if (a.nation === b.nation) link += 1;
+    if (a.icon || b.icon) link += 2;
+    if (a.club >= 0 && b.club >= 0) {
+      if (a.club === b.club) link += 3;
+      if (CLUBS[a.club].league === CLUBS[b.club].league) link += 1;
+      if (a.nation === b.nation) link += 1;
+    }
     total += Math.min(4, link);
   }
   return Math.round((total / 16) * 100);
+}
+
+export function setChemStyle(state, styleId) {
+  if (!CHEM_STYLES.some((s) => s.id === styleId)) return null;
+  return { ...state, chemStyle: styleId };
 }
 
 // Small speed and accuracy boost for Ultimate Team matches.
 export function utBoost(state) {
   const rating = teamRating(state);
   const chem = chemistry(state);
-  return Math.max(-0.04, Math.min(0.08, (rating - 78) * 0.004 + (chem / 100) * 0.03));
+  const style = state.chemStyle && state.chemStyle !== 'balanced' ? (chem >= 50 ? 0.02 : 0.01) : 0;
+  return Math.max(-0.04, Math.min(0.1, (rating - 78) * 0.004 + (chem / 100) * 0.03 + style));
+}
+
+// ---------- Squad Building Challenges ----------
+export const SBCS = [
+  {
+    id: 'wraith', name: 'WRAITH XI', blurb: 'Put 5 Wraith FC cards in your squad.',
+    reward: { coins: 400, pack: 'gold' },
+    check: (state) => {
+      const cards = squadCards(state);
+      const n = cards.filter((c) => c && c.club === 0).length;
+      return { ok: n === 5, text: `${n}/5 Wraith FC cards` };
+    },
+  },
+  {
+    id: 'league', name: 'LEAGUE MIX', blurb: 'Put 5 cards from 3 or more clubs in your squad.',
+    reward: { coins: 600, pack: 'silver' },
+    check: (state) => {
+      const cards = squadCards(state).filter(Boolean);
+      const clubs = new Set(cards.map((c) => c.club));
+      return { ok: cards.length === 5 && clubs.size >= 3, text: `${clubs.size}/3 clubs` };
+    },
+  },
+  {
+    id: 'gold', name: 'GOLD SQUAD', blurb: 'Put 5 gold cards in your squad.',
+    reward: { coins: 1500, pack: 'rare' },
+    check: (state) => {
+      const cards = squadCards(state);
+      const n = cards.filter((c) => c && c.tier === 'gold').length;
+      return { ok: n === 5, text: `${n}/5 gold cards` };
+    },
+  },
+  {
+    id: 'chem', name: 'DREAM TEAM', blurb: 'Build a full squad with 80 chemistry or more.',
+    reward: { coins: 2500, pack: 'icon' },
+    check: (state) => {
+      const cards = squadCards(state);
+      const chem = chemistry(state);
+      return { ok: cards.every(Boolean) && chem >= 80, text: `Chemistry ${chem}/80` };
+    },
+  },
+];
+
+export function sbcById(id) {
+  return SBCS.find((s) => s.id === id) || null;
+}
+
+export function sbcProgress(state, sbc) {
+  return sbc.check(state);
+}
+
+// Submit the squad for a challenge. The 5 squad cards are used up. You get coins and a pack.
+export function completeSbc(state, id, rng = Math.random) {
+  const sbc = sbcById(id);
+  if (!sbc) return null;
+  const prog = sbc.check(state);
+  if (!prog.ok) return null;
+  const used = new Set((state.squad || []).filter(Boolean));
+  if (used.size < 5) return null;
+  const pack = packById(sbc.reward.pack);
+  const drawn = pack ? drawCards(pack, rng) : [];
+  const owned = new Set(state.cards.filter((cid) => !used.has(cid)));
+  const fresh = drawn.map((c) => !owned.has(c.id));
+  for (const c of drawn) owned.add(c.id);
+  let next = {
+    ...state,
+    coins: state.coins + sbc.reward.coins,
+    cards: Array.from(owned),
+    squad: [null, null, null, null, null],
+    sbcs: (state.sbcs || 0) + 1,
+  };
+  next = autoFill(next);
+  return { state: next, cards: drawn, fresh, coins: sbc.reward.coins, pack: sbc.reward.pack };
 }
 
 // Coins for one finished match.

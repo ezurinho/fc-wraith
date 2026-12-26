@@ -7,9 +7,14 @@ export const SEASON_KEY = 'fcw_season_v1';
 export const SEASON_ROUNDS = 5;
 
 export const DIVISIONS = [
-  { id: 'night', name: 'NIGHT LEAGUE', tier: 1, blurb: 'The top league. Finish last and you go down.' },
-  { id: 'dawn', name: 'DAWN LEAGUE', tier: 2, blurb: 'The second league. Win it and you go up.' },
+  { id: 'elite', name: 'ELITE LEAGUE', tier: 1, blurb: 'The best league. Finish last and you go down.' },
+  { id: 'night', name: 'NIGHT LEAGUE', tier: 2, blurb: 'The second league. Win it and you go up.' },
+  { id: 'dawn', name: 'DAWN LEAGUE', tier: 3, blurb: 'The third league. Win it and you go up.' },
 ];
+
+export const CHAMPIONS_ROUNDS = ['QF', 'SF', 'F'];
+export const CHAMPIONS_ROUND_NAMES = { QF: 'QUARTER FINAL', SF: 'SEMI FINAL', F: 'FINAL' };
+export const CHAMPIONS_ROUND_SHORT = { QF: 'QF', SF: 'SF', F: 'FINAL' };
 
 export const TRAINING = [
   { id: 'attack', label: 'ATTACK', blurb: 'Shooters and midfielders grow faster this round.' },
@@ -71,7 +76,7 @@ export function makeObjectives(division, clubIdx) {
   const r = CLUBS[clubIdx].rating;
   const power = (r.att + r.mid + r.def) / 3;
   const strong = power >= 84.5;
-  const posTarget = division === 'night' ? (strong ? 3 : 4) : (strong ? 1 : 2);
+  const posTarget = division === 'elite' ? (strong ? 2 : 3) : division === 'night' ? (strong ? 2 : 3) : (strong ? 1 : 2);
   return [
     { id: 'pos', text: `Finish in the top ${posTarget}`, type: 'position', target: posTarget, reward: 45 },
     { id: 'wins', text: 'Win 3 league matches', type: 'wins', target: 3, reward: 30 },
@@ -210,12 +215,17 @@ export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) 
     if (pos === 0) {
       outcome = 'champion';
       if (season.division === 'dawn') nextDivision = 'night';
+      else if (season.division === 'night') nextDivision = 'elite';
+    } else if (season.division === 'elite' && pos === sorted.length - 1) {
+      outcome = 'relegated';
+      nextDivision = 'night';
     } else if (season.division === 'night' && pos === sorted.length - 1) {
       outcome = 'relegated';
       nextDivision = 'dawn';
     }
     next.outcome = outcome;
     next.nextDivision = nextDivision;
+    next.championsQualified = (season.division === 'elite' && pos <= 1) || (season.division === 'night' && pos === 0);
     next.titles = (season.titles || 0) + (outcome === 'champion' ? 1 : 0);
     const prog = objectiveProgress({ ...next, done: true, position: pos });
     const doneCount = prog.filter((o) => o.done).length;
@@ -257,6 +267,7 @@ export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) 
       topScorer: boot ? { name: boot.name, goals: boot.goals } : null,
       objectives: doneCount, objectivesTotal: prog.length,
       budget: next.budget, reputation: next.reputation,
+      champions: season.championsWon || 0,
     });
     next.market = makeMarket(next.squad, rng);
     next.offers = makeOffers(next.squad, rng, 1 + (rng() < 0.4 ? 1 : 0));
@@ -266,7 +277,7 @@ export function finishSeasonRound(season, gf, ga, rng = Math.random, opts = {}) 
 }
 
 export function startNextSeason(season, rng = Math.random) {
-  return newSeason(season.club, season.nextDivision || season.division, rng, {
+  const next = newSeason(season.club, season.nextDivision || season.division, rng, {
     seasonNo: (season.seasonNo || 1) + 1,
     titles: season.titles || 0,
     history: season.history || [],
@@ -275,6 +286,99 @@ export function startNextSeason(season, rng = Math.random) {
     transfers: season.transfers || [],
     reputation: season.reputation ?? 40,
   });
+  next.championsWon = season.championsWon || 0;
+  next.championsQualified = !!season.championsQualified;
+  if (season.championsQualified) next.champions = makeChampions(next.club, rng);
+  return next;
+}
+
+// ---------- Champions Cup ----------
+// The best clubs from every league meet in a knockout cup during the season.
+export function makeChampions(clubIdx, rng = Math.random) {
+  const others = CLUBS.map((_, i) => i).filter((i) => i !== clubIdx).sort((a, b) => strength(b) - strength(a));
+  const pool = others.slice(0, 7);
+  return {
+    club: clubIdx,
+    round: 0,
+    winners: [clubIdx, ...shuffle(pool, rng)],
+    alive: true,
+    champion: false,
+    history: [],
+  };
+}
+
+export function championsRoundName(ch) { return CHAMPIONS_ROUND_NAMES[CHAMPIONS_ROUNDS[ch.round]] || 'FINAL'; }
+export function championsRoundShort(ch) { return CHAMPIONS_ROUND_SHORT[CHAMPIONS_ROUNDS[ch.round]] || 'FINAL'; }
+export function championsOpponent(ch) { return ch.winners[1]; }
+export function championsIsFinal(ch) { return ch.round === CHAMPIONS_ROUNDS.length - 1; }
+
+function clubAiWinner(a, b, rng) {
+  const [sa, sb] = aiScore(a, b, rng);
+  if (sa > sb) return a;
+  if (sb > sa) return b;
+  const ra = CLUBS[a].rating, rb = CLUBS[b].rating;
+  const pa = 0.5 + ((ra.att + ra.mid + ra.def) - (rb.att + rb.mid + rb.def)) / 660;
+  return rng() < Math.max(0.3, Math.min(0.7, pa)) ? a : b;
+}
+
+// Play the player's Champions Cup match. Returns { season, outcome, pens, opponent, roundName, reward }.
+export function finishChampionsRound(season, gf, ga, rng = Math.random) {
+  const ch = season.champions;
+  if (!season || !ch || !ch.alive || ch.champion) return null;
+  const opp = ch.winners[1];
+  const rn = championsRoundName(ch);
+  const next = { ...season, champions: { ...ch, winners: ch.winners.slice(), history: ch.history.slice() } };
+  const c = next.champions;
+  let outcome;
+  let playerWon;
+  let pens = false;
+  if (gf > ga) { playerWon = true; outcome = 'win'; }
+  else if (gf < ga) { playerWon = false; outcome = 'lose'; }
+  else {
+    pens = true;
+    const ra = CLUBS[ch.club].rating, rb = CLUBS[opp].rating;
+    const pa = 0.5 + ((ra.att + ra.mid + ra.def) - (rb.att + rb.mid + rb.def)) / 660;
+    playerWon = rng() < Math.max(0.3, Math.min(0.7, pa));
+    outcome = playerWon ? 'pens-win' : 'pens-lose';
+  }
+  c.history.push({ round: rn, opp, gf, ga, pens, won: playerWon });
+  let reward = 0;
+  if (!playerWon) {
+    c.alive = false;
+    return { season: next, outcome, pens, opponent: opp, roundName: rn, reward };
+  }
+  if (championsIsFinal(ch)) {
+    c.champion = true;
+    c.alive = true;
+    reward = 120;
+    next.budget = (season.budget ?? 0) + reward;
+    next.reputation = Math.min(100, (season.reputation ?? 40) + 15);
+    next.championsWon = (season.championsWon || 0) + 1;
+    return { season: next, outcome: 'champion', pens, opponent: opp, roundName: rn, reward };
+  }
+  const rest = [];
+  for (let i = 2; i < ch.winners.length; i += 2) rest.push(clubAiWinner(ch.winners[i], ch.winners[i + 1], rng));
+  c.winners = [ch.club, ...rest];
+  c.round = ch.round + 1;
+  reward = 30;
+  next.budget = (season.budget ?? 0) + reward;
+  return { season: next, outcome, pens, opponent: opp, roundName: rn, reward };
+}
+
+export function championsPath(ch) {
+  const rows = [];
+  for (let r = 0; r < CHAMPIONS_ROUNDS.length; r++) {
+    const name = CHAMPIONS_ROUND_NAMES[CHAMPIONS_ROUNDS[r]];
+    const done = ch.history[r];
+    if (done) {
+      rows.push({ round: name, short: CHAMPIONS_ROUND_SHORT[CHAMPIONS_ROUNDS[r]], opp: done.opp, done: true, won: done.won, gf: done.gf, ga: done.ga, pens: done.pens, next: false });
+    } else if (ch.alive && r === ch.round) {
+      rows.push({ round: name, short: CHAMPIONS_ROUND_SHORT[CHAMPIONS_ROUNDS[r]], opp: ch.winners[1], done: false, won: false, gf: 0, ga: 0, pens: false, next: true });
+    } else {
+      rows.push({ round: name, short: CHAMPIONS_ROUND_SHORT[CHAMPIONS_ROUNDS[r]], opp: -1, done: false, won: false, gf: 0, ga: 0, pens: false, next: false });
+    }
+  }
+  return rows;
 }
 
 // Sign a player from the transfer market. Returns the new season or null.
@@ -422,6 +526,9 @@ export function loadSeason(storage) {
     if (s.reputation === undefined) s.reputation = 40;
     if (!s.finances) s.finances = { income: 0, wages: 0, lastNet: 0 };
     if (s.awards === undefined) s.awards = null;
+    if (s.champions === undefined) s.champions = null;
+    if (s.championsQualified === undefined) s.championsQualified = false;
+    if (s.championsWon === undefined) s.championsWon = 0;
     return s;
   } catch (e) {
     return null;

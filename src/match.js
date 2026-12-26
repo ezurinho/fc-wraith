@@ -32,12 +32,15 @@ export class Match {
     this.fk = null;
     this.humanTeams = opts.humanTeams || [true, false];
     this.teamBoost = opts.teamBoost || [0, 0];
+    this.clubs = opts.clubs || null;
+    this.coop = !!opts.coop;
+    this.partnerIdx = 4;
     this.rng = opts.rng || Math.random;
     this.ball = createBall();
     this.events = [];
     this.goalLog = [];
     this.teams = [0, 1].map((i) => {
-      const club = CLUBS[i === 0 ? this.homeIdx : this.awayIdx];
+      const club = this.clubs ? this.clubs[i] : CLUBS[i === 0 ? this.homeIdx : this.awayIdx];
       const human = !!this.humanTeams[i];
       const boost = this.teamBoost[i] || 0;
       const speedMul = human ? 1 + boost : this.diff.speed;
@@ -197,6 +200,7 @@ export class Match {
 
     for (const team of this.teams) {
       if (team.human) this.controlTeam(team, inputs[team.index] || null, dt);
+      if (this.coop && team.index === 0 && inputs[1]) this.controlTeam(team, inputs[1], dt, true);
     }
     for (const team of this.teams) this.aiTeam(team, dt);
     for (const team of this.teams) {
@@ -238,12 +242,19 @@ export class Match {
         p.stateTime += dt;
         if (p.state === 'stunned' && p.stateTime > 0.45) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'slide' && p.stateTime > 0.62) { p.state = 'idle'; p.stateTime = 0; }
-        if (p.state === 'kick' && p.stateTime > 0.34) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'kick' && p.stateTime > 0.34) {
+          if (p.missedShot) { p.state = 'frustrated'; p.stateTime = 0; p.missedShot = false; }
+          else { p.state = 'idle'; p.stateTime = 0; }
+        }
         if ((p.state === 'skill' || p.state === 'roulette') && p.stateTime > HUMAN.skillTime) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'volley' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'header' && p.stateTime > 0.42) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'dive' && p.stateTime > 0.75) { p.state = 'idle'; p.stateTime = 0; }
         if (p.state === 'charge' && !p.charging) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'tackle' && p.stateTime > 0.36) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'throw' && p.stateTime > 0.5) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'frustrated' && p.stateTime > 0.9) { p.state = 'idle'; p.stateTime = 0; }
+        if (p.state === 'appeal' && p.stateTime > 1.1) { p.state = 'idle'; p.stateTime = 0; }
       }
     }
   }
@@ -634,6 +645,7 @@ export class Match {
     taker.vx = taker.vz = taker.tvx = taker.tvz = 0;
     taker.yaw = fTeam.attackDir > 0 ? 0 : Math.PI; taker.targetYaw = taker.yaw;
     taker.state = 'idle'; taker.stateTime = 0;
+    if (taker !== victim) { victim.state = 'appeal'; victim.stateTime = 0; }
     this.freekick = { team: fouled, x, z, t: 1.15, taker };
     this.events.push({ type: 'foul', team: fouled, offender: offender.id });
     this.events.push({ type: 'commentary', text: pick(COMMENTARY.foul) });
@@ -697,11 +709,22 @@ export class Match {
   }
 
   // ---------- human control ----------
-  controlTeam(team, input, dt) {
+  controlTeam(team, input, dt, partner = false) {
     const b = this.ball;
     let ctrl = team.players[team.active];
-    // auto switch to the player nearest to the ball
-    if (this.carrier !== ctrl && team.switchLock <= 0) {
+    if (partner) {
+      // co-op: the guest controls the nearest team mate to the ball
+      let best = null, bd = 1e9;
+      for (const p of team.players) {
+        if (p.idx === 0 || p.idx === team.active) continue;
+        const d = Math.hypot(p.x - b.x, p.z - b.z);
+        if (d < bd) { bd = d; best = p; }
+      }
+      if (!best) return;
+      ctrl = best;
+      this.partnerIdx = best.idx;
+    } else if (this.carrier !== ctrl && team.switchLock <= 0) {
+      // auto switch to the player nearest to the ball
       let best = null, bd = 1e9;
       for (const p of team.players) {
         if (p.idx === 0) continue;
@@ -714,15 +737,16 @@ export class Match {
       }
     }
     if (!input) { ctrl.tvx = 0; ctrl.tvz = 0; ctrl.sprint = false; return; }
+    if (ctrl.state === 'frustrated' || ctrl.state === 'appeal') { ctrl.state = 'idle'; ctrl.stateTime = 0; }
 
     let ix = input.moveX || 0, iy = input.moveY || 0;
     const mag = Math.hypot(ix, iy);
     if (mag > 1) { ix /= mag; iy /= mag; }
     const wx = iy, wz = ix; // screen up = +X (away from camera), screen right = +Z
     const hasBall = this.carrier === ctrl;
-    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'roulette' || ctrl.state === 'volley' || ctrl.state === 'header';
+    const busy = ctrl.state === 'slide' || ctrl.state === 'stunned' || ctrl.state === 'kick' || ctrl.state === 'skill' || ctrl.state === 'roulette' || ctrl.state === 'volley' || ctrl.state === 'header' || ctrl.state === 'tackle' || ctrl.state === 'throw';
 
-    if (input.switch && team.switchCd <= 0) {
+    if (input.switch && team.switchCd <= 0 && !partner) {
       team.switchCd = HUMAN.switchCooldown;
       team.switchLock = 1.1;
       this.switchPlayer(team);
@@ -937,6 +961,7 @@ export class Match {
     this.lastShotKind = 'shot';
     player.state = 'kick'; player.stateTime = 0; player.kickCd = 0.35;
     player.charging = false; player.charge = 0;
+    player.missedShot = Math.abs(aimX) > PITCH.goalW / 2 - 0.1;
     team.stats.shots++;
     if (Math.abs(aimX) < PITCH.goalW / 2 - 0.25) team.stats.onTarget++;
     this.events.push({ type: 'shot', player, power, team: team.index });
@@ -1150,7 +1175,7 @@ export class Match {
     for (const p of team.players) {
       if (p.idx === 0) { this.aiGK(p, team, dt); continue; }
       if (team.human && p.idx === team.active) continue;
-      if (p.state === 'slide' || p.state === 'stunned' || p.state === 'kick' || p.state === 'skill' || p.state === 'volley' || p.state === 'header') { p.tvx = 0; p.tvz = 0; continue; }
+      if (p.state === 'slide' || p.state === 'stunned' || p.state === 'kick' || p.state === 'skill' || p.state === 'volley' || p.state === 'header' || p.state === 'tackle' || p.state === 'throw') { p.tvx = 0; p.tvz = 0; continue; }
       if (this.carrier === p) { this.aiCarrier(p, team, dt); continue; }
       if (!this.carrier && p.kickCd <= 0 && b.y > 0.55 && b.y < 2.4 && Math.hypot(b.x - p.x, b.z - p.z) < 1.7 && p.z * team.attackDir > -6 && this.rng() < 2.2 * dt) {
         this.volley(p, team, { ai: true });
@@ -1277,6 +1302,7 @@ export class Match {
           // the feint left him behind
         } else if (Math.hypot(p.x - carrier.x, p.z - carrier.z) < 1.75 && p.tackleCd <= 0) {
           p.tackleCd = 0.75 + this.rng() * 0.5;
+          p.state = 'tackle'; p.stateTime = 0;
           if (this.rng() < this.diff.tackleRate) {
             this.winBall(p, team, 0.5);
             this.events.push({ type: 'tackle' });
@@ -1347,7 +1373,7 @@ export class Match {
       gk.targetYaw = Math.atan2(0 - gk.x, attackDir * 20 - gk.z);
       if (gk.gkHold <= 0) {
         const tgt = this.findPassTarget(gk, team, { dirX: 0, dirZ: 0 });
-        if (tgt) this.pass(gk, { ai: true, target: tgt });
+        if (tgt) { this.pass(gk, { ai: true, target: tgt }); gk.state = 'throw'; gk.stateTime = 0; }
         else {
           const fwd = team.players[4];
           b.vx = clamp((fwd.x - gk.x) * 0.5 + (this.rng() - 0.5) * 6, -10, 10);
@@ -1712,6 +1738,7 @@ export class Match {
       ball: [+b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2), +b.vx.toFixed(2), +b.vy.toFixed(2), +b.vz.toFixed(2), +b.spin.toFixed(2), b.inNet ? 1 : 0],
       players,
       active: [this.teams[0].active, this.teams[1].active],
+      partner: this.coop ? this.partnerIdx : -1,
       carrier: this.carrier ? this.carrier.id : -1,
       kickoffTeam: this.kickoffTeam,
       goalSide: this.goalSide,
@@ -1740,6 +1767,10 @@ export class Match {
       }
       t.active = s.active[t.index];
       Object.assign(t.stats, s.stats[t.index]);
+    }
+    if (this.coop && s.partner >= 0) {
+      this.partnerIdx = s.partner;
+      if (this.coopGuest) this.teams[0].active = s.partner;
     }
     this.carrier = s.carrier >= 0 ? this.teams[s.carrier >= 5 ? 1 : 0].players[s.carrier % 5] : null;
     this.kickoffTeam = s.kickoffTeam;

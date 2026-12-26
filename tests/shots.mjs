@@ -193,7 +193,7 @@ await page.waitForTimeout(900);
 await shot(page, out, '23-day.png');
 
 // 14. rain stadium + knee slide celebration (v1.3)
-await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.evaluate(() => { clearInterval(window.__tackleHold); window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
 await page.waitForTimeout(700);
 await page.click('[data-action="solo"]');
 await page.waitForTimeout(500);
@@ -419,6 +419,102 @@ await page.evaluate(() => window.__fcw.simulate(2.6));
 await page.waitForFunction(() => window.__fcw.replay && window.__fcw.replay.active === true, null, { timeout: 15000 });
 await page.waitForTimeout(1000);
 await shot(page, out, '39-replay.png');
+
+// 28. world cup (v1.7)
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(900);
+await page.click('[data-action="cup"]');
+await waitScreen('screen-cup');
+await page.waitForTimeout(500);
+await page.click('#cup-tabs [data-ctab="world"]');
+await page.waitForTimeout(600);
+await page.click('#world-grid .team-card[data-nation="2"]');
+await page.waitForTimeout(400);
+await shot(page, out, '41-world-cup.png');
+await page.click('#btn-world-start');
+await page.waitForTimeout(600);
+await shot(page, out, '42-world-run.png');
+await page.click('#btn-world-play');
+await page.waitForTimeout(900);
+await page.evaluate(() => window.__fcw.simulate(2.6));
+await page.waitForTimeout(600);
+await shot(page, out, '43-world-match.png');
+await page.evaluate(() => window.__fcw.app.quitToMenu());
+await page.waitForTimeout(900);
+
+// 29. ultimate team: rare pack, chemistry style and SBC (v1.7)
+await page.click('[data-action="ultimate"]');
+await waitScreen('screen-ultimate');
+await page.waitForTimeout(700);
+await page.evaluate(() => { const f = window.__fcw; f.app.ultimate = { ...f.app.ultimate, coins: 5000 }; f.utOpenPack('rare'); });
+await page.waitForTimeout(1500);
+await shot(page, out, '44-rare-pack.png');
+await page.click('#btn-ut-reveal-ok');
+await page.waitForTimeout(600);
+await page.click('#ut-styles [data-style="attack"]');
+await page.waitForTimeout(500);
+await page.click('[data-sbc="wraith"]');
+await page.waitForFunction(() => {
+  const el = document.getElementById('ut-reveal');
+  const t = el && el.querySelector('.ut-reveal-title');
+  return t && t.textContent.includes('COINS');
+}, null, { timeout: 8000 });
+await page.waitForTimeout(1500);
+await shot(page, out, '45-sbc.png');
+await page.click('#btn-ut-reveal-ok');
+await page.waitForTimeout(500);
+await page.click('#btn-ut-back');
+await page.waitForTimeout(700);
+
+// 30. elite league and champions cup (v1.7)
+await page.evaluate(() => window.__fcw.abandonSeason());
+await page.waitForTimeout(400);
+await page.click('[data-action="season"]');
+await waitScreen('screen-season');
+await page.waitForTimeout(500);
+await page.click('#season-league-tabs .pill[data-league="elite"]');
+await page.waitForTimeout(500);
+await shot(page, out, '46-elite-league.png');
+await page.click('#season-div-row .pill[data-div="elite"]');
+await page.waitForTimeout(300);
+await page.click('#btn-season-start');
+await page.waitForTimeout(600);
+await page.evaluate(() => {
+  const f = window.__fcw;
+  const s = f.season;
+  s.champions = { club: s.club, round: 0, winners: [s.club, 12, 13, 14, 15, 16, 17, 1], alive: true, champion: false, history: [] };
+  f.app.season = s;
+  f.app.openSeason();
+});
+await page.waitForTimeout(800);
+await shot(page, out, '47-champions.png');
+await page.click('#btn-season-back');
+await page.waitForTimeout(700);
+
+// 31. slide tackle pose (v1.7)
+await page.click('[data-action="solo"]');
+await page.waitForTimeout(500);
+await page.click('#btn-kickoff');
+await page.waitForTimeout(700);
+await page.evaluate(() => window.__fcw.simulate(2.6));
+await page.waitForTimeout(500);
+await page.evaluate(() => {
+  const f = window.__fcw;
+  const m = f.match;
+  const p = m.teams[0].players[4];
+  const d = m.teams[1].players[2];
+  p.x = 0; p.z = 0; p.yaw = 0; p.vx = 0; p.vz = 0; p.state = 'idle'; p.stateTime = 0;
+  m.teams[0].active = 4;
+  m.carrier = p; m.ball.x = 0; m.ball.z = 0.6; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  d.x = 0.9; d.z = 1.7; d.yaw = Math.PI; d.vx = 0; d.vz = 0; d.state = 'tackle'; d.stateTime = 0.16; window.__tackleHold = setInterval(() => { d.stateTime = 0.16; }, 5);
+  for (const o of m.teams[1].players) { if (o !== d) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; } }
+  for (const o of m.teams[0].players) { if (o !== p) { o.x = -18; o.z = 28; o.vx = 0; o.vz = 0; } }
+  f.photo([-4.6, 1.3, 3.5], [0.45, 0.5, 0.85]);
+});
+await page.waitForTimeout(700);
+await shot(page, out, '49-tackle.png');
+await page.evaluate(() => { window.__fcw.photo(null); window.__fcw.app.quitToMenu(); });
+await page.waitForTimeout(900);
 
 console.log('errors:', errors.length ? errors : 'none');
 await browser.close();

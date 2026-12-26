@@ -106,6 +106,18 @@ The game got a new name and a full upgrade: new models, new animations, more gra
 - Spin move: hold sprint and press skill to do a full roulette.
 - Aim marker for penalties and free kicks.
 
+## Stage 10 (v1.7) — The world stage
+
+The game got a third league, a Champions Cup, a World Cup, a deeper Ultimate Team and online co-op.
+
+- Elite League: six new top clubs (Titan, Phoenix, Onyx, Lumen, Vortex and Kraken) and a third division. 18 clubs in three leagues: Elite, Night and Dawn. The last club of the Elite League goes down and the Night League champion goes up.
+- Champions Cup: finish top two in the Elite League or win the Night League and you qualify for next season. Three knockout rounds against the best clubs: quarter final, semi final and final. Every win pays budget and the trophy adds reputation and a line in your history.
+- World Cup: pick one of 8 nations and play a knockout run: quarter final, semi final and final. A draw goes to penalties. Your run is saved in the browser.
+- Ultimate Team: two new packs (Rare Gold and Icon), 12 new Icon cards that link with every team mate, 192 cards in total, four chemistry styles (Balanced, Attack, Defense and Speed) and four SBC challenges that trade five cards for coins and a pack.
+- Online 2v2 co-op: the host switches a room to 2v2 CO-OP. Both players play on the same team against the computer. The guest controls the team mate nearest to the ball.
+- New animations: a lunge tackle pose, a keeper throw, a frustrated pose after a missed shot and an appeal to the ref after a foul.
+- More graphics: LED boards flash on every goal, sprinting players kick up dust, shorts show the number and socks have a stripe.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

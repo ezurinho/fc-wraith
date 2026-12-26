@@ -105,6 +105,96 @@ export function crestSvg(id) {
         <rect x="16" y="48" width="32" height="4" rx="1.5" fill="#141414"/>
         <circle cx="32" cy="20" r="2.2" fill="#f5f0e6"/>
       `, '#f5f0e6', '#b9b2a2', '#141414');
+    case 'titan':
+      return wrap(`
+        <path d="M22 48 V22 H42 V48" fill="none" stroke="#111827" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M16 22 H48" stroke="#111827" stroke-width="6" stroke-linecap="round"/>
+        <path d="M32 12 L36 18 L32 24 L28 18 Z" fill="#fbbf24"/>
+        <path d="M18 48 H46" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+      `, '#b91c1c', '#6d0f0f', '#111827');
+    case 'phoenix':
+      return wrap(`
+        <path d="M32 50 C22 44 16 34 18 22 C24 28 28 28 32 22 C36 28 40 28 46 22 C48 34 42 44 32 50 Z" fill="#1c1917"/>
+        <path d="M32 46 C26 41 23 34 24 27 C27 31 30 31 32 27 C34 31 37 31 40 27 C41 34 38 41 32 46 Z" fill="#fde68a"/>
+        <path d="M32 16 L34 22 L30 22 Z" fill="#f97316"/>
+      `, '#f97316', '#a84300', '#1c1917');
+    case 'onyx':
+      return wrap(`
+        <path d="M32 12 L48 32 L32 52 L16 32 Z" fill="#111827"/>
+        <path d="M32 12 L48 32 L32 32 Z" fill="#a78bfa"/>
+        <path d="M32 32 L48 32 L32 52 Z" fill="#6d28d9"/>
+        <path d="M32 20 L40 32 L32 44 L24 32 Z" fill="#e5e7eb"/>
+      `, '#1f2937', '#0b0f17', '#e5e7eb');
+    case 'lumen':
+      return wrap(`
+        <circle cx="32" cy="30" r="8" fill="#1e3a8a"/>
+        <g stroke="#1e3a8a" stroke-width="3" stroke-linecap="round">
+          <path d="M32 12 V18"/><path d="M32 42 V48"/><path d="M14 30 H20"/><path d="M44 30 H50"/>
+          <path d="M19 17 L23 21"/><path d="M41 39 L45 43"/><path d="M45 17 L41 21"/><path d="M23 39 L19 43"/>
+        </g>
+        <circle cx="32" cy="30" r="3.4" fill="#ffffff"/>
+      `, '#facc15', '#b58a00', '#1e3a8a');
+    case 'vortex':
+      return wrap(`
+        <path d="M32 32 C32 26 40 26 40 32 C40 40 26 42 22 32 C18 22 30 14 40 18 C48 22 50 34 44 42" fill="none" stroke="#1e1b4b" stroke-width="4.4" stroke-linecap="round"/>
+        <circle cx="32" cy="32" r="4" fill="#f0abfc"/>
+      `, '#06b6d4', '#075e6b', '#1e1b4b');
+    case 'kraken':
+      return wrap(`
+        <path d="M32 14 C24 14 18 20 18 28 C18 34 22 38 26 40 L26 48 H38 L38 40 C42 38 46 34 46 28 C46 20 40 14 32 14 Z" fill="#0f766e"/>
+        <circle cx="26.5" cy="28" r="3" fill="#f0fdfa"/><circle cx="37.5" cy="28" r="3" fill="#f0fdfa"/>
+        <path d="M14 46 Q18 42 22 46 M42 46 Q46 42 50 46" stroke="#f43f5e" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <path d="M28 38 Q32 42 36 38" stroke="#f43f5e" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      `, '#0f766e', '#064e46', '#f0fdfa');
+    case 'nat-aurelia':
+      return wrap(`
+        <path d="M32 12 L37 24 L50 24 L40 32 L44 46 L32 38 L20 46 L24 32 L14 24 L27 24 Z" fill="#1e3a8a"/>
+        <circle cx="32" cy="29" r="4" fill="#fbbf24"/>
+      `, '#fbbf24', '#c98f00', '#ffffff');
+    case 'nat-nordmark':
+      return wrap(`
+        <path d="M26 14 H38 V48 H26 Z" fill="#ffffff"/>
+        <path d="M14 26 H50 V36 H14 Z" fill="#ffffff"/>
+        <path d="M29 14 H35 V48 H29 Z" fill="#facc15"/>
+        <path d="M14 29 H50 V33 H14 Z" fill="#facc15"/>
+      `, '#2563eb', '#123a8a', '#ffffff');
+    case 'nat-valoria':
+      return wrap(`
+        <path d="M16 42 L14 24 L24 32 L32 18 L40 32 L50 24 L48 42 Z" fill="#111827"/>
+        <rect x="16" y="44" width="32" height="5" rx="1.5" fill="#111827"/>
+        <circle cx="32" cy="36" r="3" fill="#fbbf24"/>
+      `, '#dc2626', '#7f1010', '#111827');
+    case 'nat-kestrel':
+      return wrap(`
+        <path d="M14 34 L30 26 L26 18 L38 24 L50 16 L44 30 L50 42 L36 38 L28 48 L30 36 Z" fill="#1e3a8a"/>
+        <circle cx="36" cy="28" r="2.4" fill="#ffffff"/>
+      `, '#ffffff', '#c9c9c9', '#dc2626');
+    case 'nat-solara':
+      return wrap(`
+        <circle cx="32" cy="32" r="10" fill="#166534"/>
+        <g stroke="#166534" stroke-width="3.4" stroke-linecap="round">
+          <path d="M32 12 V18"/><path d="M32 46 V52"/><path d="M12 32 H18"/><path d="M46 32 H52"/>
+          <path d="M18 18 L22 22"/><path d="M42 42 L46 46"/><path d="M46 18 L42 22"/><path d="M22 42 L18 46"/>
+        </g>
+        <circle cx="32" cy="32" r="4.4" fill="#fde68a"/>
+      `, '#f97316', '#a84300', '#166534');
+    case 'nat-riven':
+      return wrap(`
+        <path d="M12 46 L24 22 L32 34 L40 16 L52 46 Z" fill="#111827"/>
+        <path d="M24 22 L28 29 L24 31 L20.5 29 Z" fill="#e5e7eb"/>
+        <path d="M40 16 L45 26 L40 28 L36 25 Z" fill="#e5e7eb"/>
+      `, '#7c3aed', '#3b1a8a', '#e5e7eb');
+    case 'nat-montara':
+      return wrap(`
+        <path d="M32 12 L44 26 L38 26 L48 40 L36 40 L36 50 H28 V40 H16 L26 26 H20 Z" fill="#111827"/>
+        <path d="M32 16 V46" stroke="#16a34a" stroke-width="2.4" stroke-linecap="round"/>
+      `, '#16a34a', '#0b5c2a', '#ffffff');
+    case 'nat-zephyr':
+      return wrap(`
+        <path d="M14 24 H40 C46 24 46 16 40 16" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M14 34 H48 C54 34 54 42 48 42" fill="none" stroke="#0f172a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M18 44 H34 C40 44 40 50 34 50" fill="none" stroke="#a5f3fc" stroke-width="3.4" stroke-linecap="round"/>
+      `, '#06b6d4', '#075e6b', '#0f172a');
     default:
       return wrap(`<circle cx="32" cy="32" r="12" fill="#fff"/>`, '#c8ff2e', '#7fae12', '#0b1220');
   }

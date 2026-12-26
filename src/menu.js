@@ -3,9 +3,10 @@ import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION } from './config.j
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
-import { DIVISIONS, sortTable, playerFixture, objectiveProgress, TRAINING } from './season.js';
+import { DIVISIONS, sortTable, playerFixture, objectiveProgress, TRAINING, championsPath, championsOpponent, championsRoundName, championsIsFinal } from './season.js';
 import { squadRating, playerValue } from './squad.js';
-import { PACKS, SELL_PRICE, squadCards, teamRating, chemistry, utBoost, ownedCards } from './ultimate.js';
+import { PACKS, SELL_PRICE, CHEM_STYLES, SBCS, sbcProgress, squadCards, teamRating, chemistry, utBoost, ownedCards } from './ultimate.js';
+import { NATIONS, worldPath, worldOpponent, worldRoundName, worldIsFinal } from './world.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,7 +37,7 @@ export function teamCard(club, idx, selected) {
   return `<button class="team-card ${selected ? 'sel' : ''}" data-team="${idx}" type="button">
     <div class="tc-top">
       <span class="tc-crest">${crestSvg(club.crest)}</span>
-      <span class="tc-meta"><span class="tc-name">${club.name}</span><span class="tc-city">${club.city} <em class="tc-league ${club.league}">${club.league === 'night' ? 'NIGHT' : 'DAWN'}</em></span></span>
+      <span class="tc-meta"><span class="tc-name">${club.name}</span><span class="tc-city">${club.city} <em class="tc-league ${club.league}">${club.league === 'elite' ? 'ELITE' : club.league === 'night' ? 'NIGHT' : 'DAWN'}</em></span></span>
     </div>
     <div class="tc-stats">${statRow('ATT', club.rating.att)}${statRow('MID', club.rating.mid)}${statRow('DEF', club.rating.def)}</div>
     <div class="tc-kit"><i style="background:${club.colors.primary}"></i><i style="background:${club.colors.secondary}"></i><i style="background:${club.colors.shorts}"></i></div>
@@ -445,13 +446,27 @@ export function hideResult() { $('screen-result').classList.add('hidden'); }
 export function renderCup(app) {
   const body = $('cup-body');
   const sel = app.selection;
-  const cup = app.cup;
   const step = $('cup-step');
+  const tab = app.cupTab === 'world' ? 'world' : 'club';
+  const titleEl = $('cup-title');
+  if (titleEl) titleEl.textContent = tab === 'world' ? 'THE WORLD CUP' : 'THE WRAITH CUP';
+  const kickEl = document.querySelector('#screen-cup .kicker');
+  if (kickEl) kickEl.textContent = tab === 'world' ? 'WORLD CUP' : 'CUP RUN';
+  const tabs = `<div class="season-tabs cup-tabs" id="cup-tabs">
+      <button class="pill ${tab === 'club' ? 'sel' : ''}" data-ctab="club" type="button">CLUB CUP</button>
+      <button class="pill ${tab === 'world' ? 'sel' : ''}" data-ctab="world" type="button">WORLD CUP</button>
+      <span class="season-rep">${tab === 'world' ? '8 NATIONS · 3 ROUNDS' : '8 CLUBS · 3 ROUNDS'}</span>
+    </div>`;
+  const bindTabs = () => {
+    body.querySelectorAll('[data-ctab]').forEach((el) => el.addEventListener('click', () => { app.audio.ui(); app.setCupTab(el.dataset.ctab); }));
+  };
+  if (tab === 'world') { renderWorldCup(app, body, step, tabs, bindTabs); return; }
+  const cup = app.cup;
   if (!cup) {
     step.textContent = '8 CLUBS · 3 ROUNDS';
     body.className = 'select-body';
     const home = CLUBS[sel.home];
-    body.innerHTML = `
+    body.innerHTML = `${tabs}
       <div class="panel">
         <div class="panel-title">YOUR CLUB <small>Pick the club you lead</small></div>
         ${leagueTabs(sel, 'cup-league-tabs')}
@@ -489,6 +504,7 @@ export function renderCup(app) {
       el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderCup(app); });
     });
     bindTheme(body, app, () => renderCup(app));
+    bindTabs();
     $('btn-cup-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewCup(); });
     return;
   }
@@ -547,7 +563,7 @@ export function renderCup(app) {
         </div>
       </div>`;
   }
-  body.innerHTML = `
+  body.innerHTML = `${tabs}
     <div class="panel">
       <div class="panel-title">YOUR RUN <small>${myClub.name}</small></div>
       <div class="cup-path">${pathHtml}</div>
@@ -555,12 +571,128 @@ export function renderCup(app) {
       <div class="cup-teams">${teamsHtml}</div>
     </div>
     ${right}`;
+  bindTabs();
   const newBtn = $('btn-cup-new');
   if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonCup(); });
   const playBtn = $('btn-cup-play');
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupMatch(); });
   const onlineBtn = $('btn-cup-online');
   if (onlineBtn) onlineBtn.addEventListener('click', () => { app.audio.uiBig(); app.startCupOnline(); });
+}
+
+// ---------- world cup ----------
+function renderWorldCup(app, body, step, tabs, bindTabs) {
+  const sel = app.selection;
+  const w = app.world;
+  if (!w) {
+    step.textContent = '8 NATIONS · 3 ROUNDS';
+    body.className = 'select-body';
+    const pick = Number.isInteger(sel.nation) && sel.nation >= 0 && sel.nation < NATIONS.length ? sel.nation : 0;
+    const home = NATIONS[pick];
+    body.innerHTML = `${tabs}
+      <div class="panel">
+        <div class="panel-title">YOUR NATION <small>Pick the country you lead</small></div>
+        <div class="team-grid" id="world-grid">${NATIONS.map((n, i) => `<button class="team-card ${i === pick ? 'sel' : ''}" data-nation="${i}" type="button">
+          <div class="tc-top"><span class="tc-crest">${crestSvg(n.crest)}</span><span class="tc-meta"><span class="tc-name">${n.name}</span><span class="tc-city">${n.city} <em class="tc-league elite">NATION</em></span></span></div>
+          <div class="tc-stats">${statRow('ATT', n.rating.att)}${statRow('MID', n.rating.mid)}${statRow('DEF', n.rating.def)}</div>
+          <div class="tc-kit"><i style="background:${n.colors.primary}"></i><i style="background:${n.colors.secondary}"></i><i style="background:${n.colors.shorts}"></i></div>
+        </button>`).join('')}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">HOW IT WORKS <small>Win or go home</small></div>
+        <p class="online-note">8 nations. Three rounds: quarter final, semi final and the final. Win every match to lift the World Cup. A draw goes to penalties. Your run is saved in the browser.</p>
+        <div class="panel-title">DIFFICULTY</div>
+        <div class="opt-row" id="world-diff-row">${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}</div>
+        <div class="opt-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
+        <div class="panel-title">MATCH LENGTH</div>
+        <div class="opt-row" id="world-len-row">${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}</div>
+        ${themeRow(sel, 'world-theme-row')}
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(home.crest)}</span>${home.short}<span class="vs">+7</span>NATIONS</div>
+          <button class="btn-primary" id="btn-world-start" type="button">START WORLD CUP</button>
+        </div>
+      </div>`;
+    body.querySelectorAll('#world-grid .team-card').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.nation = Number(el.dataset.nation); renderCup(app); });
+    });
+    body.querySelectorAll('#world-diff-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.difficulty = el.dataset.diff; renderCup(app); });
+    });
+    body.querySelectorAll('#world-len-row .pill').forEach((el) => {
+      el.addEventListener('click', () => { app.audio.ui(); sel.length = el.dataset.len; renderCup(app); });
+    });
+    bindTheme(body, app, () => renderCup(app));
+    bindTabs();
+    $('btn-world-start').addEventListener('click', () => { app.audio.uiBig(); app.startNewWorld(pick); });
+    return;
+  }
+  const rows = worldPath(w);
+  const my = NATIONS[w.nation];
+  const opp = w.alive && !w.champion ? NATIONS[worldOpponent(w)] : null;
+  const diff = DIFFICULTY[sel.difficulty] || DIFFICULTY.pro;
+  const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
+  step.textContent = w.champion ? 'WORLD CHAMPIONS' : w.alive ? worldRoundName(w) : 'KNOCKED OUT';
+  body.className = 'select-body';
+  const pathHtml = rows.map((r) => `
+    <div class="cup-row ${r.next ? 'next' : ''} ${r.done ? (r.won ? 'won' : 'lost') : ''}">
+      <span class="cup-round">${r.short}</span>
+      <span class="cup-opp">${r.opp >= 0 ? `<span class="cup-crest">${crestSvg(NATIONS[r.opp].crest)}</span>${NATIONS[r.opp].short}` : '—'}</span>
+      <span class="cup-res">${r.done ? `${r.gf}-${r.ga}${r.pens ? ' PENS' : ''}` : r.next ? 'NEXT' : '—'}</span>
+    </div>`).join('');
+  const teamsHtml = w.winners.map((i) => `<span class="cup-team ${i === w.nation ? 'me' : ''}"><span class="cup-crest">${crestSvg(NATIONS[i].crest)}</span>${NATIONS[i].short}</span>`).join('');
+  let right;
+  if (w.champion) {
+    right = `
+      <div class="panel cup-final">
+        <div class="cup-trophy">★</div>
+        <div class="panel-title">WORLD CHAMPIONS! <small>${my.name}</small></div>
+        <p class="online-note">You won all three rounds and lifted the World Cup with ${my.name}. The whole world is watching.</p>
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(my.crest)}</span>${my.short}<span class="vs">★</span>WORLD CHAMPIONS</div>
+          <button class="btn-primary" id="btn-world-new" type="button">NEW WORLD CUP</button>
+        </div>
+      </div>`;
+  } else if (w.alive) {
+    right = `
+      <div class="panel">
+        <div class="panel-title">${worldRoundName(w)} <small>${worldIsFinal(w) ? 'Win this and you lift the World Cup' : 'Win and you go through'}</small></div>
+        <div class="cup-next">
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(my.crest)}</span><b>${my.short}</b></div>
+          <span class="vs">VS</span>
+          <div class="cup-next-team"><span class="cup-crest big">${crestSvg(opp.crest)}</span><b>${opp.short}</b></div>
+        </div>
+        <div class="opt-blurb">${opp.name} · ${diff.label} · ${len.label}</div>
+        <p class="online-note">Play the computer. Win and you go through to the next round.</p>
+        <div class="select-foot">
+          <button class="btn-ghost" id="btn-world-new" type="button">NEW WORLD CUP</button>
+          <button class="btn-primary" id="btn-world-play" type="button">PLAY ${worldRoundName(w)}</button>
+        </div>
+      </div>`;
+  } else {
+    const last = w.history[w.history.length - 1];
+    right = `
+      <div class="panel">
+        <div class="panel-title">KNOCKED OUT <small>${my.name}</small></div>
+        <p class="online-note">You went out in the ${last.round.toLowerCase()}. Start a new World Cup and go again.</p>
+        <div class="select-foot">
+          <div class="matchup-mini"><span class="tc-crest" style="width:34px;height:34px">${crestSvg(my.crest)}</span>${my.short}<span class="vs">OUT</span>${NATIONS[last.opp].short}</div>
+          <button class="btn-primary" id="btn-world-new" type="button">NEW WORLD CUP</button>
+        </div>
+      </div>`;
+  }
+  body.innerHTML = `${tabs}
+    <div class="panel">
+      <div class="panel-title">YOUR RUN <small>${my.name}</small></div>
+      <div class="cup-path">${pathHtml}</div>
+      <div class="panel-title" style="margin-top:6px">STILL IN THE WORLD CUP</div>
+      <div class="cup-teams">${teamsHtml}</div>
+    </div>
+    ${right}`;
+  bindTabs();
+  const newBtn = $('btn-world-new');
+  if (newBtn) newBtn.addEventListener('click', () => { app.audio.ui(); app.abandonWorld(); });
+  const playBtn = $('btn-world-play');
+  if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startWorldMatch(); });
 }
 
 // ---------- ultimate team ----------
@@ -570,7 +702,7 @@ function utCardHtml(c, slotIdx, extra = '') {
   return `<div class="ut-card ${c.tier} ${extra}">
     <div class="ut-card-top"><b class="ut-ovr">${c.rating}</b><span class="ut-pos">${c.role}</span></div>
     <div class="ut-card-name">${esc(c.name)}</div>
-    <div class="ut-card-club">${esc(CLUBS[c.club].short)} · ${esc(c.nation)}</div>
+    <div class="ut-card-club">${c.icon ? 'ICON' : esc(CLUBS[c.club].short)} · ${esc(c.nation)}</div>
     <div class="ut-card-stats"><span>PAC ${c.pace}</span><span>SHO ${c.shoot}</span><span>PAS ${c.pass}</span><span>DEF ${c.def}</span><span>PHY ${c.phy}</span></div>
   </div>`;
 }
@@ -585,6 +717,8 @@ export function renderUltimate(app) {
   const rating = teamRating(st);
   const chem = chemistry(st);
   const boost = Math.round(utBoost(st) * 100);
+  const style = st.chemStyle || 'balanced';
+  const styleInfo = CHEM_STYLES.find((s) => s.id === style) || CHEM_STYLES[0];
   step.textContent = `COINS ${st.coins} · RATING ${rating} · CHEM ${chem}`;
   body.className = 'select-body';
   const slotPos = [[50, 86], [24, 64], [76, 64], [50, 42], [50, 16]];
@@ -598,15 +732,22 @@ export function renderUltimate(app) {
     const inSquad = st.squad.includes(c.id);
     return `<div class="ut-row ${c.tier} ${inSquad ? 'in' : ''}">
       <span class="ut-row-ovr">${c.rating}</span>
-      <span class="ut-row-name">${esc(c.name)}<small>${c.role} · ${esc(CLUBS[c.club].short)}</small></span>
+      <span class="ut-row-name">${esc(c.name)}<small>${c.role} · ${c.icon ? 'ICON' : esc(CLUBS[c.club].short)}</small></span>
       <button class="sq-btn" data-pick="${c.id}" type="button" ${inSquad ? 'disabled' : ''}>${inSquad ? 'IN SQUAD' : 'USE'}</button>
       ${inSquad ? '' : `<button class="sq-btn" data-sellcard="${c.id}" type="button">SELL ${SELL_PRICE[c.tier]}</button>`}
     </div>`;
   }).join('');
+  const sbcHtml = SBCS.map((s) => {
+    const pr = sbcProgress(st, s);
+    return `<div class="ut-sbc ${pr.ok ? 'ready' : ''}">
+      <div class="ut-sbc-info"><b>${s.name}</b><span>${s.blurb}</span><small>${pr.text} · REWARD ${s.reward.coins} COINS + ${s.reward.pack.toUpperCase()} PACK</small></div>
+      <button class="sq-btn buy" data-sbc="${s.id}" type="button" ${pr.ok ? '' : 'disabled'}>${pr.ok ? 'SUBMIT' : 'LOCKED'}</button>
+    </div>`;
+  }).join('');
   const reveal = sel.reveal ? `<div class="ut-reveal" id="ut-reveal">
       <div class="ut-reveal-box">
-        <div class="kicker">PACK OPENED</div>
-        <h3 class="ut-reveal-title">NEW CARDS</h3>
+        <div class="kicker">${sel.sbc ? 'CHALLENGE DONE' : 'PACK OPENED'}</div>
+        <h3 class="ut-reveal-title">${sel.sbc ? `+${sel.sbc.coins} COINS · ${sel.sbc.pack.toUpperCase()} PACK` : 'NEW CARDS'}</h3>
         <div class="ut-reveal-cards">${sel.reveal.map((r, i) => `<div class="ut-reveal-item" style="animation-delay:${(i * 0.16).toFixed(2)}s">${utCardHtml(r.card, 0, r.fresh ? 'fresh' : '')}${r.fresh ? '<span class="ut-new">NEW</span>' : '<span class="ut-dup">DUPLICATE</span>'}</div>`).join('')}</div>
         <button class="btn-primary" id="btn-ut-reveal-ok" type="button">CONTINUE</button>
       </div>
@@ -623,7 +764,8 @@ export function renderUltimate(app) {
         <span>TEAM RATING <b>${rating}</b></span>
         <span>MATCH BOOST <b>+${boost}%</b></span>
       </div>
-      <p class="online-note">Chemistry grows when neighbours share a club, a league or a city. A strong squad with good chemistry plays faster and shoots better.</p>
+      <div class="ut-styles" id="ut-styles">${CHEM_STYLES.map((s) => `<button class="pill ${s.id === style ? 'sel' : ''}" data-style="${s.id}" type="button">${s.label}</button>`).join('')}</div>
+      <p class="online-note">${styleInfo.blurb} Chemistry grows when neighbours share a club, a league or a city. Icons link with everyone.</p>
       <div class="select-foot">
         <button class="btn-ghost" id="btn-ut-auto" type="button">AUTO FILL</button>
         <button class="btn-primary" id="btn-ut-play" type="button">PLAY MATCH</button>
@@ -633,6 +775,10 @@ export function renderUltimate(app) {
       <div class="panel">
         <div class="panel-title">PACKS <small>${st.packs} opened · ${st.wins} wins in ${st.matches} matches</small></div>
         <div class="ut-packs">${packsHtml}</div>
+      </div>
+      <div class="panel">
+        <div class="panel-title">CHALLENGES <small>${st.sbcs || 0} done · SBC</small></div>
+        <div class="ut-sbcs">${sbcHtml}</div>
       </div>
       <div class="panel ut-club-panel">
         <div class="panel-title">CLUB <small>${st.cards.length} cards · ${st.coins} coins</small></div>
@@ -652,12 +798,18 @@ export function renderUltimate(app) {
   body.querySelectorAll('[data-sellcard]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.ui(); app.utSell(el.dataset.sellcard); });
   });
+  body.querySelectorAll('[data-style]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.ui(); app.utChemStyle(el.dataset.style); });
+  });
+  body.querySelectorAll('[data-sbc]').forEach((el) => {
+    el.addEventListener('click', () => { app.audio.uiBig(); app.utSbc(el.dataset.sbc); });
+  });
   const autoBtn = $('btn-ut-auto');
   if (autoBtn) autoBtn.addEventListener('click', () => { app.audio.ui(); app.utAuto(); });
   const playBtn = $('btn-ut-play');
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startUtMatch(); });
   const okBtn = $('btn-ut-reveal-ok');
-  if (okBtn) okBtn.addEventListener('click', () => { app.audio.ui(); sel.reveal = null; renderUltimate(app); });
+  if (okBtn) okBtn.addEventListener('click', () => { app.audio.ui(); sel.reveal = null; sel.sbc = null; renderUltimate(app); });
 }
 
 // ---------- career mode ----------
@@ -677,7 +829,7 @@ export function renderSeason(app) {
     step.textContent = '6 CLUBS · 5 ROUNDS';
     body.className = 'select-body';
     const home = CLUBS[sel.home];
-    const div = sel.division === 'dawn' ? 'dawn' : 'night';
+    const div = DIVISIONS.some((d) => d.id === sel.division) ? sel.division : 'night';
     const divInfo = DIVISIONS.find((d) => d.id === div) || DIVISIONS[0];
     body.innerHTML = `
       <div class="panel">
@@ -687,7 +839,7 @@ export function renderSeason(app) {
       </div>
       <div class="panel">
         <div class="panel-title">HOW IT WORKS <small>Five rounds, one table</small></div>
-        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win the Dawn League and you go up to the Night League. Finish last in the Night League and you go down. Your players grow after every match, and at the end of the season you get a budget to sign new players. Your season is saved in the browser.</p>
+        <p class="online-note">Six clubs play each other once. Win for 3 points, draw for 1. Win a league and you go up. Finish last and you go down. Win the Night League or finish top two in the Elite League to play in the Champions Cup next season. Your players grow after every match, and at the end of the season you get a budget to sign new players. Your season is saved in the browser.</p>
         <div class="panel-title">DIVISION</div>
         <div class="opt-row" id="season-div-row">${DIVISIONS.map((d) => `<button class="pill ${d.id === div ? 'sel' : ''}" data-div="${d.id}" type="button">${d.name}</button>`).join('')}</div>
         <div class="opt-blurb">${divInfo.blurb}</div>
@@ -815,6 +967,7 @@ export function renderSeason(app) {
             <span class="hist-out ${h.outcome}">${h.outcome === 'champion' ? 'CHAMPIONS' : h.outcome === 'relegated' ? 'RELEGATED' : 'SAFE'}</span>
             <span>${h.topScorer ? esc(h.topScorer.name) + ' · ' + h.topScorer.goals + 'G' : ''}</span>
             <span>${h.objectives ?? 0}/${h.objectivesTotal ?? 3} objectives</span>
+            ${h.champions ? `<span class="hist-ch">★ ${h.champions} Champions Cup</span>` : ''}
           </div>`).join('')}</div>` : '<p class="online-note">No seasons finished yet. Your story starts here.</p>'}
         </section>
       </div>
@@ -835,11 +988,12 @@ export function renderSeason(app) {
     let right;
     if (s.done) {
       const outTitle = s.outcome === 'champion' ? 'CHAMPIONS!' : s.outcome === 'relegated' ? 'RELEGATED' : 'SEASON OVER';
-      const outNote = s.outcome === 'champion'
-        ? (s.nextDivision !== s.division ? `You won the ${div.name} and go up to the Night League next season.` : `You won the ${div.name} with ${myClub.name}.`)
-        : s.outcome === 'relegated' ? 'You finished last in the Night League. Next season you play in the Dawn League.'
-        : `You finished ${s.position + 1} of 6 in the ${div.name}.`;
       const nextDiv = DIVISIONS.find((d) => d.id === s.nextDivision) || div;
+      const divTitle = (d) => d.name.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
+      const outNote = s.outcome === 'champion'
+        ? (s.nextDivision !== s.division ? `You won the ${divTitle(div)} and go up to the ${divTitle(nextDiv)} next season.` : `You won the ${divTitle(div)} with ${myClub.name}.`)
+        : s.outcome === 'relegated' ? `You finished last in the ${divTitle(div)}. Next season you play in the ${divTitle(nextDiv)}.`
+        : `You finished ${s.position + 1} of 6 in the ${divTitle(div)}.`;
       const aw = s.awards;
       const awardsHtml = aw ? `<div class="awards-row">
           <span>★ GOLDEN BOOT <b>${esc(aw.goldenBoot ? aw.goldenBoot.name : '-')}</b> ${aw.goldenBoot ? aw.goldenBoot.goals : 0}G</span>
@@ -898,17 +1052,28 @@ export function renderSeason(app) {
           <button class="sq-btn buy" data-sign="${o.id}" type="button" ${(s.budget ?? 0) < o.price ? 'disabled' : ''}>SIGN ${o.price}</button>
         </div>`).join('')}</div>
       </div>` : '';
+    const ch = s.champions;
+    const chHtml = ch ? `<div class="panel ch-panel">
+        <div class="panel-title">CHAMPIONS CUP <small>${ch.champion ? 'WINNERS' : ch.alive ? championsRoundName(ch) : 'OUT'}</small></div>
+        <div class="cup-path">${championsPath(ch).map((r) => `
+          <div class="cup-row ${r.next ? 'next' : ''} ${r.done ? (r.won ? 'won' : 'lost') : ''}">
+            <span class="cup-round">${r.short}</span>
+            <span class="cup-opp">${r.opp >= 0 ? `<span class="cup-crest">${crestSvg(CLUBS[r.opp].crest)}</span>${CLUBS[r.opp].short}` : '—'}</span>
+            <span class="cup-res">${r.done ? `${r.gf}-${r.ga}${r.pens ? ' PENS' : ''}` : r.next ? 'NEXT' : '—'}</span>
+          </div>`).join('')}</div>
+        ${ch.alive && !ch.champion ? `<div class="select-foot"><button class="btn-primary" id="btn-ch-play" type="button">PLAY ${championsRoundName(ch)}</button></div>` : `<p class="online-note">${ch.champion ? 'You are the champions of the land! +120 coins and board trust.' : 'Out of the Champions Cup this season.'}</p>`}
+      </div>` : (s.championsQualified ? `<div class="panel ch-panel"><div class="panel-title">CHAMPIONS CUP <small>NEXT SEASON</small></div><p class="online-note">You qualified for the Champions Cup! It starts next season.</p></div>` : '');
     content = `
       <div class="panel">
         <div class="panel-title">${div.name} <small>Season ${s.seasonNo || 1} · ${myClub.name}</small></div>
         <div class="tbl">${head}${rows}</div>
-        <div class="tbl-key"><span><i class="dot top"></i>${s.division === 'dawn' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division === 'night' ? 'Last · goes down' : 'Last place'}</span></div>
+        <div class="tbl-key"><span><i class="dot top"></i>${s.division !== 'elite' ? 'Champion · goes up' : 'Champion'}</span><span><i class="dot bottom"></i>${s.division !== 'dawn' ? 'Last · goes down' : 'Last place'}</span></div>
         <div class="panel-title squad-title">SQUAD <small>Rating ${squadRating(squad)} · Budget ${s.budget ?? 0}</small></div>
         <div class="squad-list">${squadRows}</div>
         <div class="panel-title squad-title">BOARD OBJECTIVES <small>Rewards go to the budget</small></div>
         <div class="obj-list">${objHtml}</div>
       </div>
-      <div class="season-right">${right}${offersHtml}${marketHtml}</div>`;
+      <div class="season-right">${right}${chHtml}${offersHtml}${marketHtml}</div>`;
   }
   body.innerHTML = tabs + content;
   bindTheme(body, app, () => renderSeason(app));
@@ -921,6 +1086,8 @@ export function renderSeason(app) {
   if (playBtn) playBtn.addEventListener('click', () => { app.audio.uiBig(); app.startSeasonMatch(); });
   const nextBtn = $('btn-season-next');
   if (nextBtn) nextBtn.addEventListener('click', () => { app.audio.uiBig(); app.nextSeason(); });
+  const chBtn = $('btn-ch-play');
+  if (chBtn) chBtn.addEventListener('click', () => { app.audio.uiBig(); app.startChampionsMatch(); });
   body.querySelectorAll('[data-sign]').forEach((el) => {
     el.addEventListener('click', () => { app.audio.uiBig(); app.seasonSign(Number(el.dataset.sign)); });
   });

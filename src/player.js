@@ -233,6 +233,10 @@ export function buildPlayer(club, idx, opts = {}) {
     leg.scale.z = 0.86;
     hips.add(leg);
   }
+  const shortNumTex = makeNumberTexture(opts.number ?? idx + 1, c.accent === c.primary ? '#ffffff' : c.accent, 'rgba(0,0,0,0.4)');
+  const shortNum = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.085), new THREE.MeshBasicMaterial({ map: shortNumTex, transparent: true, depthWrite: false }));
+  shortNum.position.set(-0.105, -0.14, 0.1);
+  hips.add(shortNum);
 
   // torso
   const torso = new THREE.Group();
@@ -339,6 +343,9 @@ export function buildPlayer(club, idx, opts = {}) {
     const sockTop = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.035, 12), mTrim);
     sockTop.position.y = -0.02;
     knee.add(sockTop);
+    const sockStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.022, 12), mAccent);
+    sockStripe.position.y = -0.13;
+    knee.add(sockStripe);
     const boot = new THREE.Group();
     boot.position.y = -0.4;
     knee.add(boot);
@@ -556,6 +563,49 @@ export function animatePlayer(p, dt) {
     T.kneeL = 0.15 + 0.2 * land; T.kneeR = 0.25 + 0.2 * land;
     T.lean = 0;
     T.headX = -0.1;
+  } else if (st === 'tackle') {
+    const k = clamp(t / 0.36, 0, 1);
+    const lunge = Math.sin(Math.min(1, k * 1.15) * Math.PI);
+    T.lean = 0.35 * lunge;
+    T.hipY = 0.92 - 0.16 * lunge;
+    T.hipR = -0.85 * lunge; T.kneeR = 0.25 * lunge;
+    T.hipL = 0.55 * lunge; T.kneeL = 0.85 * lunge;
+    T.shL = -0.7 * lunge; T.shR = 0.5 * lunge;
+    T.elL = -0.5; T.elR = -0.5;
+    T.armOutL = 0.45 * lunge; T.armOutR = 0.3 * lunge;
+    T.twist = -0.25 * lunge;
+  } else if (st === 'throw') {
+    const k = clamp(t / 0.5, 0, 1);
+    const wind = smoothstep(0, 0.3, k) * (1 - smoothstep(0.3, 0.55, k));
+    const rel = smoothstep(0.3, 0.6, k) * (1 - smoothstep(0.75, 1, k));
+    T.shR = -2.2 * wind - 1.1 * rel;
+    T.elR = -1.2 * wind - 0.15 * rel;
+    T.shL = -0.4 * rel; T.elL = -0.7;
+    T.armOutR = 0.35; T.armOutL = 0.3;
+    T.twist = 0.4 * wind - 0.45 * rel;
+    T.lean = 0.08 + 0.12 * rel;
+    T.hipL = 0.25 * rel; T.hipR = -0.2 * rel;
+    T.kneeL = 0.3 * rel; T.kneeR = 0.25 * rel;
+  } else if (st === 'frustrated') {
+    const k = clamp(t / 0.9, 0, 1);
+    const up = smoothstep(0, 0.2, k) * (1 - smoothstep(0.75, 1, k));
+    T.shL = -2.55 * up; T.shR = -2.55 * up;
+    T.elL = -1.25 * up; T.elR = -1.25 * up;
+    T.armOutL = 0.55 * up; T.armOutR = 0.55 * up;
+    T.headX = 0.32 * up;
+    T.lean = 0.12 * up;
+    T.hipL = 0.1 * up; T.hipR = -0.1 * up;
+    T.kneeL = 0.15 * up; T.kneeR = 0.15 * up;
+  } else if (st === 'appeal') {
+    const k = clamp(t / 1.1, 0, 1);
+    const up = smoothstep(0, 0.18, k) * (1 - smoothstep(0.8, 1, k));
+    const wave = Math.sin(t * 9) * 0.12 * up;
+    T.shL = -1.15 * up + wave; T.shR = -1.15 * up - wave;
+    T.elL = -0.35 * up; T.elR = -0.35 * up;
+    T.armOutL = 0.95 * up; T.armOutR = 0.95 * up;
+    T.lean = -0.06 * up;
+    T.headX = -0.12 * up;
+    T.twist = Math.sin(t * 5) * 0.1 * up;
   } else if (st === 'stunned') {
     T.bodyRotZ = Math.sin(t * 22) * 0.16;
     T.lean = 0.25;
