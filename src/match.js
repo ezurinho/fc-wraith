@@ -1,8 +1,12 @@
 // Match simulation: rules, players, AI, ball control. No rendering here.
-import { PITCH, PHYS, ROLES, NUMBERS, FORMATION, CLUBS, DIFFICULTY, HUMAN, COMMENTARY } from './config.js';
+import { PITCH, PHYS, ROLES, NUMBERS, FORMATION, CLUBS, DIFFICULTY, HUMAN, COMMENTARY, TACTIC_IDS } from './config.js';
 import { clamp, lerp, dampAngle, pick, pointSegment, makeRng } from './utils.js';
 import { createBall, stepBall } from './physics.js';
 import { newShootout, penaltyDecided, pickFreeKickSpot } from './practice.js';
+
+export function normalizeTactic(id) {
+  return TACTIC_IDS.includes(id) ? id : 'balanced';
+}
 
 export function makePlayer(team, idx, club, speedMul) {
   return {
@@ -34,6 +38,8 @@ export class Match {
     this.teamBoost = opts.teamBoost || [0, 0];
     this.clubs = opts.clubs || null;
     this.coop = !!opts.coop;
+    this.tactics = [normalizeTactic(opts.tactic), normalizeTactic(opts.rivalTactic)];
+    this.tactic = this.tactics[0];
     this.partnerIdx = 4;
     this.rng = opts.rng || Math.random;
     this.ball = createBall();
@@ -1172,6 +1178,7 @@ export class Match {
       if (d < bestD) { bestD = d; presser = p; }
     }
     const hold = this.kickoffGrace > 0 && team.index !== this.kickoffTeam;
+    const tactic = this.tactics[team.index];
     for (const p of team.players) {
       if (p.idx === 0) { this.aiGK(p, team, dt); continue; }
       if (team.human && p.idx === team.active) continue;
@@ -1181,7 +1188,7 @@ export class Match {
         this.volley(p, team, { ai: true });
         continue;
       }
-      this.aiOffBall(p, team, dt, { hasBall, oppHasBall, loose, presser, hold });
+      this.aiOffBall(p, team, dt, { hasBall, oppHasBall, loose, presser, hold, tactic });
     }
   }
 
@@ -1260,6 +1267,7 @@ export class Match {
     // the ball can change hands while we loop over players, so read it fresh
     const hasBall = !!this.carrier && this.carrier.team === team.index;
     const oppHasBall = !!this.carrier && this.carrier.team !== team.index;
+    const tactic = ctx.tactic || 'balanced';
 
     if (ctx.hold) {
       // after kickoff the other team waits for a moment
@@ -1272,7 +1280,7 @@ export class Match {
         sprint = true;
       } else if (p.role === 'FWD') {
         tx = clamp(slot.x + clamp(b.x * 0.5, -10, 10) + (p.x > 0 ? 2 : -2), -PITCH.halfW + 3, PITCH.halfW - 3);
-        tz = clamp((b.z * attackDir + 12) * attackDir, -PITCH.halfL + 4, PITCH.halfL - 4);
+        tz = clamp((b.z * attackDir + (tactic === 'counter' ? 16 : 12)) * attackDir, -PITCH.halfL + 4, PITCH.halfL - 4);
         let nd = 99, no = null;
         for (const o of opp.players) {
           if (o.idx === 0) continue;
@@ -1284,26 +1292,30 @@ export class Match {
       } else if (p.role === 'MID') {
         const c = this.carrier;
         tx = clamp(c.x + (c.x > 0 ? -5 : 5), -PITCH.halfW + 3, PITCH.halfW - 3);
-        tz = clamp(c.z + attackDir * 5, -PITCH.halfL + 4, PITCH.halfL - 4);
+        const run = tactic === 'attack' ? 9 : tactic === 'counter' ? 3 : 5;
+        tz = clamp(c.z + attackDir * run, -PITCH.halfL + 4, PITCH.halfL - 4);
         sprint = Math.hypot(tx - p.x, tz - p.z) > 8;
       } else {
-        tz = clamp(tz, -PITCH.halfL + 3, attackDir * 6);
+        tz = clamp(tz, -PITCH.halfL + 3, attackDir * (tactic === 'attack' ? 12 : 6));
         tx = clamp(tx, -PITCH.halfW + 3, PITCH.halfW - 3);
       }
     } else if (oppHasBall) {
       const carrier = this.carrier;
-      if (p === ctx.presser) {
+      const holdCounter = tactic === 'counter' && localBallZ > 2;
+      if (p === ctx.presser && !holdCounter) {
         const gx = 0 - carrier.x, gz = ownGoalZ - carrier.z;
         const gl = Math.hypot(gx, gz) || 1;
         tx = carrier.x + (gx / gl) * 1.1;
         tz = carrier.z + (gz / gl) * 1.1;
         sprint = true;
+        const reach = tactic === 'press' ? 2.0 : 1.75;
+        const rate = this.diff.tackleRate * (tactic === 'press' ? 1.15 : 1);
         if ((carrier.state === 'skill' || carrier.state === 'roulette') && carrier.stateTime < 0.3) {
           // the feint left him behind
-        } else if (Math.hypot(p.x - carrier.x, p.z - carrier.z) < 1.75 && p.tackleCd <= 0) {
+        } else if (Math.hypot(p.x - carrier.x, p.z - carrier.z) < reach && p.tackleCd <= 0) {
           p.tackleCd = 0.75 + this.rng() * 0.5;
           p.state = 'tackle'; p.stateTime = 0;
-          if (this.rng() < this.diff.tackleRate) {
+          if (this.rng() < rate) {
             this.winBall(p, team, 0.5);
             this.events.push({ type: 'tackle' });
             this.events.push({ type: 'commentary', text: pick(COMMENTARY.tackle) });
@@ -1325,7 +1337,11 @@ export class Match {
           tx = lerp(mx, slot.x + clamp(b.x * 0.3, -8, 8), 0.35);
           tz = lerp(mz, (slot.z + clamp(localBallZ * 0.45, -10, 10)) * attackDir, 0.35);
         }
-        tz = clamp(tz, -PITCH.halfL + 3, attackDir * 10);
+        const line = tactic === 'press' ? 14 : tactic === 'attack' ? 14 : 10;
+        tz = clamp(tz, -PITCH.halfL + 3, attackDir * line);
+        if (tactic === 'press') tz = clamp(tz + attackDir * 4, -PITCH.halfL + 3, attackDir * 14);
+        else if (tactic === 'counter') tz = clamp(tz - attackDir * 4, -PITCH.halfL + 3, attackDir * 10);
+        else if (tactic === 'attack') tz = clamp(tz + attackDir * 3, -PITCH.halfL + 3, attackDir * 14);
       }
     } else if (p === ctx.presser) {
       tx = b.x + b.vx * 0.35;
@@ -1495,7 +1511,8 @@ export class Match {
       const moving = Math.hypot(p.tvx, p.tvz) > 1;
       p.sprinting = canSprint && moving;
       if (p.sprinting) {
-        p.stamina = Math.max(0, p.stamina - PHYS.staminaDrain * dt);
+        const drain = PHYS.staminaDrain * (this.tactics[p.team] === 'press' ? 1.25 : 1);
+        p.stamina = Math.max(0, p.stamina - drain * dt);
         if (p.stamina <= 0.15 && p.tiredT <= 0 && this.teams[p.team].human) {
           p.tiredT = 12;
           this.events.push({ type: 'commentary', text: pick(COMMENTARY.tired) });

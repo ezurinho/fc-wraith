@@ -5,7 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION, ROLES } from './config.js';
+import { PITCH, CLUBS, DIFFICULTY, LENGTHS, VERSION, FORMATION, ROLES, tacticById } from './config.js';
 import { clamp, damp, lerp, smoothstep, angleDiff, dampAngle } from './utils.js';
 import { Match } from './match.js';
 import { buildStadium } from './stadium.js';
@@ -109,7 +109,7 @@ const app = {
   onlineConfig: null,
   paused: false,
   quality: 'high',
-  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', league: CLUBS[0].league, rivalLeague: CLUBS[1].league, theme: 'night', division: CLUBS[0].league, nation: Math.max(0, NATIONS.findIndex((n) => n.code === 'ARG')), worldConf: 'CONMEBOL', search: '' },
+  selection: { home: 0, away: 1, difficulty: 'pro', length: '4', tactic: 'balanced', league: CLUBS[0].league, rivalLeague: CLUBS[1].league, theme: 'night', division: CLUBS[0].league, nation: Math.max(0, NATIONS.findIndex((n) => n.code === 'ARG')), worldConf: 'CONMEBOL', search: '' },
   match: null,
   localTeam: 0,
   pendingRoom: '',
@@ -376,12 +376,13 @@ app.startMatch = ({ mode }) => {
   const len = LENGTHS.find((l) => l.id === sel.length) || LENGTHS[1];
   const matchMode = mode === 'local' ? 'local' : 'solo';
   const humanTeams = matchMode === 'local' ? [true, true] : [true, false];
-  const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: matchMode, humanTeams });
+  const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: matchMode, humanTeams, tactic: sel.tactic });
   const diff = DIFFICULTY[sel.difficulty];
+  const tacticLabel = tacticById(sel.tactic).label;
   enterMatch(match, {
     matchMode,
     localTeam: 0,
-    modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label}`,
+    modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label} · ${tacticLabel}`,
     theme: app.selection.theme,
   });
 };
@@ -748,7 +749,7 @@ app.startUtMatch = () => {
   let away = (home + 1 + Math.floor(Math.random() * (CLUBS.length - 1))) % CLUBS.length;
   if (away === home) away = (home + 1) % CLUBS.length;
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home, away, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'ut', humanTeams: [true, false], teamBoost: [utBoost(st), 0] });
+  const match = new Match({ home, away, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'ut', humanTeams: [true, false], teamBoost: [utBoost(st), 0], tactic: app.selection.tactic });
   enterMatch(match, {
     matchMode: 'ut',
     localTeam: 0,
@@ -763,7 +764,7 @@ app.startSeasonMatch = () => {
   const fx = playerFixture(s);
   if (!fx) return;
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home: s.club, away: fx.opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'season', humanTeams: [true, false], teamBoost: [seasonBoost(s), 0] });
+  const match = new Match({ home: s.club, away: fx.opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'season', humanTeams: [true, false], teamBoost: [seasonBoost(s), 0], tactic: app.selection.tactic });
   enterMatch(match, {
     matchMode: 'season',
     localTeam: 0,
@@ -806,7 +807,7 @@ app.startCupMatch = () => {
   if (!cup || !cup.alive || cup.champion) return;
   const opp = playerOpponent(cup);
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home: cup.club, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'cup', humanTeams: [true, false] });
+  const match = new Match({ home: cup.club, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'cup', humanTeams: [true, false], tactic: app.selection.tactic });
   enterMatch(match, {
     matchMode: 'cup',
     localTeam: 0,
@@ -838,7 +839,7 @@ app.startWorldMatch = () => {
   if (!w || !w.alive || w.champion) return;
   const opp = worldOpponent(w);
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home: w.nation, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'world', humanTeams: [true, false], clubs: [NATIONS[w.nation], NATIONS[opp]] });
+  const match = new Match({ home: w.nation, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'world', humanTeams: [true, false], clubs: [NATIONS[w.nation], NATIONS[opp]], tactic: app.selection.tactic });
   enterMatch(match, {
     matchMode: 'world',
     localTeam: 0,
@@ -852,7 +853,7 @@ app.startChampionsMatch = () => {
   if (!s || !s.champions || !s.champions.alive || s.champions.champion) return;
   const opp = championsOpponent(s.champions);
   const len = LENGTHS.find((l) => l.id === app.selection.length) || LENGTHS[1];
-  const match = new Match({ home: s.club, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'champions', humanTeams: [true, false], teamBoost: [seasonBoost(s), 0] });
+  const match = new Match({ home: s.club, away: opp, difficulty: app.selection.difficulty, seconds: len.seconds, mode: 'champions', humanTeams: [true, false], teamBoost: [seasonBoost(s), 0], tactic: app.selection.tactic });
   enterMatch(match, {
     matchMode: 'champions',
     localTeam: 0,

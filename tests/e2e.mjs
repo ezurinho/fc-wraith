@@ -87,6 +87,12 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   await page.waitForTimeout(150);
   await page.click('#diff-row .pill[data-diff="legend"]');
   await page.waitForTimeout(150);
+  assert.equal(await page.locator('#tactic-row .pill').count(), 4, 'four tactics in the picker');
+  assert.equal(await page.locator('#tactic-row .pill.sel').getAttribute('data-tactic'), 'balanced', 'balanced is the default tactic');
+  await page.click('#tactic-row .pill[data-tactic="press"]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#tactic-row .pill.sel').getAttribute('data-tactic'), 'press', 'press tactic selected');
+  assert.ok((await page.locator('#tactic-blurb').textContent()).includes('stamina'), 'tactic blurb explains the cost');
   await page.click('#len-row .pill[data-len="2"]');
   await page.waitForTimeout(150);
   assert.equal(await page.locator('#grid-home .team-card.sel').getAttribute('data-team'), '2');
@@ -95,6 +101,7 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
   assert.equal(await page.locator('#hud').isVisible(), true, 'hud visible');
   assert.equal(await page.locator('#sb-name-home').textContent(), 'BOU');
   assert.ok((await page.locator('#hud-mode-text').textContent()).includes('LEGEND'));
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('HIGH PRESS'), 'hud shows the tactic');
 
   // fast forward past kickoff
   await sim(page, 2.5);

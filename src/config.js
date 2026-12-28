@@ -2,7 +2,7 @@
 import { CLUBS, LEAGUES } from './clubs.js';
 export { CLUBS, LEAGUES };
 
-export const VERSION = '1.9.0';
+export const VERSION = '1.10.0';
 export const GAME_NAME = 'WRAITH FC';
 
 export const PITCH = {
@@ -69,6 +69,17 @@ export const DIFFICULTY = {
     speed: 1.06, react: 0.16, passErr: 0.05, shotErr: 0.5, press: 1.0, gkReach: 2.0, gkSpeed: 6.6, decision: 0.2, tackleRate: 0.85,
   },
 };
+
+export const TACTICS = [
+  { id: 'balanced', label: 'BALANCED', blurb: 'The default shape. Safe at the back, quick on the break.' },
+  { id: 'press', label: 'HIGH PRESS', blurb: 'Your team mates chase the ball high up the pitch. Costs more stamina.' },
+  { id: 'counter', label: 'COUNTER', blurb: 'Sit deep and break fast when you win the ball.' },
+  { id: 'attack', label: 'ALL-OUT ATTACK', blurb: 'The mid pushes up with the striker. Leaves gaps at the back.' },
+];
+export const TACTIC_IDS = TACTICS.map((t) => t.id);
+export function tacticById(id) {
+  return TACTICS.find((t) => t.id === id) || TACTICS[0];
+}
 
 export const THEMES = [
   { id: 'night', label: 'NIGHT', blurb: 'Floodlights and a loud crowd.' },

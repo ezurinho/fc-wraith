@@ -8,7 +8,16 @@ How it grew (stage 1 to 12): **https://fc-wraith.ezurinho.workers.dev/evolution.
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.9.0
+## What is new in v1.10.0
+
+- **Tactics.** Pick a game plan before a solo match, a career round, a cup tie, a World Cup tie or an Ultimate Team match: BALANCED, HIGH PRESS, COUNTER or ALL-OUT ATTACK. The picker sits under the difficulty row with a plain blurb for each plan, and the HUD shows the plan next to the difficulty.
+- **HIGH PRESS** pushes your team mates and the off-ball line higher up the pitch, tackles from a little further and wins the ball more often, but sprinting drains 25% more stamina.
+- **COUNTER** sits deeper when the rival has the ball and holds shape in the rival half instead of chasing, then the striker stays higher to break fast when you win it.
+- **ALL-OUT ATTACK** pushes the mid up with the striker and keeps the line high, which leaves gaps at the back.
+- **BALANCED** keeps the default shape from v1.9.0.
+- **Tests.** Six new unit tests cover the tactic list, the per-team storage and the fallback to balanced, the off-ball line height, the counter hold, the stamina drain and the mid run. The solo end to end test picks HIGH PRESS and checks the HUD label.
+
+## What was new in v1.9.0
 
 - **Real clubs.** 318 real clubs from 16 leagues: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship. Every club has its own crest, kit colors, kit pattern, city, rating and five players.
 - **All countries of the world.** 219 national teams: all 211 FIFA members plus 8 countries outside FIFA (Monaco, Vatican City, Marshall Islands, Kiribati, Tuvalu, Micronesia, Nauru and Palau). Every nation has its own crest, kit and players. They are grouped by confederation: UEFA, CONMEBOL, CONCACAF, CAF, AFC and OFC.
@@ -47,6 +56,7 @@ How it grew (stage 1 to 12): **https://fc-wraith.ezurinho.workers.dev/evolution.
 - **Daily challenge**: one small goal every day on the menu, like win a match, score 3 goals or open a pack. Claim coins and XP once a day.
 - **Online rank**: Bronze, Silver, Gold and Legend tiers. Win online matches to move up.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons).
+- **Tactics**: pick BALANCED, HIGH PRESS, COUNTER or ALL-OUT ATTACK before a solo match, a career round, a cup tie, a World Cup tie or an Ultimate Team match. The plan changes the off-ball line, the press, the tackle rate, the mid runs and the stamina drain, and the HUD shows it next to the difficulty.
 - **318 real clubs in 16 leagues** (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship), each with its own crest, kit colors, kit pattern, city, rating and five players. Plus **219 national teams**: all 211 FIFA members and 8 countries outside FIFA, each with its own crest, kit and players.
 - **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.

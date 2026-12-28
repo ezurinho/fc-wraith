@@ -143,6 +143,16 @@ The whole football world in your browser.
 - Ultimate Team: 3,192 cards from all 318 clubs plus 12 legends, five SBC challenges (CLUB XI, LEAGUE MIX, GOLD SQUAD, DREAM TEAM and SPEED SQUAD).
 - New page title and description: WRAITH FC — Free 3D Football Game · Real Clubs & All Countries.
 
+## Stage 13 (v1.10) — The dugout
+
+Pick a game plan before the match and watch the team play it.
+
+- Tactics: BALANCED, HIGH PRESS, COUNTER and ALL-OUT ATTACK in the solo picker, under the difficulty row, with a plain blurb for each plan.
+- HIGH PRESS pushes the off-ball line higher, tackles from further and wins the ball more often, but sprinting drains 25% more stamina.
+- COUNTER sits deeper when the rival has the ball, holds shape in the rival half instead of chasing and keeps the striker high to break fast.
+- ALL-OUT ATTACK pushes the mid up with the striker and keeps the line high, leaving gaps at the back.
+- The HUD shows the plan next to the difficulty, and the tactic carries into career rounds, cup ties, World Cup ties and Ultimate Team matches.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

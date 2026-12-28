@@ -1,5 +1,5 @@
 // Menus: main menu, team select, cup run, league season, career, controls, pause, result.
-import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION } from './config.js';
+import { CLUBS, DIFFICULTY, LENGTHS, LEAGUES, THEMES, VERSION , TACTICS, tacticById } from './config.js';
 import { crestSvg } from './crests.js';
 import { GLYPHS } from './input.js';
 import { cupPath, playerOpponent, roundName, isFinal } from './cup.js';
@@ -323,6 +323,11 @@ export function renderSelect(app, mode) {
           ${Object.values(DIFFICULTY).map((d) => `<button class="pill ${d.id === sel.difficulty ? 'sel' : ''}" data-diff="${d.id}" type="button">${d.label}</button>`).join('')}
         </div>
         <div class="opt-blurb" id="diff-blurb">${DIFFICULTY[sel.difficulty].blurb}</div>
+        <div class="panel-title">TACTIC</div>
+        <div class="opt-row" id="tactic-row">
+          ${TACTICS.map((x) => `<button class="pill ${x.id === (sel.tactic || 'balanced') ? 'sel' : ''}" data-tactic="${x.id}" type="button">${x.label}</button>`).join('')}
+        </div>
+        <div class="opt-blurb" id="tactic-blurb">${tacticById(sel.tactic).blurb}</div>
         <div class="panel-title">MATCH LENGTH</div>
         <div class="opt-row" id="len-row">
           ${LENGTHS.map((l) => `<button class="pill ${l.id === sel.length ? 'sel' : ''}" data-len="${l.id}" type="button">${l.label}</button>`).join('')}
@@ -380,6 +385,13 @@ export function renderSelect(app, mode) {
       el.addEventListener('click', () => {
         app.audio.ui();
         sel.difficulty = el.dataset.diff;
+        renderSelect(app, 'solo');
+      });
+    });
+    body.querySelectorAll('#tactic-row .pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        app.audio.ui();
+        sel.tactic = el.dataset.tactic;
         renderSelect(app, 'solo');
       });
     });

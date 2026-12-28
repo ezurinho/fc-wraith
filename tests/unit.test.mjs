@@ -1,9 +1,9 @@
 // Unit tests for physics, match rules, AI and input mapping. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME, THEMES } from '../src/config.js';
+import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME, THEMES, TACTICS, TACTIC_IDS, tacticById } from '../src/config.js';
 import { createBall, stepBall } from '../src/physics.js';
-import { Match } from '../src/match.js';
+import { Match, normalizeTactic } from '../src/match.js';
 import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
@@ -1256,8 +1256,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.9.0', () => {
-  assert.equal(VERSION, '1.9.0');
+test('config: game name and version 1.10.0', () => {
+  assert.equal(VERSION, '1.10.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
@@ -1917,4 +1917,115 @@ test('season: every real league can run a full season', () => {
     assert.ok(s.objectives[0].target >= 2 && s.objectives[0].target <= n, 'objective fits the league size');
     assert.ok(playerFixture(s), 'the player has a match in round one');
   }
+});
+
+
+// ---------- 1.10.0: tactics ----------
+
+test('config: four tactics with ids, labels and blurbs', () => {
+  assert.deepEqual(TACTIC_IDS, ['balanced', 'press', 'counter', 'attack']);
+  assert.equal(TACTICS.length, 4);
+  for (const t of TACTICS) {
+    assert.ok(t.label && t.blurb, t.id + ' has a label and a blurb');
+    assert.equal(tacticById(t.id).id, t.id);
+  }
+  assert.equal(tacticById('nope').id, 'balanced');
+  assert.equal(tacticById(undefined).id, 'balanced');
+});
+
+test('match: tactic is stored per team and unknown ids fall back to balanced', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], tactic: 'press', rivalTactic: 'counter', rng: makeRng(1) });
+  assert.deepEqual(m.tactics, ['press', 'counter']);
+  assert.equal(m.tactic, 'press');
+  const plain = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(2) });
+  assert.deepEqual(plain.tactics, ['balanced', 'balanced']);
+  assert.equal(normalizeTactic('attack'), 'attack');
+  assert.equal(normalizeTactic('weird'), 'balanced');
+  assert.equal(normalizeTactic(null), 'balanced');
+});
+
+test('match: high press pushes the off-ball line higher and counter sits deeper', () => {
+  function settleZ(tactic) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: makeRng(3) });
+    const team = m.teams[0];
+    const p = team.players[1];
+    const carrier = m.teams[1].players[4];
+    carrier.x = 0; carrier.z = -5;
+    m.ball.x = 0; m.ball.z = -5;
+    m.carrier = carrier;
+    p.x = 0; p.z = -12; p.vx = 0; p.vz = 0;
+    for (let i = 0; i < 180; i++) {
+      m.aiOffBall(p, team, 1 / 60, { hasBall: false, oppHasBall: true, loose: false, presser: team.players[4], hold: false, tactic });
+      m.integratePlayer(p, 1 / 60);
+    }
+    return p.z;
+  }
+  const balanced = settleZ('balanced');
+  const press = settleZ('press');
+  const counter = settleZ('counter');
+  const attack = settleZ('attack');
+  assert.ok(press > balanced, `press defender stays higher than balanced (${press} vs ${balanced})`);
+  assert.ok(counter < balanced, `counter defender sits deeper than balanced (${counter} vs ${balanced})`);
+  assert.ok(attack > balanced, `attack defender stays higher than balanced (${attack} vs ${balanced})`);
+});
+
+test('match: counter does not chase the ball in the rival half, press does', () => {
+  function presserState(tactic) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: () => 0 });
+    const team = m.teams[0];
+    const p = team.players[4];
+    const carrier = m.teams[1].players[4];
+    carrier.x = 0; carrier.z = 10;
+    m.ball.x = 0; m.ball.z = 10;
+    m.carrier = carrier;
+    p.x = 0; p.z = 9.5; p.tackleCd = 0; p.state = 'idle';
+    m.aiOffBall(p, team, 1 / 60, { hasBall: false, oppHasBall: true, loose: false, presser: p, hold: false, tactic });
+    return { state: p.state, carrier: m.carrier === carrier };
+  }
+  const balanced = presserState('balanced');
+  assert.equal(balanced.state, 'tackle', 'balanced presser tackles');
+  assert.equal(balanced.carrier, false, 'balanced presser wins the ball');
+  const press = presserState('press');
+  assert.equal(press.state, 'tackle', 'press presser tackles');
+  assert.equal(press.carrier, false, 'press presser wins the ball');
+  const counter = presserState('counter');
+  assert.equal(counter.state, 'idle', 'counter presser holds his shape in the rival half');
+  assert.equal(counter.carrier, true, 'counter presser does not win the ball there');
+});
+
+test('match: press tactic drains more stamina when sprinting', () => {
+  function staminaAfter(tactic) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], tactic, rng: makeRng(4) });
+    const p = m.teams[0].players[4];
+    p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.tvx = 5; p.tvz = 0; p.sprint = true; p.stamina = 1;
+    for (let i = 0; i < 60; i++) m.integratePlayer(p, 1 / 60);
+    return p.stamina;
+  }
+  const balanced = staminaAfter('balanced');
+  const press = staminaAfter('press');
+  assert.ok(balanced < 1 && press < 1, 'sprinting drains stamina');
+  assert.ok(press < balanced, 'press drains more stamina than balanced');
+  assert.ok(Math.abs(balanced - (1 - PHYS.staminaDrain)) < 0.02, 'balanced drains the base rate');
+  assert.ok(Math.abs(press - (1 - PHYS.staminaDrain * 1.25)) < 0.02, 'press drains 25% more');
+});
+
+test('match: attack tactic pushes the mid higher when the team has the ball', () => {
+  function midZ(tactic) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: makeRng(5) });
+    const team = m.teams[0];
+    const mid = team.players[3];
+    const carrier = team.players[4];
+    carrier.x = 0; carrier.z = 0;
+    m.ball.x = 0; m.ball.z = 0;
+    m.carrier = carrier;
+    mid.x = 0; mid.z = 5; mid.tvx = 0; mid.tvz = 0;
+    m.aiOffBall(mid, team, 1 / 60, { hasBall: true, oppHasBall: false, loose: false, presser: null, hold: false, tactic });
+    return mid.tvz;
+  }
+  const balanced = midZ('balanced');
+  const attack = midZ('attack');
+  const counter = midZ('counter');
+  assert.ok(Math.abs(balanced) < 0.01, 'balanced mid holds his spot at z=5');
+  assert.ok(attack > 0, 'attack mid runs forward');
+  assert.ok(counter < 0, 'counter mid drops a little');
 });
