@@ -3,3 +3,4 @@ node_modules/
 *.log
 dist/
 shots/live/
+.agent/memory.archive-*.json

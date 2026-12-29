@@ -32,6 +32,7 @@
     .stage ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
     .stage li { font-size: 14px; color: #dbe4f0; padding-left: 18px; position: relative; }
     .stage li::before { content: ''; position: absolute; left: 0; top: 7px; width: 8px; height: 8px; background: var(--lime); transform: skewX(-14deg); }
+    .stage code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--lime); background: rgba(200,255,46,.08); padding: 1px 5px; border: 1px solid rgba(200,255,46,.25); }
     .blueprint { background: #071226; border: 1px solid var(--line); padding: 18px; }
     .blueprint svg { width: 100%; height: auto; display: block; }
     .foot { margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 13px; }
@@ -48,7 +49,7 @@
 
     <div class="kicker">HOW IT GREW</div>
     <h1>FROM ENGINE<br>TO <em>FULL GAME</em></h1>
-    <p class="lead">WRAITH FC was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made the game more alive: first the rules and the ball, then the world, then the whole game around it. Stage 4 (v1.1) added the season: more clubs, a cup and your career. Stage 5 (v1.2) made the match feel like real football: crosses, stamina, a smart keeper, fouls and a louder crowd. Stage 6 (v1.3) added a real league season, four stadium moods, new goal celebrations, online quick match and a ranking board. Stage 7 (v1.4) added skill moves, a practice room for penalties and free kicks, and a career with player growth and transfers. Stage 8 (v1.5) added trophies with rewards, an online cup and a lot more life on the pitch. Stage 9 (v1.6) gave the game a new name, WRAITH FC, with new player models, new animations, more graphics, Ultimate Team, a complete career mode and goal replays. Stage 10 (v1.7) took the game to the world stage: a third league, the Champions Cup, a World Cup, a deeper Ultimate Team and online 2v2 co-op. Stage 11 (v1.8) added a snow mood, a referee, EVOLVE cards, a walkout glow, club upgrades, online ranks and a daily challenge. Stage 12 (v1.9) brings the real world: 318 real clubs from 16 leagues and all 219 countries of the world as national teams. Stage 13 (v1.10) adds tactics: four game plans that change how the team moves. Stage 14 (v1.11) adds the finesse shot, tactic changes in the pause menu, a sound mixer and auto quality.</p>
+    <p class="lead">WRAITH FC was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made the game more alive: first the rules and the ball, then the world, then the whole game around it. Stage 4 (v1.1) added the season: more clubs, a cup and your career. Stage 5 (v1.2) made the match feel like real football: crosses, stamina, a smart keeper, fouls and a louder crowd. Stage 6 (v1.3) added a real league season, four stadium moods, new goal celebrations, online quick match and a ranking board. Stage 7 (v1.4) added skill moves, a practice room for penalties and free kicks, and a career with player growth and transfers. Stage 8 (v1.5) added trophies with rewards, an online cup and a lot more life on the pitch. Stage 9 (v1.6) gave the game a new name, WRAITH FC, with new player models, new animations, more graphics, Ultimate Team, a complete career mode and goal replays. Stage 10 (v1.7) took the game to the world stage: a third league, the Champions Cup, a World Cup, a deeper Ultimate Team and online 2v2 co-op. Stage 11 (v1.8) added a snow mood, a referee, EVOLVE cards, a walkout glow, club upgrades, online ranks and a daily challenge. Stage 12 (v1.9) brings the real world: 318 real clubs from 16 leagues and all 219 countries of the world as national teams. Stage 13 (v1.10) adds tactics: four game plans that change how the team moves. Stage 14 (v1.11) adds the finesse shot, tactic changes in the pause menu, a sound mixer and auto quality. Stage 15 (v1.12) adds the one-two, assists, a crowd reaction to wide shots and a goal jingle. Stage 16 (v1.13) adds the repo agent: a small self-learning helper that checks the repo, fixes safe things and learns from what worked.</p>
 
     <section class="stage">
       <div class="shot blueprint">
@@ -639,8 +640,26 @@
       </div>
     </section>
 
+    <section class="stage">
+      <div class="shot">
+        <span class="tag">STAGE 16 · v1.13 · THE REPO AGENT</span>
+        <img src="./shots/01-menu.jpg" alt="Repo agent line on the WRAITH FC menu" />
+      </div>
+      <div>
+        <div class="kicker">STAGE 16 · v1.13</div>
+        <h2>THE REPO AGENT</h2>
+        <p>WRAITH FC now ships its own small repo agent. No LLM and no chatbot: it reads the repo, ranks safe actions with plain rules, fixes what it can, and saves every outcome so it chooses better over time. The menu shows one light paper line with the last decision, the hit rate and the blocked count.</p>
+        <ul>
+          <li>OBSERVE, DECIDE, ACT and LEARN in <code>src/agent.js</code>, with a CLI in <code>tools/agent-cli.mjs</code></li>
+          <li>Real checks: version spots, docs, tests, dist build, checksums and memory health</li>
+          <li>Safe, idempotent fixes: sync versions, build dist, refresh checksums, fix docs, re-run tests</li>
+          <li>Memory in <code>.agent/memory.json</code>: actions that fail twice are left alone and success rates pick what to try first</li>
+        </ul>
+      </div>
+    </section>
+
     <div class="foot">
-      <span>WRAITH FC · v1.12.0 · Three.js + WebAudio + Cloudflare Workers</span>
+      <span>WRAITH FC · v1.13.0 · Three.js + WebAudio + Cloudflare Workers</span>
       <a href="./">PLAY WRAITH FC →</a>
     </div>
   </div>

@@ -12,6 +12,7 @@ import { CONFEDERATIONS } from './nations.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 import { qualityLabel } from './perf.js';
 import { starPlayer } from './match.js';
+import { panelLine } from './agent.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -163,6 +164,8 @@ export function controlsHtml() {
 export function initMenu(app) {
   const input = app.input;
   $('ver-tag').textContent = `v${VERSION}`;
+  const agentEl = $('agent-line-text');
+  if (agentEl) agentEl.textContent = panelLine();
   $('controls-grid').innerHTML = controlsHtml();
 
   document.querySelectorAll('.menu-btn').forEach((btn) => {

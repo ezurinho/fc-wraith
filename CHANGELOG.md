@@ -2,6 +2,22 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.13.0
+
+### Added
+
+- **Repo agent.** WRAITH FC now has its own small self-learning agent in `src/agent.js` with a Node CLI in `tools/agent-cli.mjs`. No LLM and no chatbot: it runs on plain rules. It observes the repo, decides with rules, runs safe fixes and learns from every outcome.
+- **Real checks.** Version spots (`package.json`, `package-lock.json`, `src/config.js`, `index.html`, `public/evolution.html`), CHANGELOG and README notes for the current version, README Repo agent section and project layout, EVOLUTION stage and docs index, English docs, unit tests, dist build freshness (source fingerprint in `dist/version.json`), `dist/SHA256SUMS` and memory health.
+- **Safe, idempotent actions.** Sync version files, build dist, refresh dist checksums, add a CHANGELOG entry, update README notes, add an EVOLUTION stage, fix the README docs index, update the README Repo agent section and project layout, re-run unit tests, repair memory.
+- **Learning memory.** Every decision and outcome is saved in `.agent/memory.json` with atomic writes. Scores follow `base * (0.25 + 0.75 * rate)` with a Laplace prior, and an action that fails twice for the same check is blocked and skipped until a success clears it.
+- **Menu line.** The main menu shows one light paper line with the last decision, the hit rate and the blocked count.
+- **Build output.** `scripts/build.mjs` embeds the saved memory in the bundle, writes a source fingerprint in `dist/version.json` and writes `dist/SHA256SUMS`.
+
+### Tests
+
+- 111 game unit tests and 19 repo agent tests pass (`npm test` runs both).
+- New end to end step `ONLY=agent` checks the menu line and its light style.
+
 ## 1.12.0
 
 ### Added

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "stats": {
+    "repair_memory": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T20:59:56.734Z"
+    },
+    "sync_version": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T21:00:06.998Z"
+    },
+    "build_dist": {
+      "wins": 3,
+      "losses": 0,
+      "tries": 3,
+      "last": "2026-12-29T21:04:05.506Z"
+    }
+  },
+  "blocked": [],
+  "history": [
+    {
+      "ts": "2026-12-29T20:59:56.734Z",
+      "kind": "repair_memory",
+      "context": "agent_memory",
+      "score": 0.6125,
+      "ok": true,
+      "detail": "repaired .agent/memory.json"
+    },
+    {
+      "ts": "2026-12-29T21:00:06.998Z",
+      "kind": "sync_version",
+      "context": "version_sync",
+      "score": 0.6,
+      "ok": true,
+      "detail": "updated package-lock.json to 1.13.0"
+    },
+    {
+      "ts": "2026-12-29T21:00:12.854Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.5938,
+      "ok": true,
+      "detail": "built v1.13.0 -> dist/ (11138 KB)"
+    },
+    {
+      "ts": "2026-12-29T21:03:18.774Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.7125,
+      "ok": true,
+      "detail": "built v1.13.0 -> dist/ (11138 KB)"
+    },
+    {
+      "ts": "2026-12-29T21:04:05.506Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.7719,
+      "ok": true,
+      "detail": "built v1.13.0 -> dist/ (11138 KB)"
+    }
+  ]
+}

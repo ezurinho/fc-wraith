@@ -1,4 +1,4 @@
-// End to end tests in a headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, online, quick match.
+// End to end tests in a headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, online, quick match, craft, onetwo, agent.
 // Run: node tests/e2e.mjs   (online part needs: wrangler dev --port 8787)
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -2011,6 +2011,35 @@ if (!ONLY || ONLY === 'onetwo') await step('onetwo: give and go, assist on the g
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
   } finally { await browser.close(); }
+});
+
+// ============================================================
+// 1.13.0: REPO AGENT LINE ON THE MENU
+// ============================================================
+if (!ONLY || ONLY === 'agent') await step('agent: menu shows the repo agent line in light paper style', async () => {
+  const browser = await launchBrowser();
+  try {
+    const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+    assert.equal(await page.locator('#screen-menu').isVisible(), true, 'menu visible');
+    assert.equal(await page.locator('#agent-line').isVisible(), true, 'agent line visible');
+    assert.equal((await page.locator('.agent-badge').textContent()).trim(), 'REPO AGENT');
+    const line = (await page.locator('#agent-line-text').textContent()).trim();
+    assert.match(line, /^agent: .+ · hit rate \d+% \(\d+\/\d+\) · \d+ blocked$/, `agent line format (${line})`);
+    const style = await page.locator('#agent-line').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, color: s.color, badgeBg: getComputedStyle(el.querySelector('.agent-badge')).backgroundColor };
+    });
+    const bg = style.bg.match(/\d+/g).map(Number);
+    assert.ok((bg[0] + bg[1] + bg[2]) / 3 > 180, `light paper background (${style.bg})`);
+    const fg = style.color.match(/\d+/g).map(Number);
+    assert.ok((fg[0] + fg[1] + fg[2]) / 3 < 80, `dark ink text (${style.color})`);
+    const badge = style.badgeBg.match(/\d+/g).map(Number);
+    assert.ok((badge[0] + badge[1] + badge[2]) / 3 < 60, `dark badge (${style.badgeBg})`);
+    assert.deepEqual(errors, [], 'no page errors');
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
 });
 
 await srv.close();

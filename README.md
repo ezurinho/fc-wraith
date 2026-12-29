@@ -4,11 +4,21 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 16): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.12.0
+## What is new in v1.13.0
+
+- **Repo agent.** WRAITH FC now has its own small self-learning agent. No LLM and no chatbot: it runs on plain rules. It observes the repo (version spots, tests, docs, dist build, checksums, dependencies, memory), decides with rules, runs safe fixes and learns from every outcome. See [Repo agent](#repo-agent).
+- **Real checks.** Version consistency across `package.json`, `package-lock.json`, `src/config.js`, `index.html` and `public/evolution.html`; changelog and README notes for the current version; docs index and EVOLUTION stage; English docs; unit tests; dist build freshness by source fingerprint; `dist/SHA256SUMS`; memory health.
+- **Safe, idempotent actions.** Sync version files, build `dist/`, refresh `dist/SHA256SUMS`, add a CHANGELOG entry, update README notes, add an EVOLUTION stage, fix the README docs index, update the README Repo agent section and project layout, re-run unit tests, repair memory. Running an action twice changes nothing the second time.
+- **Learning memory.** Every decision and outcome is saved in `.agent/memory.json`. Scores follow the success rate (`base * (0.25 + 0.75 * rate)`), and an action that fails twice for the same check is blocked and skipped until a success clears it.
+- **Menu line.** The main menu shows one light paper line with the last decision, the hit rate and the blocked count: `agent: build dist · hit rate 100% (5/5) · 0 blocked`.
+- **Build output.** `node scripts/build.mjs` now writes a source fingerprint in `dist/version.json` and a `SHA256SUMS` file in `dist/`.
+- **Tests.** New `tests/agent.test.mjs` covers the learning loop (initial rate, rate growth, block after two failures, block cleared by success, history cap, memory persistence), dry-run, every real action on a temp copy of the repo, the real run cycle and the CLI. New end to end step `ONLY=agent` checks the menu line and its light style.
+
+## What was new in v1.12.0
 
 - **One-two (give and go).** Hold SPRINT and press PASS to give the ball and sprint into space. The return pass looks for your run. AI players use it too when a rival is close. The match stats count one-twos and the controls screen explains the move.
 - **Assists and a smarter star player.** Every goal keeps the pass or cross that set it up. The goal banner shows the assist, the match stats count assists, and the star player on the result screen is picked by goals and assists.
@@ -225,13 +235,15 @@ Then open http://127.0.0.1:8787.
 ## Tests
 
 ```bash
-npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, daily, world, champions, utdeep, online, quick match, online cup, co-op, craft, onetwo
+npm test           # unit tests: physics, rules, AI, input mapping (no browser) + repo agent tests
+npm run test:unit  # unit tests only
+npm run test:agent # repo agent tests only
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, daily, world, champions, utdeep, online, quick match, online cup, co-op, craft, onetwo, agent
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=ultimate`, `ONLY=career`, `ONLY=replay`, `ONLY=world`, `ONLY=champions`, `ONLY=utdeep`, `ONLY=online`, `ONLY=quick`, `ONLY=onlinecup`, `ONLY=coop`, `ONLY=daily`, `ONLY=craft` or `ONLY=onetwo`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=ultimate`, `ONLY=career`, `ONLY=replay`, `ONLY=world`, `ONLY=champions`, `ONLY=utdeep`, `ONLY=online`, `ONLY=quick`, `ONLY=onlinecup`, `ONLY=coop`, `ONLY=daily`, `ONLY=craft`, `ONLY=onetwo` or `ONLY=agent`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -256,6 +268,35 @@ This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and 
 - **Sound**: `src/audio.js` makes music, crowd and effects with WebAudio. No audio files. It has three buses (music, crowd, effects) with a mixer that is saved in the browser.
 - **Online**: `worker/index.js` has a Durable Object per room that relays messages, a Lobby Durable Object that pairs quick match players, and a Board Durable Object that keeps the top 50 players. The host sends snapshots at 20 Hz. The guest sends input and renders interpolated snapshots. A player who reconnects replaces their old socket, so the match goes on. The client retries with a short backoff and pings the room to keep the link alive.
 - **UI**: plain HTML, CSS and DOM. Fonts are Barlow and Barlow Condensed (SIL Open Font License), stored in `public/fonts`.
+- **Repo agent**: `src/agent.js` holds the pure core (checks, rules, scoring, memory). The game bundle embeds the last saved memory for the menu line. `tools/agent-cli.mjs` runs the same core from Node.
+
+## Repo agent
+
+WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain rules and learns from what worked.
+
+The loop has four steps:
+
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, dependencies and memory.
+- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * success rate)`, so actions that worked before move up.
+- **ACT**: run the best action (sync version files, build dist, refresh checksums, fix docs, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in `.agent/memory.json`. An action that fails twice for the same check is blocked and left alone until a success clears it.
+
+CLI:
+
+```bash
+node tools/agent-cli.mjs run             # one cycle: observe, decide, act, learn
+node tools/agent-cli.mjs run --dry-run   # show what it would do, no writes
+node tools/agent-cli.mjs status          # hit rate, per-kind stats and blocked list
+node tools/agent-cli.mjs reset-memory    # archive memory and start fresh
+```
+
+Add `--json` to `run`, `status` or `observe` for machine output.
+
+The memory file is `.agent/memory.json` (stats, blocked list and the last 200 actions). The main menu shows the same line in the game:
+
+```
+agent: build dist · hit rate 100% (5/5) · 0 blocked
+```
 
 ## Project layout
 
@@ -286,14 +327,18 @@ src/
   clubs.js          real clubs and leagues of the world
   nations.js        all countries of the world and their confederations
   config.js         difficulty, lengths, constants
+  agent.js          repo agent: observe, decide, act and learn
   crests.js         club and nation crests as SVG
   utils.js          small math helpers
   perf.js           quality modes and the slow frame guard
   styles.css        all UI styles
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
+tools/agent-cli.mjs  repo agent command line (run, status, reset-memory)
+tools/agent-env.mjs  repo agent file and command helpers
+.agent/memory.json  repo agent memory (scores and history)
 scripts/            build, serve, deploy
-tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.12)
+tests/              unit, agent, e2e, screenshots
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.13)
 ```
 
 ## License

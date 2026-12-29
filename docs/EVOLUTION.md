@@ -172,6 +172,16 @@ Quick passes, helpers and a lighter idle load.
 - Matchday sound: a short goal jingle after the horn, and a crowd groan with a commentary line when a shot goes wide.
 - Faster idle: gamepad polling slows down when no pad is connected, the minimap reuses a cached pitch and updates at 30 fps, and the renderer stops while the tab is hidden.
 
+## Stage 16 (v1.13) — The repo agent
+
+A small autonomous agent that watches the repo and learns from its own results.
+
+- Repo agent core in `src/agent.js`: OBSERVE, DECIDE, ACT and LEARN with plain rules. No LLM and no chatbot.
+- Real checks: version spots, changelog, README notes, docs index, English docs, unit tests, dist build, checksums and memory health.
+- Safe, idempotent actions: sync version files, build dist, refresh checksums, fix docs, re-run tests and repair memory.
+- Learning: every outcome is saved in `.agent/memory.json`. An action that fails twice for the same check is blocked, and the score of each action follows its success rate.
+- The main menu shows one light paper line with the last decision, the hit rate and the blocked count.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.
