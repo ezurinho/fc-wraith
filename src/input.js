@@ -36,6 +36,12 @@ export function emptyState(kind = 'none') {
   };
 }
 
+export const PAD_POLL_MS = 10;
+export const PAD_IDLE_MS = 250;
+export function padPollDelay(connected = 0) {
+  return connected > 0 ? PAD_POLL_MS : PAD_IDLE_MS;
+}
+
 export function clearEdges(s) {
   return {
     ...s,
@@ -81,6 +87,7 @@ export class InputManager {
       if (!e.gamepad) return;
       this.padIds.set(e.gamepad.index, e.gamepad.id);
       this.onGamepadChange?.(e.gamepad, true);
+      this.schedulePadPoll();
     });
     win.addEventListener('gamepaddisconnected', (e) => {
       if (!e.gamepad) return;
@@ -89,11 +96,20 @@ export class InputManager {
       this.padTapped.delete(e.gamepad.index);
       this.padReleased.delete(e.gamepad.index);
       this.onGamepadChange?.(e.gamepad, false);
+      this.schedulePadPoll();
     });
-    // Poll pads on a fast timer too, so a quick tap is never lost between slow frames.
-    if (!this._padTimer && typeof setInterval === 'function') {
-      this._padTimer = setInterval(() => this.pollPads(), 10);
-    }
+    // Poll pads fast while one is connected, and slowly when none is around.
+    this.schedulePadPoll();
+  }
+
+  schedulePadPoll() {
+    if (!this._attached || typeof setTimeout !== 'function') return;
+    if (this._padTimer) clearTimeout(this._padTimer);
+    const connected = this.padIds.size || this.padStates.filter(Boolean).length;
+    this._padTimer = setTimeout(() => {
+      this.pollPads();
+      this.schedulePadPoll();
+    }, padPollDelay(connected));
   }
 
   pollPads() {
@@ -195,7 +211,7 @@ export class InputManager {
     this.kb2 = this.readKeys(KEYS.p2, this.kbHeld.p2, 'p2');
     this.tapped.clear();
 
-    this.pollPads();
+    if (!this._attached || this.padIds.size || this.padStates.some(Boolean)) this.pollPads();
     this.padTapped.clear();
     this.padReleased.clear();
 

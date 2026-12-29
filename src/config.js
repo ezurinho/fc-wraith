@@ -2,7 +2,7 @@
 import { CLUBS, LEAGUES } from './clubs.js';
 export { CLUBS, LEAGUES };
 
-export const VERSION = '1.11.0';
+export const VERSION = '1.12.0';
 export const GAME_NAME = 'WRAITH FC';
 
 export const PITCH = {
@@ -132,6 +132,7 @@ export const COMMENTARY = {
   volley: ['What a volley!', 'First time! He hits it on the volley!', 'Volley! That is a strike!', 'Out of the air!'],
   finesse: ['Finesse! He bends it toward the corner!', 'Curled shot! The keeper can only watch!', 'What a curl! Picked his spot!', 'Finesse shot! Around the keeper!'],
   roulette: ['A full spin! The defender is dizzy!', 'Roulette! He turns and he is gone!', 'Spin move! What a turn!'],
+  oneTwo: ['One-two! He gives it and goes!', 'Quick one-two! The return is on.', 'Give and go! He is on the move.', 'A neat one-two!'],
   replay: ['Let us see that again.', 'Watch this from another angle.', 'Here is the replay.'],
   intro: ['Welcome to WRAITH FC. The night is loud and the pitch is fast.', 'WRAITH FC is back. Five a side, full speed.', 'Good evening from the Wraith Arena.'],
   miss: ['Wide! He will want that one back.', 'Off target. The crowd groans.', 'Just past the post!'],

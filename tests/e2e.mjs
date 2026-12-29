@@ -1863,6 +1863,156 @@ if (!ONLY || ONLY === 'craft') await step('craft: finesse shot, pause tactics, s
   } finally { await browser.close(); }
 });
 
+// ============================================================
+// 1.12.0: ONE-TWO, ASSISTS, MISS REACTION
+// ============================================================
+if (!ONLY || ONLY === 'onetwo') await step('onetwo: give and go, assist on the goal banner, star player, miss reaction', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+
+  // controls explain the one-two
+  await page.click('[data-action="controls"]');
+  await page.waitForTimeout(200);
+  const controls = await page.locator('#controls-grid').textContent();
+  assert.ok(controls.includes('One-two (sprint + pass)'), 'controls explain the one-two');
+  assert.ok(controls.includes('one-two'), 'touch note explains the one-two');
+  await page.click('#btn-controls-close');
+  await page.waitForTimeout(150);
+
+  // solo match: hold sprint and press pass to start a one-two
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(400);
+  await sim(page, 2.5);
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0; m.kickoffGrace = 0;
+    const t = m.teams[0];
+    const p = t.players[3];
+    const mate = t.players[4];
+    for (const o of m.teams[1].players) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; o.tackleCd = 5; o.decisionT = 5; }
+    p.x = 0; p.z = 0; p.vx = 0; p.vz = 0; p.state = 'idle'; p.stateTime = 0; p.charging = false;
+    mate.x = 0; mate.z = 7; mate.vx = 0; mate.vz = 0; mate.state = 'idle'; mate.stateTime = 0;
+    t.active = 3;
+    m.carrier = p; m.ball.x = 0; m.ball.z = 0.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0;
+  });
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('Space');
+  await page.waitForFunction(() => !!window.__fcw.match.oneTwo, null, { timeout: 6000 }).catch(() => {});
+  await page.keyboard.up('Space');
+  await page.keyboard.up('ShiftLeft');
+  const ot = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const t = m.teams[0];
+    return { oneTwo: m.oneTwo ? m.oneTwo.player.idx : -1, stat: t.stats.oneTwos, active: t.active };
+  });
+  assert.equal(ot.oneTwo, 3, 'sprint plus pass starts a one-two');
+  assert.equal(ot.stat, 1, 'one-two counted in the stats');
+  assert.equal(ot.active, 4, 'control moves to the receiver');
+
+  // the passer runs forward after the give
+  await page.waitForFunction(() => window.__fcw.match.teams[0].players[3].z > 0.8, null, { timeout: 6000 }).catch(() => {});
+  const run = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return { z: m.teams[0].players[3].z, stat: m.teams[0].stats.oneTwos };
+  });
+  assert.ok(run.z > 0.8, `the passer runs forward after the give (${run.z})`);
+  assert.equal(run.stat, 1, 'one-two stays counted');
+
+  // the receiver has the ball and presses pass: the return pass looks for the runner
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    const t = m.teams[0];
+    const mate = t.players[4];
+    const runner = t.players[3];
+    mate.x = 0; mate.z = 10; mate.vx = 0; mate.vz = 0; mate.state = 'idle'; mate.stateTime = 0;
+    runner.x = 0; runner.z = 16; runner.vx = 0; runner.vz = 0; runner.state = 'idle'; runner.stateTime = 0;
+    t.active = 4;
+    m.carrier = mate; m.lastTouch = mate;
+    m.ball.x = 0; m.ball.z = 10.4; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0; m.ball.spin = 0;
+    m.oneTwo = { player: runner, team: 0, t: 2.5 };
+  });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => { const m = window.__fcw.match; return m.lastPass && m.lastPass.to && m.lastPass.to.idx === 3; }, null, { timeout: 6000 }).catch(() => {});
+  const back = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return { target: m.passTarget ? m.passTarget.idx : -1, lastTo: m.lastPass && m.lastPass.to ? m.lastPass.to.idx : -1, active: m.teams[0].active };
+  });
+  assert.equal(back.target, 3, 'the return pass looks for the runner');
+  assert.equal(back.lastTo, 3, 'the return pass goes to the runner');
+  assert.equal(back.active, 3, 'control moves to the runner');
+
+  // wide shot: the crowd reacts and the commentary says it went wide
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0; m.freekick = null; m.kickoffGrace = 0; m.oneTwo = null; m.lastPass = null;
+    const t = m.teams[0];
+    const p = t.players[4];
+    const gk = m.teams[1].players[0];
+    gk.x = 0; gk.z = -33.2; gk.state = 'idle'; gk.gkHold = 0;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 20; o.z = -20; o.vx = 0; o.vz = 0; o.tackleCd = 5; o.decisionT = 5; } }
+    p.x = 0; p.z = 4; p.vx = 0; p.vz = 0; p.state = 'idle'; p.stateTime = 0;
+    t.active = 4;
+    m.carrier = p; m.ball.x = 0; m.ball.z = 4.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0; m.ball.spin = 0;
+    m.rng = () => 1;
+    m.shoot(p, 1, { human: true, aimY: 1 });
+  });
+  await sim(page, 1.6);
+  await page.waitForTimeout(150);
+  const miss = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return { phase: m.phase, score: m.teams[0].score, shots: m.teams[0].stats.shots, comm: document.getElementById('commentary-text').textContent };
+  });
+  assert.equal(miss.phase, 'play', 'no goal on the wide shot');
+  assert.equal(miss.score, 0, 'score stays 0');
+  assert.ok(miss.shots >= 1, 'wide shot counted');
+  assert.ok(/Wide|Off target|Just past/.test(miss.comm), `commentary calls the miss (${miss.comm})`);
+
+  // pass then goal: the goal banner shows the assist and the result star is set
+  const goalInfo = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0; m.freekick = null; m.kickoffGrace = 0; m.oneTwo = null; m.lastPass = null; m.shotInFlight = null;
+    m.rng = () => 0.5;
+    const t = m.teams[0];
+    const passer = t.players[3];
+    const scorer = t.players[4];
+    const gk = m.teams[1].players[0];
+    gk.x = 2.8; gk.z = -33.2; gk.state = 'idle'; gk.gkHold = 0;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 18; o.z = -28; o.vx = 0; o.vz = 0; o.tackleCd = 5; o.decisionT = 5; } }
+    passer.x = 0; passer.z = 14; passer.vx = 0; passer.vz = 0; passer.state = 'idle'; passer.stateTime = 0;
+    scorer.x = 0; scorer.z = 21; scorer.vx = 0; scorer.vz = 0; scorer.state = 'idle'; scorer.stateTime = 0;
+    t.active = 3;
+    m.carrier = passer; m.ball.x = 0; m.ball.z = 14.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0; m.ball.spin = 0;
+    m.pass(passer, { target: { mate: scorer, x: 0, z: 21 } });
+    m.carrier = scorer; m.ball.x = 0; m.ball.z = 21.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0; m.ball.spin = 0;
+    m.shoot(scorer, 1, { human: true, aimY: -0.6, curve: 0 });
+    window.__fcw.simulate(1.2);
+    const log = m.goalLog[m.goalLog.length - 1] || null;
+    return { phase: m.phase, score: m.teams[0].score, log, banner: document.getElementById('center-overlay').textContent, stats: { ...t.stats } };
+  });
+  assert.equal(goalInfo.phase, 'goal', 'goal phase after the shot');
+  assert.equal(goalInfo.score, 1, 'goal counted');
+  assert.ok(goalInfo.log && goalInfo.log.assistName, 'goal log keeps the assist');
+  assert.equal(goalInfo.stats.assists, 1, 'assist counted in the stats');
+  assert.ok(goalInfo.banner.includes('ASSIST'), `goal banner shows the assist (${goalInfo.banner})`);
+
+  // full time: result shows the new stat rows and the star player
+  await page.evaluate(() => { const m = window.__fcw.match; m.phase = 'play'; m.half = 2; m.time = m.totalSeconds - 0.05; });
+  await sim(page, 0.2);
+  await page.waitForSelector('#screen-result', { state: 'visible', timeout: 8000 });
+  const statsText = await page.locator('#result-stats').textContent();
+  assert.ok(statsText.includes('ASSISTS'), 'result stats show assists');
+  assert.ok(statsText.includes('ONE-TWOS'), 'result stats show one-twos');
+  const star = await page.locator('#result-star').textContent();
+  assert.ok(star.includes('STAR PLAYER'), 'result shows the star player');
+  assert.ok(star.includes('GOAL'), 'star player shows the goals');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
+});
+
 await srv.close();
 console.log('\n==== SUMMARY ====');
 for (const r of results) console.log(r);

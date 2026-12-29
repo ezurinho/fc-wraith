@@ -8,7 +8,16 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.11.0
+## What is new in v1.12.0
+
+- **One-two (give and go).** Hold SPRINT and press PASS to give the ball and sprint into space. The return pass looks for your run. AI players use it too when a rival is close. The match stats count one-twos and the controls screen explains the move.
+- **Assists and a smarter star player.** Every goal keeps the pass or cross that set it up. The goal banner shows the assist, the match stats count assists, and the star player on the result screen is picked by goals and assists.
+- **Crowd reacts to wide shots.** A shot that goes wide or over gets a groan from the crowd and a line from the commentator.
+- **Goal jingle.** Every goal plays a short jingle after the horn.
+- **Lighter load when idle.** Gamepad polling runs 25 times slower when no pad is connected and speeds up when one connects. The minimap draws the pitch once and updates at 30 fps. The game stops drawing while the tab is hidden.
+- **Tests.** Seven new unit tests cover the one-two, the AI one-two, assists from passes and crosses, wide-shot misses, the star player picker, idle gamepad polling and the new sound effects. A new end to end step (`ONLY=onetwo`) checks the one-two from the keyboard, the assist on the goal banner, the miss reaction and the new result stats.
+
+## What was new in v1.11.0
 
 - **Finesse shot.** Hold SPRINT when you let go of SHOOT to curl a slower shot toward the far corner. The ball bends around the keeper and stays inside the post. Push up or down while shooting to pick the side. AI strikers use it too when they shoot from a wide angle. The controls screen, commentary and match stats now cover it.
 - **Change your tactic in the pause menu.** Pause any solo match, career round, cup tie, World Cup tie, Champions Cup tie or Ultimate Team match and pick a new plan: BALANCED, HIGH PRESS, COUNTER or ALL-OUT ATTACK. The change starts right away, the HUD shows the new plan, and the next match keeps it.
@@ -44,7 +53,8 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
 - **Stadium in 3D with five moods**: pick Night, Dusk, Day, Rain or Snow before a match. Night has floodlights and a starry sky. Dusk has a warm sunset. Day has a bright blue sky. Rain has falling drops, a wet pitch and rain sound. Snow has falling flakes, a white pitch and a cold sky. Every stadium has mowing stripes, lines, goals with nets that move, LED boards, stands with a crowd that jumps and camera flashes, and a big screen with the live score.
 - **Two teams of five**: keeper, two defenders, one mid and one striker. Your team mates and the rivals move on their own.
 - **Ball physics**: gravity, bounce, roll, air drag, curve (spin), posts and crossbar, and a net that catches the ball.
-- **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, fouls, saves, passes, tackles). A referee in yellow and black runs with the play.
+- **Match rules**: kick off, goals, half time with side swap, full time, fouls and free kicks, added stats (possession, shots, on target, crosses, one-twos, assists, fouls, saves, passes, tackles). A referee in yellow and black runs with the play.
+- **Assists and star player**: every goal keeps the pass or cross that set it up. The goal banner shows the assist, the stats count assists, and the result screen picks the star player by goals and assists.
 - **Cross and header**: press X (or □) with the ball to swing a high cross into the box. The striker runs to meet it and can head it at goal. The keeper can come out and claim it.
 - **Sprint with stamina**: hold sprint to run faster, but the blue stamina bar under the power bar goes down. When it is empty your legs are heavy. Rest to fill it back.
 - **Smart keeper**: the keeper covers the near post, comes off his line for through balls and loose balls in the box, claims high crosses and throws the ball out fast.
@@ -59,7 +69,7 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
   - **Online 1v1** with a 4-letter room code or a link, or **Quick Match** to play a random player with no code. Host runs the match, guest sends input. Rooms run on a Cloudflare Durable Object. Either player can ask for a quick rematch, and the game reconnects by itself if the connection drops. Type your name and the winner goes on the Online Ranking board.
   - **Online 2v2 co-op**: in a room the host switches the mode to 2v2 CO-OP. Both players play on the same team against the computer. The guest controls the team mate nearest to the ball.
   - **Practice**: a penalty shootout (best of five, then sudden death) and free kick practice (a wall of three, a new spot every time).
-- **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Hold SPRINT and press SKILL to do a full spin move (roulette). Hold SPRINT when you let go of SHOOT to bend a finesse shot toward the far corner. Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
+- **Skills**: press SKILL with the ball to do a stepover and leave a close rival behind. Hold SPRINT and press SKILL to do a full spin move (roulette). Hold SPRINT when you let go of SHOOT to bend a finesse shot toward the far corner. Hold SPRINT and press PASS to play a one-two: you give the ball, sprint into space and the return pass looks for your run. Press THRU to play a filtered pass through the gap when the lane is open. Press SHOOT when the ball is in the air near you to hit a volley.
 - **Career**: your record is saved in the browser. Matches, wins, draws, losses, goals, clean sheets, best win, cups, league titles, top scorer, clubs you played and your last 8 matches. In the league season your squad has five players with rating, age, goals and matches. Players grow after every match and you sign and sell players in the transfer window.
 - **Trophies and rewards**: 20 trophies to win in the CAREER screen. Every match and every trophy gives XP and levels up your profile. Some trophies unlock new match balls: GOLD for your first win, NEON for 10 stepovers and EMBER for the cup. Pick your ball in the TROPHIES tab. The result screen shows your XP, new trophies and the star player of the match.
 - **Daily challenge**: one small goal every day on the menu, like win a match, score 3 goals or open a pack. Claim coins and XP once a day.
@@ -67,7 +77,7 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
 - **Three input types**: keyboard, gamepad (Xbox and PlayStation glyphs) and touch (stick + buttons, with a RUN button for sprint).
 - **Tactics**: pick BALANCED, HIGH PRESS, COUNTER or ALL-OUT ATTACK before a solo match, a career round, a cup tie, a World Cup tie, a Champions Cup tie or an Ultimate Team match. The plan changes the off-ball line, the press, the tackle rate, the mid runs and the stamina drain, and the HUD shows it next to the difficulty. You can also change the plan from the pause menu during the match.
 - **318 real clubs in 16 leagues** (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Primeira Liga, Eredivisie, Brasileirao, Liga Profesional, MLS, Liga MX, Saudi Pro League, Super Lig, Pro League, Scottish Premiership and the Championship), each with its own crest, kit colors, kit pattern, city, rating and five players. Plus **219 national teams**: all 211 FIFA members and 8 countries outside FIFA, each with its own crest, kit and players.
-- **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn and roar. The MIXER on the menu sets the level for music, crowd and effects, and saves it in the browser.
+- **Sound made in the browser**: menu music, match beat, crowd, claps and chants, boos, whistle, kicks, post hit, saves, goal horn, a short goal jingle, a groan when a shot goes wide, and roar. The MIXER on the menu sets the level for music, crowd and effects, and saves it in the browser.
 - **Live commentator**: short lines for kick off, crosses, headers, saves, fouls, free kicks, tired legs and the score as the clock runs.
 - **Goal show**: goal camera that zooms in on the scorer, confetti, fireworks over the stands, net ripple, a white goal flash, screen shake, LED boards that flash and a GOAL banner with the scorer and the minute. Then a **replay** shows the goal again from a low tracking camera with a REPLAY badge. The scorer celebrates with a corner run, a knee slide, a team group hug, a jump, a fist pump or a spin. Players watch the ball, lean into a sprint, jump for headers, lunge in to tackle, throw the ball out, look frustrated after a miss, appeal to the ref after a foul and put their hands on their knees when they are tired. Sprinting players kick up dust, shorts show the number and socks have a stripe. The camera swoops in at kick off and opens up near the goal.
 - **TV style HUD**: a broadcast scoreboard with a WFC channel bug, a LIVE pill, team color strips, a score pop on every goal, clock, active player card, power bar, stamina bar, commentary line, minimap and control hints that match the device you are using. Penalties and free kicks show an aim marker on the goal.
@@ -79,6 +89,7 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
 |---|---|---|---|---|
 | Move | W A S D | Arrow keys | Left stick | Left stick |
 | Pass | Space or J | , | A / ✕ | PASS |
+| One-two (sprint + pass) | Shift + Space | R-Shift + , | RT + A / R2 + ✕ | RUN + PASS |
 | Shoot (hold for power) | K | . | B / ○ | SHOOT |
 | Finesse shot (sprint + shoot) | Shift + K | R-Shift + . | RT + B / R2 + ○ | RUN + SHOOT |
 | Through ball (filtered pass) | L or E | / | Y / △ | THRU |
@@ -90,7 +101,7 @@ How it grew (stage 1 to 14): **https://fc-wraith.ezurinho.workers.dev/evolution.
 | Sprint (uses stamina) | Left Shift | Right Shift | RT / R2 | RUN |
 | Pause | Esc or P | — | Start / Options | II button |
 
-Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. Hold SPRINT when you let go of SHOOT to curl a finesse shot toward the far corner. With the ball, press X to cross into the box and your striker runs to meet it. Press SKILL with the ball to feint past a close defender. Press THRU to thread a fast filtered pass through an open gap. Press SHOOT when a high ball drops near you to hit a volley. On defense, press SLIDE to lunge at the ball. Hit the player and not the ball and the ref gives a free kick. Sprint is fast, but watch the blue stamina bar. Pause the match to change your tactic.
+Tips: hold SHOOT to fill the power bar. Push the stick up or down while shooting to pick the far or near corner. Push left or right to bend the ball. Hold SPRINT when you let go of SHOOT to curl a finesse shot toward the far corner. Hold SPRINT and press PASS to play a one-two and sprint into space for the return. With the ball, press X to cross into the box and your striker runs to meet it. Press SKILL with the ball to feint past a close defender. Press THRU to thread a fast filtered pass through an open gap. Press SHOOT when a high ball drops near you to hit a volley. On defense, press SLIDE to lunge at the ball. Hit the player and not the ball and the ref gives a free kick. Sprint is fast, but watch the blue stamina bar. Pause the match to change your tactic.
 
 ## Screens
 
@@ -215,12 +226,12 @@ Then open http://127.0.0.1:8787.
 
 ```bash
 npm test           # unit tests: physics, rules, AI, input mapping (no browser)
-npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, daily, world, champions, utdeep, online, quick match, online cup, co-op, craft
+npm run test:e2e   # headless browser: solo, gameplay, season, themes, skills, practice, trophies, cup, gamepad, local 2P, touch, ultimate, career, replay, daily, world, champions, utdeep, online, quick match, online cup, co-op, craft, onetwo
 npm run shots      # screenshots into shots/
 npm run live       # check the live site (set LIVE_URL for another URL)
 ```
 
-The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=ultimate`, `ONLY=career`, `ONLY=replay`, `ONLY=world`, `ONLY=champions`, `ONLY=utdeep`, `ONLY=online`, `ONLY=quick`, `ONLY=onlinecup`, `ONLY=coop`, `ONLY=daily` or `ONLY=craft`.
+The online part of `test:e2e` needs `npm run rooms` running first. Set `ONLINE_URL` to test another URL. Run one part with `ONLY=solo`, `ONLY=gameplay`, `ONLY=season`, `ONLY=themes`, `ONLY=skills`, `ONLY=practice`, `ONLY=trophies`, `ONLY=cup`, `ONLY=gamepad`, `ONLY=local`, `ONLY=touch`, `ONLY=ultimate`, `ONLY=career`, `ONLY=replay`, `ONLY=world`, `ONLY=champions`, `ONLY=utdeep`, `ONLY=online`, `ONLY=quick`, `ONLY=onlinecup`, `ONLY=coop`, `ONLY=daily`, `ONLY=craft` or `ONLY=onetwo`.
 
 `npm run live` checks the live site: health, version, home page, evolution page, images and console errors.
 
@@ -236,7 +247,8 @@ This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and 
 
 ## How it is built
 
-- **Rendering**: Three.js (WebGL). ACES tone mapping, soft shadows, bloom and a film grade pass (vignette, contrast, grain) on high quality. Low quality turns the composer off and lowers the shadow map. Quality has three modes: AUTO, HIGH and LOW. AUTO starts high and drops to low by itself when the frame rate stays low; your pick is saved in the browser.
+- **Rendering**: Three.js (WebGL). ACES tone mapping, soft shadows, bloom and a film grade pass (vignette, contrast, grain) on high quality. Low quality turns the composer off and lowers the shadow map. Quality has three modes: AUTO, HIGH and LOW. AUTO starts high and drops to low by itself when the frame rate stays low; your pick is saved in the browser. The minimap draws its pitch once and updates at 30 fps, and the loop skips drawing while the tab is hidden.
+- **Performance**: gamepad polling runs 100 times a second while a pad is connected and 4 times a second when none is around, so idle play uses less CPU.
 - **Simulation**: `src/match.js` runs at a fixed 60 Hz step. Players steer with acceleration and turn limits. AI reads roles, ball position and pressure to press, mark, pass, shoot or clear.
 - **Ball**: `src/physics.js` is plain math with no rendering, so it is easy to test.
 - **Players**: smooth models built from clean shapes in `src/player.js` (cached materials and textures), with a face texture, hair styles, kits, boots and gloves. Poses blend into each other for smooth motion: run cycle, kick with follow through, volley, header, slide, dive, spin move and six celebrations.
@@ -281,7 +293,7 @@ src/
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 scripts/            build, serve, deploy
 tests/              unit, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.11)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.12)
 ```
 
 ## License

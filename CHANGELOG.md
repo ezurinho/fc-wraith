@@ -2,6 +2,21 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.12.0
+
+### Added
+
+- **One-two (give and go).** Hold SPRINT and press PASS to give the ball and sprint into space. The return pass looks for your run. AI players use it too when a rival is close. Match stats count one-twos and the controls screen explains the move.
+- **Assists.** Every goal keeps the pass or cross that set it up. The goal banner shows the assist, the match stats count assists, and the star player on the result screen is picked by goals and assists.
+- **Crowd reaction to wide shots.** A shot that goes wide or over gets a groan from the crowd and a line from the commentator.
+- **Goal jingle.** Every goal plays a short jingle after the horn.
+- **Faster idle.** Gamepad polling runs 25 times slower when no pad is connected and speeds up when one connects. The minimap draws the pitch once and updates at 30 fps. The game stops drawing while the tab is hidden.
+
+### Tests
+
+- 111 unit tests pass (7 new).
+- New end to end step `ONLY=onetwo` covers the one-two from the keyboard, the assist on the goal banner, the miss reaction and the new result stats.
+
 ## 1.11.0
 
 ### Added

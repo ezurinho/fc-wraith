@@ -39,6 +39,8 @@ export class Hud {
     this.commTimer = 0;
     this.lastComm = '';
     this.toastTimer = 0;
+    this.miniBg = null;
+    this.miniT = 0;
     this.bindTouch();
   }
 
@@ -112,7 +114,11 @@ export class Hud {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.toastEl.classList.remove('show');
     }
-    this.drawMinimap(match);
+    this.miniT = (this.miniT || 0) - dt;
+    if (this.miniT <= 0) {
+      this.miniT = 1 / 30;
+      this.drawMinimap(match);
+    }
   }
 
   popScore(el) {
@@ -151,11 +157,12 @@ export class Hud {
     else this.showOverlay(`<div class="count-num" style="color:var(--cyan)">GO!</div>`, 700);
   }
 
-  goalBanner(team, scorer, minute) {
+  goalBanner(team, scorer, minute, assistName = '') {
     this.showOverlay(`<div class="goal-banner">
       <h2>GOAL!</h2>
       <div class="gb-team" style="color:${team.club.colors.primary}">${team.club.name}</div>
       <div class="gb-scorer">${scorer ? scorer.name : ''} · ${scorer ? scorer.role : ''}${minute ? ` · ${minute}'` : ''}</div>
+      ${assistName ? `<div class="gb-assist">ASSIST · ${assistName}</div>` : ''}
     </div>`, 3000);
   }
 
@@ -166,8 +173,10 @@ export class Hud {
       ['POSSESSION', `${poss[0]}%`, `${poss[1]}%`],
       ['SHOTS', h.stats.shots, a.stats.shots],
       ['ON TARGET', h.stats.onTarget, a.stats.onTarget],
+      ['ASSISTS', h.stats.assists || 0, a.stats.assists || 0],
       ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0],
       ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0],
+      ['ONE-TWOS', h.stats.oneTwos || 0, a.stats.oneTwos || 0],
       ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0],
       ['FINESSE', h.stats.finesse || 0, a.stats.finesse || 0],
       ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0],
@@ -193,10 +202,10 @@ export class Hud {
     this.hintsEl.innerHTML = html;
   }
 
-  drawMinimap(match) {
-    const g = this.mctx;
-    const W = this.mini.width, H = this.mini.height;
-    g.clearRect(0, 0, W, H);
+  buildMinimapBg(W, H) {
+    const bg = document.createElement('canvas');
+    bg.width = W; bg.height = H;
+    const g = bg.getContext('2d');
     const pad = 8;
     const pw = W - pad * 2, ph = H - pad * 2;
     const mx = (z) => pad + ((z + 34) / 68) * pw;
@@ -212,11 +221,24 @@ export class Hud {
     // boxes
     for (const s of [-1, 1]) {
       const z0 = s > 0 ? 25 : -34;
+      g.strokeStyle = 'rgba(255,255,255,0.55)';
       g.strokeRect(mx(z0), my(-11), (9 / 68) * pw, (22 / 44) * ph);
       g.strokeStyle = 'rgba(200,255,46,0.8)';
       g.strokeRect(mx(s > 0 ? 34 : -34) - (s > 0 ? 0 : 3), my(-3.2), 3, (6.4 / 44) * ph);
-      g.strokeStyle = 'rgba(255,255,255,0.55)';
     }
+    return bg;
+  }
+
+  drawMinimap(match) {
+    const g = this.mctx;
+    const W = this.mini.width, H = this.mini.height;
+    if (!this.miniBg) this.miniBg = this.buildMinimapBg(W, H);
+    g.clearRect(0, 0, W, H);
+    g.drawImage(this.miniBg, 0, 0);
+    const pad = 8;
+    const pw = W - pad * 2, ph = H - pad * 2;
+    const mx = (z) => pad + ((z + 34) / 68) * pw;
+    const my = (x) => pad + ((x + 22) / 44) * ph;
     // players
     for (const t of match.teams) {
       for (const p of t.players) {

@@ -11,6 +11,7 @@ import { NATIONS, worldPath, worldOpponent, worldRoundName, worldIsFinal } from 
 import { CONFEDERATIONS } from './nations.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
 import { qualityLabel } from './perf.js';
+import { starPlayer } from './match.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,6 +118,7 @@ export function controlsHtml() {
       <h4>Keyboard · P1</h4>
       ${row('Move', 'W A S D')}
       ${row('Pass', 'SPACE / J')}
+      ${row('One-two (sprint + pass)', 'SHIFT + SPACE')}
       ${row('Shoot (hold)', 'K')}
       ${row('Finesse shot (sprint + shoot)', 'SHIFT + K')}
       ${row('Through ball (filtered)', 'L / E')}
@@ -132,6 +134,7 @@ export function controlsHtml() {
       <h4>Gamepad · Xbox / PS</h4>
       ${row('Move', 'LEFT STICK')}
       ${row('Pass', 'A / ✕')}
+      ${row('One-two (sprint + pass)', 'RT + A / R2 + ✕')}
       ${row('Shoot (hold)', 'B / ○')}
       ${row('Finesse shot (sprint + shoot)', 'RT + B / R2 + ○')}
       ${row('Through ball (filtered)', 'Y / △')}
@@ -153,7 +156,7 @@ export function controlsHtml() {
       ${row('P2 slide', ';')}
       ${row('P2 switch', "'")}
       ${row('P2 sprint', 'R-SHIFT')}
-      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold RUN to sprint. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Hold SPRINT and press SKILL to do a full spin move. Hold SPRINT when you let go of SHOOT to bend a finesse shot toward the far corner. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
+      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold RUN to sprint. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Hold SPRINT and press SKILL to do a full spin move. Hold SPRINT when you let go of SHOOT to bend a finesse shot toward the far corner. Press SHOOT when the ball is in the air near you to hit a volley. Hold RUN and tap PASS to play a one-two and sprint into space for the return. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
     </div>`;
 }
 
@@ -569,10 +572,12 @@ export function showResult(app, info = {}) {
     ['SHOTS', h.stats.shots, a.stats.shots, h.stats.shots, a.stats.shots],
     ['ON TARGET', h.stats.onTarget, a.stats.onTarget, h.stats.onTarget, a.stats.onTarget],
     ['PASSES', h.stats.passes, a.stats.passes, h.stats.passes, a.stats.passes],
+    ['ASSISTS', h.stats.assists || 0, a.stats.assists || 0, h.stats.assists || 0, a.stats.assists || 0],
     ['SAVES', h.stats.saves, a.stats.saves, h.stats.saves, a.stats.saves],
     ['TACKLES', h.stats.tackles, a.stats.tackles, h.stats.tackles, a.stats.tackles],
     ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0, h.stats.crosses || 0, a.stats.crosses || 0],
     ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0, h.stats.through || 0, a.stats.through || 0],
+    ['ONE-TWOS', h.stats.oneTwos || 0, a.stats.oneTwos || 0, h.stats.oneTwos || 0, a.stats.oneTwos || 0],
     ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0, h.stats.volleys || 0, a.stats.volleys || 0],
     ['FINESSE', h.stats.finesse || 0, a.stats.finesse || 0, h.stats.finesse || 0, a.stats.finesse || 0],
     ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0, h.stats.fouls || 0, a.stats.fouls || 0],
@@ -587,11 +592,12 @@ export function showResult(app, info = {}) {
   const starEl = $('result-star');
   if (starEl) {
     const local = app.localTeam ?? 0;
-    const map = new Map();
-    for (const g of m.goalLog || []) if (g.team === local) map.set(g.name, (map.get(g.name) || 0) + 1);
-    let best = null;
-    for (const [name, goals] of map) if (!best || goals > best.goals) best = { name, goals };
-    starEl.innerHTML = best ? `<span class="star-mark">★</span> STAR PLAYER <b>${esc(best.name)}</b> <span>${best.goals} GOAL${best.goals === 1 ? '' : 'S'}</span>` : '';
+    const best = starPlayer(m.goalLog || [], local);
+    const bits = best ? [
+      best.goals ? `${best.goals} GOAL${best.goals === 1 ? '' : 'S'}` : '',
+      best.assists ? `${best.assists} ASSIST${best.assists === 1 ? '' : 'S'}` : '',
+    ].filter(Boolean) : [];
+    starEl.innerHTML = best ? `<span class="star-mark">★</span> STAR PLAYER <b>${esc(best.name)}</b> <span>${bits.join(' · ')}</span>` : '';
     starEl.classList.toggle('hidden', !best);
   }
   const trEl = $('result-trophies');

@@ -54,7 +54,7 @@ export class Match {
         index: i, club, attackDir: i === 0 ? 1 : -1, score: 0,
         players: Array.from({ length: 5 }, (_, k) => makePlayer(i, k, club, speedMul)),
         active: 4, human, switchCd: 0, switchLock: 0,
-        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0, fouls: 0, crosses: 0, through: 0, volleys: 0, finesse: 0, skills: 0 },
+        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0, fouls: 0, crosses: 0, through: 0, volleys: 0, finesse: 0, skills: 0, oneTwos: 0, assists: 0 },
       };
     });
     this.reset();
@@ -79,6 +79,9 @@ export class Match {
     this.lastShotKind = null;
     this.passTarget = null;
     this.passTimer = 0;
+    this.oneTwo = null;
+    this.lastPass = null;
+    this.shotInFlight = null;
     this.goalScorer = null;
     this.goalSide = 0;
     this.celebration = 'corner';
@@ -116,6 +119,9 @@ export class Match {
     this.freekick = null;
     this.crossTarget = null;
     this.crossTimer = 0;
+    this.oneTwo = null;
+    this.lastPass = null;
+    this.shotInFlight = null;
     this.replayBuf = [];
     this.replay = null;
     const b = this.ball;
@@ -246,6 +252,9 @@ export class Match {
   }
 
   tickTimers(dt) {
+    if (this.oneTwo) { this.oneTwo.t -= dt; if (this.oneTwo.t <= 0) this.oneTwo = null; }
+    if (this.lastPass) { this.lastPass.t -= dt; if (this.lastPass.t <= 0) this.lastPass = null; }
+    if (this.shotInFlight) { this.shotInFlight.t -= dt; if (this.shotInFlight.t <= 0) this.shotInFlight = null; }
     for (const team of this.teams) {
       team.switchCd = Math.max(0, team.switchCd - dt);
       team.switchLock = Math.max(0, team.switchLock - dt);
@@ -654,6 +663,7 @@ export class Match {
     victim.vx = victim.vz = 0;
     this.carrier = null;
     this.crossTarget = null; this.crossTimer = 0;
+    this.oneTwo = null; this.lastPass = null; this.shotInFlight = null;
     b.x = x; b.z = z; b.y = PITCH.ballR; b.vx = b.vy = b.vz = 0; b.spin = 0; b.inNet = false;
     const taker = this.nearestTo(fTeam, x, z, true);
     taker.x = x; taker.z = z - fTeam.attackDir * 0.8;
@@ -800,7 +810,7 @@ export class Match {
         ctrl.targetYaw = Math.atan2(0 - ctrl.x, gz - ctrl.z);
       }
       if (input.pass) {
-        this.pass(ctrl, { dirX: wx, dirZ: wz, through: false, human: true });
+        this.pass(ctrl, { dirX: wx, dirZ: wz, through: false, human: true, oneTwo: !!input.sprint });
         return;
       }
       if (input.through) {
@@ -902,6 +912,7 @@ export class Match {
     this.carrier = null;
     this.lastTouch = player;
     this.lastShotKind = 'volley';
+    this.shotInFlight = { team: team.index, player, t: 4, kind: 'volley' };
     player.state = 'volley'; player.stateTime = 0; player.kickCd = 0.45;
     player.charging = false; player.charge = 0;
     player.tvx = 0; player.tvz = 0;
@@ -980,6 +991,7 @@ export class Match {
     this.carrier = null;
     this.lastTouch = player;
     this.lastShotKind = finesse ? 'finesse' : 'shot';
+    this.shotInFlight = { team: team.index, player, t: 4, kind: this.lastShotKind };
     player.state = 'kick'; player.stateTime = 0; player.kickCd = 0.35;
     player.charging = false; player.charge = 0;
     player.missedShot = Math.abs(aimX) > PITCH.goalW / 2 - 0.1;
@@ -1024,6 +1036,8 @@ export class Match {
     team.stats.crosses++;
     this.crossTarget = { x: tx, z: tz, team: team.index };
     this.crossTimer = 1.8;
+    this.lastPass = { from: player, to: null, team: team.index, cross: true, t: 5 };
+    this.shotInFlight = null;
     if (team.human) {
       team.active = 4;
       team.switchLock = 0.9;
@@ -1055,6 +1069,7 @@ export class Match {
     p.state = 'header'; p.stateTime = 0; p.kickCd = 0.4;
     p.charging = false; p.charge = 0;
     this.lastShotKind = 'header';
+    this.shotInFlight = { team: team.index, player: p, t: 4, kind: 'header' };
     team.stats.shots++;
     if (Math.abs(aimX) < PITCH.goalW / 2 - 0.25) team.stats.onTarget++;
     this.crossTarget = null; this.crossTimer = 0;
@@ -1069,6 +1084,7 @@ export class Match {
     const target = opts.target !== undefined ? opts.target : this.findPassTarget(player, team, opts);
     if (!target) {
       // clear the ball toward the other half
+      this.lastPass = null; this.shotInFlight = null;
       b.vx = (this.rng() - 0.5) * 7;
       b.vz = team.attackDir * 17;
       b.vy = 5.5;
@@ -1114,8 +1130,15 @@ export class Match {
     if (opts.through) team.stats.through++;
     this.passTarget = mate;
     this.passTimer = 1.0;
+    this.lastPass = { from: player, to: mate, team: team.index, t: 8 };
+    this.shotInFlight = null;
     this.events.push({ type: 'pass', power: 0.5 });
-    if (filtered) this.events.push({ type: 'commentary', text: pick(COMMENTARY.filtered) });
+    if (opts.oneTwo) {
+      this.oneTwo = { player, team: team.index, t: 2.6 };
+      team.stats.oneTwos++;
+      this.events.push({ type: 'oneTwo', player, team: team.index });
+      this.events.push({ type: 'commentary', text: pick(COMMENTARY.oneTwo) });
+    } else if (filtered) this.events.push({ type: 'commentary', text: pick(COMMENTARY.filtered) });
     else if (opts.through && this.rng() < 0.6) this.events.push({ type: 'commentary', text: pick(COMMENTARY.through) });
     if (team.human && mate.idx !== 0) {
       team.active = mate.idx;
@@ -1133,6 +1156,7 @@ export class Match {
       const dx = mate.x - passer.x, dz = mate.z - passer.z;
       const d = Math.hypot(dx, dz);
       if (d < 2.5 || d > 34) continue;
+      const runner = !!this.oneTwo && this.oneTwo.team === team.index && this.oneTwo.player === mate;
       let open = 12;
       for (const o of opp.players) {
         if (o.idx === 0) continue;
@@ -1146,6 +1170,7 @@ export class Match {
       if (mate.role === 'FWD') score += 1.5;
       if (mate.role === 'DEF') score -= 1.2;
       if (opts.through) score += forward * 0.45 + (mate.role === 'FWD' ? 2.5 : 0);
+      if (runner) score += 9;
       if (dir) {
         const dl = Math.hypot(dir.x, dir.z) || 1;
         const align = (dx * dir.x + dz * dir.z) / (d * dl);
@@ -1158,6 +1183,9 @@ export class Match {
         if (opts.through) {
           tx = clamp(mate.x + mate.vx * 0.45 + clamp(mate.x * 0.15, -3, 3), -PITCH.halfW + 1.5, PITCH.halfW - 1.5);
           tz = clamp(mate.z + team.attackDir * 6 + mate.vz * 0.35, -PITCH.halfL + 2.5, PITCH.halfL - 2.5);
+        } else if (runner) {
+          tx = clamp(mate.x + mate.vx * 0.3, -PITCH.halfW + 1.5, PITCH.halfW - 1.5);
+          tz = clamp(mate.z + team.attackDir * 2.5 + mate.vz * 0.3, -PITCH.halfL + 2.5, PITCH.halfL - 2.5);
         }
         best = { mate, x: tx, z: tz, score: bestScore };
       }
@@ -1167,6 +1195,9 @@ export class Match {
 
   winBall(p, team, knock = 0.5) {
     this.lastShotKind = null;
+    if (this.lastPass && this.lastPass.team !== team.index) this.lastPass = null;
+    if (this.oneTwo && this.oneTwo.team !== team.index) this.oneTwo = null;
+    this.shotInFlight = null;
     const prev = this.carrier;
     if (prev && prev !== p) {
       prev.state = 'stunned'; prev.stateTime = 0;
@@ -1245,7 +1276,8 @@ export class Match {
         const wantThrough = !inOwnThird && this.rng() < 0.28;
         const tgt = this.findPassTarget(p, team, { through: wantThrough, dirX: 0, dirZ: 0 });
         if (tgt && (tgt.score > 2 || pressured || inOwnThird)) {
-          this.pass(p, { through: wantThrough, ai: true, target: tgt });
+          const wantOneTwo = !inOwnThird && !wantThrough && !this.oneTwo && nearest < 4 && this.rng() < 0.4;
+          this.pass(p, { through: wantThrough, ai: true, target: tgt, oneTwo: wantOneTwo });
           return;
         }
         if (pressured && inOwnThird) {
@@ -1285,8 +1317,13 @@ export class Match {
     const hasBall = !!this.carrier && this.carrier.team === team.index;
     const oppHasBall = !!this.carrier && this.carrier.team !== team.index;
     const tactic = ctx.tactic || 'balanced';
+    const oneTwoRun = !!this.oneTwo && this.oneTwo.team === team.index && this.oneTwo.player === p;
 
-    if (ctx.hold) {
+    if (oneTwoRun && !ctx.hold) {
+      tx = clamp(p.x + (p.x >= 0 ? -2.5 : 2.5), -PITCH.halfW + 3, PITCH.halfW - 3);
+      tz = clamp(p.z + attackDir * 14, -PITCH.halfL + 4, PITCH.halfL - 4);
+      sprint = true;
+    } else if (ctx.hold) {
       // after kickoff the other team waits for a moment
       tx = clamp(tx, -PITCH.halfW + 3, PITCH.halfW - 3);
       tz = clamp(tz, -PITCH.halfL + 3, PITCH.halfL - 3);
@@ -1608,6 +1645,12 @@ export class Match {
       if (ev.bounce && Math.hypot(b.vx, b.vz) > 2) this.events.push({ type: 'bounce', power: Math.min(1, Math.abs(b.vy) / 8) });
       if (ev.wall && Math.hypot(b.vx, b.vz) > 3) this.events.push({ type: 'wall', power: Math.min(1, Math.hypot(b.vx, b.vz) / 20) });
       if (ev.goal) this.onGoal(ev.goal);
+      else if (this.shotInFlight && !b.inNet && !ev.post && Math.abs(b.z) > PITCH.halfL + PITCH.ballR) {
+        const missTeam = this.shotInFlight.team;
+        this.shotInFlight = null;
+        this.events.push({ type: 'miss', team: missTeam });
+        this.events.push({ type: 'commentary', text: pick(COMMENTARY.miss) });
+      }
     }
   }
 
@@ -1640,6 +1683,9 @@ export class Match {
         }
         if (speed < 11.5) {
           if (this.carrier && this.carrier.team !== p.team) this.events.push({ type: 'tackle' });
+          if (this.lastPass && this.lastPass.team !== p.team) this.lastPass = null;
+          if (this.oneTwo && (this.oneTwo.team !== p.team || this.oneTwo.player === p)) this.oneTwo = null;
+          this.shotInFlight = null;
           this.carrier = p;
           this.lastTouch = p;
           b.vx *= 0.35; b.vz *= 0.35; b.vy = 0; b.spin = 0;
@@ -1665,6 +1711,7 @@ export class Match {
     const speed = Math.hypot(b.vx, b.vy, b.vz);
     const towardGoal = b.vz * -team.attackDir > 3;
     if (b.y > 0.7 && b.y < 2.7 && d < 1.45 && !this.carrier && speed < 26) {
+      this.shotInFlight = null; this.lastPass = null; this.oneTwo = null;
       this.carrier = gk;
       this.lastTouch = gk;
       gk.gkHold = 0.55;
@@ -1676,6 +1723,7 @@ export class Match {
     }
     if (!towardGoal) {
       if (speed < 9 && d < 1.0 && !this.carrier) {
+        this.shotInFlight = null; this.lastPass = null; this.oneTwo = null;
         this.carrier = gk;
         this.lastTouch = gk;
         gk.gkHold = 0.55;
@@ -1685,6 +1733,7 @@ export class Match {
       return false;
     }
     if (speed >= 8 && d < this.diff.gkReach) {
+      this.shotInFlight = null; this.lastPass = null; this.oneTwo = null;
       team.stats.saves++;
       this.events.push({ type: 'save' });
       this.events.push({ type: 'commentary', text: pick(COMMENTARY.save) });
@@ -1715,6 +1764,9 @@ export class Match {
     this.phaseTime = 0;
     this.concedingTeam = 1 - team.index;
     const scorer = this.lastTouch && this.lastTouch.team === team.index ? this.lastTouch : team.players[4];
+    const lp = this.lastPass;
+    const assist = lp && lp.team === team.index && lp.from && lp.from !== scorer && (lp.to === scorer || lp.cross) ? lp.from : null;
+    if (assist) team.stats.assists++;
     this.goalScorer = scorer;
     this.goalSide = side;
     const styles = ['corner', 'slide', 'group', 'jump', 'fistpump', 'spin'];
@@ -1722,10 +1774,13 @@ export class Match {
     this.carrier = null;
     this.ball.inNet = true;
     this.ball.goalSide = side;
-    this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1, kind: this.lastShotKind || 'shot' });
+    this.goalLog.push({ team: team.index, playerId: scorer.id, name: scorer.name, minute: Math.floor(this.time / 60) + 1, kind: this.lastShotKind || 'shot', assistId: assist ? assist.id : -1, assistName: assist ? assist.name : '' });
     this.lastShotKind = null;
+    this.lastPass = null;
+    this.oneTwo = null;
+    this.shotInFlight = null;
     this.replay = this.replayBuf.slice(-110);
-    this.events.push({ type: 'goal', team: team.index, scorer, side });
+    this.events.push({ type: 'goal', team: team.index, scorer, side, assist });
     this.events.push({ type: 'commentary', text: pick(COMMENTARY.goal) + ' ' + scorer.name.toUpperCase() + '!' });
     for (const p of team.players) {
       p.state = 'celebrate'; p.stateTime = 0;
@@ -1816,4 +1871,26 @@ export class Match {
       this.freekick = { team: s.fk[0], t: s.fk[1], x: s.fk[2], z: s.fk[3], taker };
     }
   }
+}
+
+// Pick the best player of a team from the goal log. Goals count more than assists.
+export function starPlayer(goalLog, teamIndex = 0) {
+  const map = new Map();
+  for (const g of goalLog || []) {
+    if (g.team !== teamIndex) continue;
+    const scorer = map.get(g.name) || { name: g.name, goals: 0, assists: 0 };
+    scorer.goals++;
+    map.set(g.name, scorer);
+    if (g.assistName && g.assistName !== g.name) {
+      const helper = map.get(g.assistName) || { name: g.assistName, goals: 0, assists: 0 };
+      helper.assists++;
+      map.set(g.assistName, helper);
+    }
+  }
+  let best = null;
+  for (const p of map.values()) {
+    const score = p.goals * 3 + p.assists * 2;
+    if (!best || score > best.score || (score === best.score && p.goals > best.goals)) best = { ...p, score };
+  }
+  return best;
 }

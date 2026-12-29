@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PITCH, PHYS, CLUBS, DIFFICULTY, LENGTHS, FORMATION, LEAGUES, VERSION, GAME_NAME, THEMES, TACTICS, TACTIC_IDS, tacticById } from '../src/config.js';
 import { createBall, stepBall } from '../src/physics.js';
-import { Match, normalizeTactic } from '../src/match.js';
-import { InputManager, padKind, GLYPHS, emptyState, clearEdges } from '../src/input.js';
+import { Match, normalizeTactic, starPlayer } from '../src/match.js';
+import { InputManager, padKind, GLYPHS, emptyState, clearEdges, padPollDelay, PAD_POLL_MS, PAD_IDLE_MS } from '../src/input.js';
 import { makeRng, formatClock, pointSegment, angleDiff } from '../src/utils.js';
 import { newCup, finishRound, playerOpponent, roundName, cupPath, aiWinner, aiScore, shootout } from '../src/cup.js';
 import { emptyCareer, recordMatch, recordCupStart, loadCareer, saveCareer, scorersFromLog, volleyGoalsFromLog, recordTransfer, recordPenaltyWin, recordFreeKick, recordSbc, CAREER_KEY, onlineRank, ONLINE_RANKS } from '../src/career.js';
@@ -16,7 +16,7 @@ import { NATIONS, newWorld, finishWorldRound, worldPath, worldOpponent, worldRou
 import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
 import { crestSvg } from '../src/crests.js';
 import { CONFEDERATIONS } from '../src/nations.js';
-import { GameAudio, clampVolume, normalizeVolumes, busGain, MIX_KEYS, MIX_DEFAULTS, MIX_BASE } from '../src/audio.js';
+import { GameAudio, clampVolume, normalizeVolumes, busGain, MIX_KEYS, MIX_DEFAULTS, MIX_BASE, GOAL_JINGLE } from '../src/audio.js';
 import { QUALITY_MODES, normalizeQuality, nextQuality, qualityLabel, QualityGuard } from '../src/perf.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
 
@@ -1258,8 +1258,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.11.0', () => {
-  assert.equal(VERSION, '1.11.0');
+test('config: game name and version 1.12.0', () => {
+  assert.equal(VERSION, '1.12.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
@@ -2207,3 +2207,249 @@ test('perf: quality modes cycle and the slow frame guard drops once', () => {
   assert.equal(careful.dropped, false);
   assert.equal(careful.slow, 0);
 });
+
+// ---------- 1.12.0: one-two, assists, miss reaction, pad polling ----------
+
+test('match: one-two gives and goes, and the return pass looks for the runner', () => {
+  const make = (sprint) => {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: makeRng(3) });
+    m.phase = 'play';
+    const team = m.teams[0];
+    const passer = team.players[3];
+    const mate = team.players[4];
+    passer.x = 0; passer.z = 0; passer.vx = 0; passer.vz = 0; passer.state = 'idle';
+    mate.x = 0; mate.z = 7; mate.vx = 0; mate.vz = 0;
+    team.active = 3;
+    m.carrier = passer; m.ball.x = 0; m.ball.z = 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    m.controlTeam(team, { ...emptyState('keyboard'), pass: true, sprint }, DT);
+    return { m, team, passer };
+  };
+  const { m, team, passer } = make(true);
+  assert.ok(m.oneTwo, 'sprint plus pass starts a one-two');
+  assert.equal(m.oneTwo.player, passer);
+  assert.equal(m.oneTwo.team, 0);
+  assert.equal(team.stats.oneTwos, 1, 'one-two counted');
+  assert.equal(team.active, 4, 'control moves to the receiver');
+  assert.ok(m.events.some((e) => e.type === 'oneTwo'), 'one-two event fires');
+  assert.ok(m.events.some((e) => e.type === 'commentary' && /one-two|Give and go/i.test(e.text)), 'one-two commentary');
+  const plain = make(false);
+  assert.equal(plain.m.oneTwo, null, 'a plain pass is not a one-two');
+  assert.equal(plain.team.stats.oneTwos, 0);
+
+  // the passer runs forward after the give
+  passer.x = 0; passer.z = 2; passer.vx = 0; passer.vz = 0; passer.tvx = 0; passer.tvz = 0;
+  m.aiOffBall(passer, team, DT, { hasBall: true, oppHasBall: false, loose: false, presser: null, hold: false, tactic: 'balanced' });
+  assert.ok(passer.tvz > 4, `the passer runs forward (${passer.tvz})`);
+  assert.equal(passer.sprint, true);
+
+  // the return pass looks for the runner ahead of the other mates
+  const recv = team.players[2];
+  recv.x = 0; recv.z = 5; recv.vx = 0; recv.vz = 0;
+  const runner = team.players[1];
+  runner.x = 0; runner.z = 12; runner.vx = 0; runner.vz = 5;
+  const fwd = team.players[4];
+  fwd.x = 0; fwd.z = 14; fwd.vx = 0; fwd.vz = 0;
+  team.players[3].x = 12; team.players[3].z = 0;
+  for (const o of m.teams[1].players) { o.x = -18; o.z = -25; }
+  m.oneTwo = null;
+  const plainPick = m.findPassTarget(recv, team, {});
+  assert.equal(plainPick.mate, fwd, 'without a one-two the striker is the better target');
+  m.oneTwo = { player: runner, team: 0, t: 2.5 };
+  const returnPick = m.findPassTarget(recv, team, {});
+  assert.equal(returnPick.mate, runner, 'the return pass looks for the runner');
+  assert.ok(returnPick.z > runner.z + 2, 'the return pass is played ahead of the runner');
+
+  // when the runner gets the ball the one-two ends
+  m.carrier = null; m.ball.x = runner.x; m.ball.z = runner.z; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  m.updatePossession(DT);
+  assert.equal(m.carrier, runner);
+  assert.equal(m.oneTwo, null, 'one-two ends when the runner gets the ball');
+
+  // and it expires on its own if the return never comes
+  m.oneTwo = { player: runner, team: 0, t: 0.01 };
+  m.tickTimers(0.02);
+  assert.equal(m.oneTwo, null, 'one-two expires');
+});
+
+test('match: AI plays a one-two when a rival is close', () => {
+  const build = (seq) => {
+    let i = 0;
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: () => (i < seq.length ? seq[i++] : 0.5) });
+    m.phase = 'play';
+    const team = m.teams[0];
+    const p = team.players[3];
+    p.x = 0; p.z = 10; p.vx = 0; p.vz = 0; p.decisionT = 0; p.skillCd = 0;
+    const mate = team.players[4];
+    mate.x = 5; mate.z = 14; mate.vx = 0; mate.vz = 0;
+    const opp = m.teams[1];
+    opp.players[1].x = 0; opp.players[1].z = 12;
+    opp.players[0].x = 0; opp.players[0].z = -33;
+    for (const o of opp.players) { if (o.idx !== 0 && o.idx !== 1) { o.x = 15; o.z = -20; } }
+    m.carrier = p; m.ball.x = 0; m.ball.z = 10.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    m.aiCarrier(p, team, DT);
+    return { m, team, p };
+  };
+  const yes = build([0.5, 0.5, 0.1, 0.5]);
+  assert.ok(yes.m.oneTwo, 'the AI sets a one-two');
+  assert.equal(yes.m.oneTwo.player, yes.p);
+  assert.equal(yes.team.stats.oneTwos, 1);
+  assert.equal(yes.team.stats.passes, 1);
+  const no = build([0.5, 0.5, 0.9, 0.5]);
+  assert.equal(no.m.oneTwo, null, 'the AI does not always pick a one-two');
+  assert.equal(no.team.stats.passes, 1);
+  assert.equal(no.team.stats.oneTwos, 0);
+});
+
+test('match: assists are logged for passes and crosses and cleared when the rival wins the ball', () => {
+  const build = () => {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: () => 0.5 });
+    m.phase = 'play';
+    const team = m.teams[0];
+    const passer = team.players[3];
+    const scorer = team.players[4];
+    passer.x = 0; passer.z = 14; passer.vx = 0; passer.vz = 0; passer.state = 'idle';
+    scorer.x = 0; scorer.z = 20; scorer.vx = 0; scorer.vz = 0; scorer.state = 'idle';
+    const gk = m.teams[1].players[0];
+    gk.x = 2.8; gk.z = -33.2;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 15; o.z = -20; o.tackleCd = 5; } }
+    m.carrier = passer; m.ball.x = 0; m.ball.z = 14.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    return { m, team, passer, scorer };
+  };
+  const scoreFrom = (m, scorer) => {
+    m.carrier = scorer; m.ball.x = scorer.x; m.ball.z = scorer.z + 0.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    m.shoot(scorer, 1, { human: true, aimY: -0.6, curve: 0 });
+    let goalEv = null;
+    for (let i = 0; i < 120 && !goalEv; i++) {
+      m.step(DT, [null, null]);
+      goalEv = m.events.find((e) => e.type === 'goal') || null;
+    }
+    return goalEv;
+  };
+
+  // pass then goal
+  const a = build();
+  a.m.pass(a.passer, { target: { mate: a.scorer, x: 0, z: 21 } });
+  assert.equal(a.m.lastPass.from, a.passer);
+  assert.equal(a.m.lastPass.to, a.scorer);
+  const goalA = scoreFrom(a.m, a.scorer);
+  assert.ok(goalA, 'goal scored');
+  assert.equal(goalA.assist, a.passer, 'goal event carries the assist');
+  assert.equal(a.m.goalLog[0].assistName, a.passer.name);
+  assert.equal(a.m.goalLog[0].assistId, a.passer.id);
+  assert.equal(a.team.stats.assists, 1);
+  assert.equal(a.m.lastPass, null, 'the pass is used up after the goal');
+
+  // cross then header goal
+  const b = build();
+  b.m.cross(b.passer, { human: true });
+  assert.equal(b.m.lastPass.cross, true, 'a cross is remembered as a pass');
+  b.m.ball.x = 0; b.m.ball.z = 26; b.m.ball.y = 1.2; b.m.ball.vx = 0; b.m.ball.vz = 2; b.m.ball.vy = 0;
+  b.scorer.x = 0; b.scorer.z = 25; b.scorer.state = 'idle'; b.scorer.kickCd = 0;
+  b.m.header(b.scorer, b.team);
+  let goalB = null;
+  for (let i = 0; i < 120 && !goalB; i++) {
+    b.m.step(DT, [null, null]);
+    goalB = b.m.events.find((e) => e.type === 'goal') || null;
+  }
+  assert.ok(goalB, 'header goal scored');
+  assert.equal(b.m.goalLog[0].assistName, b.passer.name, 'the cross counts as an assist');
+  assert.equal(b.team.stats.assists, 1);
+
+  // the rival wins the ball: no assist
+  const c = build();
+  c.m.pass(c.passer, { target: { mate: c.scorer, x: 0, z: 21 } });
+  c.m.winBall(c.m.teams[1].players[3], c.m.teams[1], 0.5);
+  assert.equal(c.m.lastPass, null, 'winning the ball clears the pass');
+  const goalC = scoreFrom(c.m, c.scorer);
+  assert.ok(goalC, 'goal scored after the tackle');
+  assert.equal(c.m.goalLog[0].assistName, '', 'no assist after the rival won the ball');
+  assert.equal(c.team.stats.assists, 0);
+
+  // a solo goal has no assist
+  const d = build();
+  const goalD = scoreFrom(d.m, d.scorer);
+  assert.ok(goalD, 'solo goal scored');
+  assert.equal(d.m.goalLog[0].assistName, '');
+  assert.equal(d.team.stats.assists, 0);
+});
+
+test('match: a shot that goes wide fires a miss event', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: () => 1 });
+  m.phase = 'play';
+  const team = m.teams[0];
+  const p = team.players[4];
+  p.x = 0; p.z = 4; p.state = 'idle';
+  m.carrier = p; m.ball.x = 0; m.ball.z = 4.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  const gk = m.teams[1].players[0];
+  gk.x = 0; gk.z = -33.2;
+  for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 20; o.z = -20; o.tackleCd = 5; } }
+  m.shoot(p, 1, { human: true, aimY: 1 });
+  assert.ok(m.shotInFlight, 'a shot is tracked while it flies');
+  let miss = null, goal = null;
+  for (let i = 0; i < 200 && !miss && !goal; i++) {
+    m.step(DT, [null, null]);
+    miss = m.events.find((e) => e.type === 'miss') || null;
+    goal = m.events.find((e) => e.type === 'goal') || null;
+  }
+  assert.ok(miss, 'wide shot fires a miss event');
+  assert.equal(miss.team, 0);
+  assert.equal(goal, null, 'no goal on the wide shot');
+  assert.equal(m.phase, 'play');
+  assert.equal(m.shotInFlight, null, 'the miss clears the shot');
+  assert.equal(m.teams[0].stats.shots, 1);
+});
+
+test('match: star player counts goals and assists', () => {
+  const star = starPlayer([
+    { team: 0, name: 'Ana', assistName: 'Bea' },
+    { team: 0, name: 'Ana', assistName: '' },
+    { team: 0, name: 'Cara', assistName: 'Bea' },
+    { team: 1, name: 'Dina', assistName: '' },
+  ], 0);
+  assert.equal(star.name, 'Ana');
+  assert.equal(star.goals, 2);
+  assert.equal(star.assists, 0);
+  const helper = starPlayer([
+    { team: 0, name: 'Ana', assistName: 'Bea' },
+    { team: 0, name: 'Cara', assistName: 'Bea' },
+  ], 0);
+  assert.equal(helper.name, 'Bea', 'two assists beat one goal');
+  assert.equal(helper.goals, 0);
+  assert.equal(helper.assists, 2);
+  assert.equal(starPlayer([], 0), null);
+});
+
+test('input: gamepad polling slows down when no pad is connected', () => {
+  assert.equal(PAD_IDLE_MS, 250);
+  assert.equal(PAD_POLL_MS, 10);
+  assert.equal(padPollDelay(), PAD_IDLE_MS);
+  assert.equal(padPollDelay(0), PAD_IDLE_MS);
+  assert.equal(padPollDelay(1), PAD_POLL_MS);
+  assert.equal(padPollDelay(2), PAD_POLL_MS);
+  const mgr = new InputManager();
+  assert.equal(mgr._padTimer, undefined, 'no poll timer before attach');
+  const origSet = globalThis.setTimeout;
+  const origClear = globalThis.clearTimeout;
+  let delay = null;
+  try {
+    globalThis.setTimeout = (fn, ms) => { delay = ms; return 1; };
+    globalThis.clearTimeout = () => {};
+    mgr._attached = true;
+    mgr.schedulePadPoll();
+    assert.equal(delay, PAD_IDLE_MS, 'slow poll with no pad');
+    mgr.padIds.set(0, 'Xbox Wireless Controller');
+    mgr.schedulePadPoll();
+    assert.equal(delay, PAD_POLL_MS, 'fast poll with a pad');
+  } finally {
+    globalThis.setTimeout = origSet;
+    globalThis.clearTimeout = origClear;
+  }
+});
+
+test('audio: goal jingle and new effects run without an audio context', () => {
+  assert.deepEqual(GOAL_JINGLE, [72, 76, 79, 84]);
+  const a = new GameAudio();
+  assert.equal(a.ctx, null);
+  assert.doesNotThrow(() => { a.oneTwo(); a.crowdAww(); a.goalJingle(); a.goal(); });
+});
+

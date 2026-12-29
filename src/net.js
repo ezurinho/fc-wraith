@@ -258,6 +258,7 @@ export function serializeEvent(ev) {
   if (ev.team != null) out.team = ev.team;
   if (ev.player) { out.team = ev.player.team; out.playerId = ev.player.id; }
   if (ev.scorer) { out.scorerId = ev.scorer.id; out.team = ev.scorer.team; }
+  if (ev.assist) out.assistId = ev.assist.id;
   if (ev.side != null) out.side = ev.side;
   return out;
 }

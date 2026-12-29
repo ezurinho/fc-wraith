@@ -1190,6 +1190,8 @@ function processEvents(events, remote = false) {
       case 'whistle': audio.whistle(ev.kind || 'short'); break;
       case 'kick': audio.kick(ev.power ?? 0.6); fx.puff(m.ball.x, 0.12, m.ball.z, 0xdfe8d0, 3, 0.8); break;
       case 'pass': audio.pass(); break;
+      case 'oneTwo': audio.oneTwo(); break;
+      case 'miss': audio.crowdAww(); break;
       case 'shot': audio.kick(ev.power ?? 0.8); fx.puff(m.ball.x, 0.12, m.ball.z, 0xffffff, 5, 1.2); shake = Math.max(shake, 0.1 + (ev.power || 0) * 0.12); break;
       case 'bounce': audio.bounce(ev.power ?? 0.4); break;
       case 'wall': audio.wall(ev.power ?? 0.4); break;
@@ -1269,13 +1271,14 @@ function onGoal(ev) {
   const m = app.match;
   const team = m.teams[ev.team];
   const scorer = ev.scorer || findPlayer(ev.scorerId) || team.players[4];
+  const assist = ev.assist || (ev.assistId != null && ev.assistId >= 0 ? findPlayer(ev.assistId) : null);
   const side = ev.side ?? m.goalSide;
   audio.goal();
   const party = [team.club.colors.primary, team.club.colors.secondary, '#c8ff2e', '#ffffff'];
   fx.confetti(0, 4.5, side * (PITCH.halfL - 2), party);
   fx.fireworks(0, 17, side * (PITCH.halfL + 5), party);
   stadium.ripple(side);
-  if (app.matchMode !== 'penalty' && app.matchMode !== 'freekick') hud.goalBanner(team, scorer, Math.floor(m.time / 60) + 1);
+  if (app.matchMode !== 'penalty' && app.matchMode !== 'freekick') hud.goalBanner(team, scorer, Math.floor(m.time / 60) + 1, assist ? assist.name : '');
   shake = 0.7;
   goalFlashT = 0.5;
   overlayKind = 'goal';
@@ -1899,6 +1902,9 @@ const STEP = 1 / 60;
 
 function frame(now) {
   requestAnimationFrame(frame);
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  const onlineMatch = app.state === 'match' && app.matchMode === 'online';
+  if (hidden && !onlineMatch) { last = now; return; }
   const rawDt = Math.min(0.25, Math.max(0.0001, (now - last) / 1000));
   const dt = Math.min(0.05, rawDt);
   last = now;
@@ -1987,6 +1993,7 @@ function frame(now) {
   }
 
   if (gradePass) gradePass.uniforms.uTime.value = now / 1000;
+  if (hidden) return;
   if (useComposer && composer) composer.render();
   else renderer.render(scene, camera);
 }

@@ -163,6 +163,15 @@ More control on the ball, in the dugout and in your ears.
 - Auto quality: the quality button cycles AUTO, HIGH and LOW. AUTO starts on high and drops to low by itself when the frame rate stays low. The pick is saved in the browser.
 - Touch RUN button: touch players can hold RUN to sprint, do a spin move and bend a finesse shot.
 
+## Stage 15 (v1.12) — The link-up
+
+Quick passes, helpers and a lighter idle load.
+
+- One-two: hold SPRINT and press PASS to give the ball and run into space. The return pass looks for the runner. AI players use it too when a rival is close, and the match stats count it.
+- Assists: every goal remembers the pass or cross that set it up. The goal banner shows the assist, the stats count assists, and the star player is picked by goals and assists.
+- Matchday sound: a short goal jingle after the horn, and a crowd groan with a commentary line when a shot goes wide.
+- Faster idle: gamepad polling slows down when no pad is connected, the minimap reuses a cached pitch and updates at 30 fps, and the renderer stops while the tab is hidden.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

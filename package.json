@@ -1,6 +1,6 @@
 {
   "name": "fc-wraith",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "private": true,
   "type": "module",
   "description": "WRAITH FC - a fast 3D football game that runs in the browser.",

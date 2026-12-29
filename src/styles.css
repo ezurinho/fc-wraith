@@ -419,6 +419,7 @@ button { font-family: inherit; color: inherit; }
 }
 .goal-banner .gb-team { font-family: var(--font-d); font-style: italic; font-weight: 800; font-size: clamp(22px, 3vw, 38px); letter-spacing: 0.08em; text-transform: uppercase; }
 .goal-banner .gb-scorer { font-size: 15px; color: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; font-weight: 600; margin-top: 2px; }
+.goal-banner .gb-assist { font-size: 13px; color: var(--lime); letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; margin-top: 4px; }
 @keyframes goalIn { 0% { transform: scale(1.6) rotate(-4deg); opacity: 0; } 100% { transform: scale(1) rotate(-2deg); opacity: 1; } }
 .big-msg { text-align: center; animation: goalIn 0.4s ease both; }
 .big-msg h2 { margin: 0; font-family: var(--font-d); font-style: italic; font-weight: 800; font-size: clamp(64px, 11vw, 150px); line-height: 0.85; text-transform: uppercase; text-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }

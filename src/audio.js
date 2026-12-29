@@ -17,6 +17,7 @@ const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 export const MIX_KEYS = ['music', 'crowd', 'sfx'];
 export const MIX_DEFAULTS = { music: 100, crowd: 100, sfx: 100 };
 export const MIX_BASE = { music: 0.42, crowd: 0.55, sfx: 0.9 };
+export const GOAL_JINGLE = [72, 76, 79, 84];
 
 export function clampVolume(v) {
   if (v === null || v === undefined || v === '') return 100;
@@ -262,6 +263,10 @@ export class GameAudio {
     this.tone({ freq: 120, freqEnd: 55, type: 'sine', dur: 0.09, gain: 0.3 });
     this.noise({ dur: 0.025, gain: 0.1, type: 'highpass', freq: 1200 });
   }
+  oneTwo() {
+    this.tone({ freq: 540, freqEnd: 720, type: 'triangle', dur: 0.07, gain: 0.12 });
+    this.tone({ freq: 720, freqEnd: 960, type: 'triangle', dur: 0.08, gain: 0.1, when: 0.07 });
+  }
   bounce(power = 0.4) {
     this.tone({ freq: 95, freqEnd: 50, type: 'sine', dur: 0.08, gain: 0.12 + power * 0.25 });
   }
@@ -292,6 +297,9 @@ export class GameAudio {
   crowdBoo() {
     this.noise({ dur: 1.1, gain: 0.22, type: 'bandpass', freq: 300, freqEnd: 190, q: 0.9, attack: 0.12, bus: this.crowdBus, send: 0.3 });
   }
+  crowdAww() {
+    this.noise({ dur: 0.85, gain: 0.18, type: 'bandpass', freq: 460, freqEnd: 250, q: 0.8, attack: 0.12, bus: this.crowdBus, send: 0.3 });
+  }
   chant(kind = 'clap') {
     if (!this.ctx) return;
     if (kind === 'hey') {
@@ -307,11 +315,20 @@ export class GameAudio {
     }
     this.noise({ dur: 1.3, gain: 0.1, type: 'bandpass', freq: 520, q: 0.7, attack: 0.3, bus: this.crowdBus });
   }
+  goalJingle() {
+    let when = 0.25;
+    for (const n of GOAL_JINGLE) {
+      this.tone({ freq: midi(n), type: 'triangle', dur: 0.2, gain: 0.18, when, send: 0.45 });
+      this.tone({ freq: midi(n - 12), type: 'square', dur: 0.18, gain: 0.06, when, filter: 1400, send: 0.3 });
+      when += 0.14;
+    }
+  }
   goal() {
     // horn
     for (const [f, g] of [[110, 0.2], [165, 0.16], [220, 0.14]]) {
       this.tone({ freq: f, type: 'sawtooth', dur: 1.5, gain: g, attack: 0.04, filter: 760, send: 0.4 });
     }
+    this.goalJingle();
     // crowd roar
     this.noise({ dur: 3.2, gain: 0.55, type: 'bandpass', freq: 700, freqEnd: 1300, q: 0.6, attack: 0.25, bus: this.crowdBus, send: 0.5 });
     this.noise({ dur: 2.4, gain: 0.3, type: 'highpass', freq: 1800, attack: 0.3, bus: this.crowdBus });
