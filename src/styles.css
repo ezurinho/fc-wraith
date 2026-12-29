@@ -256,6 +256,17 @@ button { font-family: inherit; color: inherit; }
 .modal-score { font-family: var(--font-d); font-style: italic; font-weight: 800; font-size: 34px; color: var(--lime); text-align: center; }
 .modal-btns { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .modal-btns.row { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+.pause-tactic { display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+.pause-tactic .panel-title { justify-content: center; font-size: 16px; }
+.pause-tactic .opt-row { justify-content: center; }
+.pause-tactic .pill { font-size: 13px; padding: 6px 12px; }
+.mixer { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 2px; }
+.mix-row { display: grid; grid-template-columns: 92px 1fr 40px; align-items: center; gap: 12px; font-family: var(--font-d); font-style: italic; font-weight: 700; font-size: 18px; letter-spacing: 0.08em; color: var(--paper); }
+.mix-row b { text-align: right; color: var(--lime); font-size: 18px; }
+.mix-row input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; background: rgba(255, 255, 255, 0.16); outline: none; cursor: pointer; }
+.mix-row input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--lime); border: 2px solid var(--ink); box-shadow: 0 0 10px rgba(200, 255, 46, 0.5); cursor: pointer; }
+.mix-row input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--lime); border: 2px solid var(--ink); cursor: pointer; }
+.mix-note { font-size: 12px; color: var(--muted); text-align: center; }
 .result-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; padding: 6px 0 2px; }
 .rs-team { display: flex; align-items: center; gap: 10px; font-family: var(--font-d); font-style: italic; font-weight: 800; font-size: clamp(20px, 2.6vw, 30px); text-transform: uppercase; }
 .rs-team.right { justify-content: flex-end; }
@@ -446,6 +457,7 @@ body.touch-on .commentary { bottom: 150px; }
 .t-slide { right: 92px; bottom: 84px; width: 62px; height: 62px; background: var(--paper); }
 .t-swap { right: 168px; bottom: 78px; width: 52px; height: 52px; background: rgba(242, 246, 238, 0.85); font-size: 11px; }
 .t-skill { right: 160px; bottom: 8px; width: 60px; height: 60px; background: var(--amber); font-size: 11px; }
+.t-run { right: 164px; bottom: 142px; width: 56px; height: 56px; background: var(--amber); font-size: 11px; }
 
 /* ---------- league tabs + badges ---------- */
 .league-tabs { display: flex; gap: 8px; flex-wrap: wrap; }

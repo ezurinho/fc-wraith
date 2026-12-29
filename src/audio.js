@@ -13,10 +13,35 @@ const ARP_PAT = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 2, 3, 1, 2];
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+// Mixer: each slider goes from 0 to 100 and scales the base gain of its bus.
+export const MIX_KEYS = ['music', 'crowd', 'sfx'];
+export const MIX_DEFAULTS = { music: 100, crowd: 100, sfx: 100 };
+export const MIX_BASE = { music: 0.42, crowd: 0.55, sfx: 0.9 };
+
+export function clampVolume(v) {
+  if (v === null || v === undefined || v === '') return 100;
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return 100;
+  return Math.max(0, Math.min(100, n));
+}
+
+export function normalizeVolumes(v) {
+  const out = { ...MIX_DEFAULTS };
+  if (v && typeof v === 'object') {
+    for (const k of MIX_KEYS) if (v[k] !== undefined) out[k] = clampVolume(v[k]);
+  }
+  return out;
+}
+
+export function busGain(base, pct) {
+  return base * (clampVolume(pct) / 100);
+}
+
 export class GameAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.volumes = { ...MIX_DEFAULTS };
     this.musicMode = 'off';
     this.step = 0;
     this.nextTime = 0;
@@ -48,13 +73,13 @@ export class GameAudio {
     comp.connect(ctx.destination);
 
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = 0.42;
+    this.musicBus.gain.value = busGain(MIX_BASE.music, this.volumes.music);
     this.musicBus.connect(this.master);
     this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = 0.9;
+    this.sfxBus.gain.value = busGain(MIX_BASE.sfx, this.volumes.sfx);
     this.sfxBus.connect(this.master);
     this.crowdBus = ctx.createGain();
-    this.crowdBus.gain.value = 0.55;
+    this.crowdBus.gain.value = busGain(MIX_BASE.crowd, this.volumes.crowd);
     this.crowdBus.connect(this.master);
 
     // noise buffer
@@ -89,6 +114,27 @@ export class GameAudio {
   setMuted(m) {
     this.muted = m;
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.9, this.ctx.currentTime, 0.03);
+  }
+
+  setVolumes(v) {
+    const next = { ...this.volumes };
+    if (v && typeof v === 'object') for (const k of MIX_KEYS) if (v[k] !== undefined) next[k] = v[k];
+    this.volumes = normalizeVolumes(next);
+    this.applyVolumes();
+    return this.volumes;
+  }
+
+  setVolume(name, pct) {
+    if (!MIX_KEYS.includes(name)) return this.volumes;
+    return this.setVolumes({ [name]: pct });
+  }
+
+  applyVolumes() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (this.musicBus) this.musicBus.gain.setTargetAtTime(busGain(MIX_BASE.music, this.volumes.music), t, 0.03);
+    if (this.crowdBus) this.crowdBus.gain.setTargetAtTime(busGain(MIX_BASE.crowd, this.volumes.crowd), t, 0.03);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(busGain(MIX_BASE.sfx, this.volumes.sfx), t, 0.03);
   }
 
   // ---------- small helpers ----------

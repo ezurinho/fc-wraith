@@ -54,10 +54,19 @@ export class Match {
         index: i, club, attackDir: i === 0 ? 1 : -1, score: 0,
         players: Array.from({ length: 5 }, (_, k) => makePlayer(i, k, club, speedMul)),
         active: 4, human, switchCd: 0, switchLock: 0,
-        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0, fouls: 0, crosses: 0, through: 0, volleys: 0, skills: 0 },
+        stats: { shots: 0, onTarget: 0, passes: 0, tackles: 0, saves: 0, possession: 0, fouls: 0, crosses: 0, through: 0, volleys: 0, finesse: 0, skills: 0 },
       };
     });
     this.reset();
+  }
+
+  // Change a team's plan during a match. Bad ids fall back to balanced.
+  setTactic(teamIdx, id) {
+    const t = teamIdx === 1 ? 1 : 0;
+    const next = normalizeTactic(id);
+    this.tactics[t] = next;
+    this.tactic = this.tactics[0];
+    return next;
   }
 
   reset() {
@@ -784,7 +793,7 @@ export class Match {
         if (input.shootHeld) ctrl.charge = Math.min(1, ctrl.charge + dt / HUMAN.chargeTime);
         if (input.shootReleased || (!input.shootHeld && !input.shoot)) {
           const power = Math.max(0.25, ctrl.charge);
-          this.shoot(ctrl, power, { human: true, aimY: iy, curve: ix });
+          this.shoot(ctrl, power, { human: true, aimY: iy, curve: ix, finesse: !!input.sprint });
           return;
         }
         const gz = team.attackDir * PITCH.halfL;
@@ -939,39 +948,46 @@ export class Match {
     const b = this.ball;
     const goalZ = team.attackDir * PITCH.halfL;
     const dist = Math.hypot(0 - b.x, goalZ - b.z);
+    const finesse = !!opts.finesse;
+    let side = gk.x > 0 ? -1 : 1;
     let aimX;
-    if (opts.human) {
+    if (finesse) {
+      // curl it toward the far corner: aim inside the post and let the spin bend it out
+      if (opts.human && Math.abs(opts.aimY || 0) > 0.25) side = opts.aimY > 0 ? 1 : -1;
+      const aimIn = clamp(2.6 - dist * dist * 0.0052, -0.9, 2.3);
+      aimX = side * aimIn;
+    } else if (opts.human) {
       const ay = opts.aimY || 0;
       if (Math.abs(ay) > 0.25) aimX = clamp(ay * 1.5, -1, 1) * (PITCH.goalW / 2 - 0.55);
-      else aimX = (gk.x > 0 ? -1 : 1) * (PITCH.goalW / 2 - 1.0);
+      else aimX = side * (PITCH.goalW / 2 - 1.0);
     } else {
-      const side = gk.x > 0 ? -1 : 1;
       aimX = side * (PITCH.goalW / 2 - 0.75) * (0.55 + this.rng() * 0.45);
     }
-    const err = (opts.human ? HUMAN.shotErr : this.diff.shotErr) * (1 - (this.teamBoost[player.team] || 0) * 1.5);
+    const err = (opts.human ? HUMAN.shotErr : this.diff.shotErr) * (1 - (this.teamBoost[player.team] || 0) * 1.5) * (finesse ? 0.55 : 1);
     aimX += (this.rng() - 0.5) * 2 * err * (0.6 + dist / 40);
     aimX = clamp(aimX, -PITCH.goalW / 2 - 0.9, PITCH.goalW / 2 + 0.9);
-    const aimY = 0.35 + power * 0.95 + (dist > 20 ? 0.3 : 0);
+    const aimY = finesse ? 0.5 + power * 0.75 + (dist > 20 ? 0.15 : 0) : 0.35 + power * 0.95 + (dist > 20 ? 0.3 : 0);
     const dx = aimX - b.x, dz = goalZ - b.z;
     const horiz = Math.hypot(dx, dz) || 1;
-    const speed = 20 + power * 12;
+    const speed = finesse ? 15 + power * 8 : 20 + power * 12;
     const t = horiz / speed;
     const vy = (aimY - b.y + 0.5 * PHYS.gravity * t * t) / t;
     b.vx = (dx / horiz) * speed;
     b.vz = (dz / horiz) * speed;
     b.vy = clamp(vy, -2, 14);
-    b.spin = (opts.curve || 0) * 1.5 + (opts.human ? 0 : (this.rng() - 0.5) * 0.5);
+    b.spin = finesse ? -side * (1.5 + power * 1.1) + (opts.curve || 0) * 0.8 : (opts.curve || 0) * 1.5 + (opts.human ? 0 : (this.rng() - 0.5) * 0.5);
     b.inNet = false;
     this.carrier = null;
     this.lastTouch = player;
-    this.lastShotKind = 'shot';
+    this.lastShotKind = finesse ? 'finesse' : 'shot';
     player.state = 'kick'; player.stateTime = 0; player.kickCd = 0.35;
     player.charging = false; player.charge = 0;
     player.missedShot = Math.abs(aimX) > PITCH.goalW / 2 - 0.1;
     team.stats.shots++;
+    if (finesse) team.stats.finesse++;
     if (Math.abs(aimX) < PITCH.goalW / 2 - 0.25) team.stats.onTarget++;
-    this.events.push({ type: 'shot', player, power, team: team.index });
-    this.events.push({ type: 'commentary', text: dist > 20 ? pick(COMMENTARY.longshot) : pick(COMMENTARY.chance) });
+    this.events.push({ type: 'shot', player, power, team: team.index, finesse });
+    this.events.push({ type: 'commentary', text: finesse ? pick(COMMENTARY.finesse) : dist > 20 ? pick(COMMENTARY.longshot) : pick(COMMENTARY.chance) });
   }
 
   cross(player, opts = {}) {
@@ -1219,7 +1235,8 @@ export class Match {
       }
       if (distGoal < shootRange && angleOk && (nearest > 1.7 || distGoal < 8) && this.rng() < 0.78) {
         const power = clamp(0.45 + distGoal / 38, 0.5, 1);
-        this.shoot(p, power, { human: false });
+        const finesse = Math.abs(p.x) > 4.5 && distGoal > 11 && this.rng() < 0.4;
+        this.shoot(p, power, { human: false, finesse });
         return;
       }
       const pressured = nearest < 2.7;

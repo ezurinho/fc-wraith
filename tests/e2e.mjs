@@ -144,7 +144,7 @@ if (!ONLY || ONLY === 'solo') await step('solo: menu, team select, kickoff, play
 
   // goal + scoreboard + banner
   await page.evaluate(() => window.__fcw.forceGoal(1));
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => document.getElementById('sb-score-home').textContent === '1', null, { timeout: 8000 }).catch(() => {});
   assert.equal(await page.locator('#sb-score-home').textContent(), '1', 'scoreboard shows 1');
   assert.ok((await page.locator('#center-overlay').textContent()).includes('GOAL'), 'goal banner');
   await sim(page, 3.8);
@@ -914,7 +914,10 @@ if (!ONLY || ONLY === 'gamepad') await step('gamepad: stick moves, A pass, B sho
   await page.evaluate(() => window.__pad.connect('DualSense Wireless Controller'));
   await page.waitForTimeout(400);
   await page.evaluate(() => window.__pad.set(null, [0.9, 0, 0, 0]));
-  await page.waitForTimeout(350);
+  await page.waitForFunction(() => {
+    const el = document.getElementById('hints');
+    return el && el.textContent.includes('✕');
+  }, null, { timeout: 8000 }).catch(() => {});
   await page.evaluate(() => window.__pad.set(null, [0, 0, 0, 0]));
   const psHints = await page.locator('#hints').textContent();
   assert.ok(psHints.includes('✕') && psHints.includes('○') && psHints.includes('△') && psHints.includes('□'), `PS glyphs shown: ${psHints.slice(0, 80)}`);
@@ -985,6 +988,11 @@ if (!ONLY || ONLY === 'touch') await step('touch: joystick moves and buttons pas
   await page.click('#btn-kickoff');
   await page.waitForTimeout(500);
   assert.equal(await page.locator('#touch-ui').isVisible(), true, 'touch controls visible');
+  assert.equal(await page.locator('.t-run').count(), 1, 'touch has a RUN button');
+  await page.locator('.t-run').dispatchEvent('pointerdown', { pointerId: 7, pointerType: 'touch' });
+  assert.equal(await page.evaluate(() => !!window.__fcw.input.touch.held.sprint), true, 'RUN button holds sprint');
+  await page.locator('.t-run').dispatchEvent('pointerup', { pointerId: 7, pointerType: 'touch' });
+  assert.equal(await page.evaluate(() => !!window.__fcw.input.touch.held.sprint), false, 'RUN button releases sprint');
   await sim(page, 2.5);
   let s = await snap(page);
   const z0 = s.players[0][s.active[0]].z;
@@ -1738,6 +1746,121 @@ if (!ONLY || ONLY === 'onlinecup') await step('online cup: two players meet by q
   await host.ctx.close();
   await guest.ctx.close();
   } finally { await hb.close(); await gb.close(); }
+});
+
+// ============================================================
+// 1.11.0: FINESSE SHOT, PAUSE TACTICS, SOUND MIXER, QUALITY MODES
+// ============================================================
+if (!ONLY || ONLY === 'craft') await step('craft: finesse shot, pause tactics, sound mixer, quality modes', async () => {
+  const browser = await launchBrowser();
+  try {
+  const { ctx, page, errors } = await newGamePage(browser, srv.url + FAST, { settle: 900 });
+
+  // controls list the finesse shot
+  await page.click('[data-action="controls"]');
+  await page.waitForTimeout(200);
+  const controls = await page.locator('#controls-grid').textContent();
+  assert.ok(controls.includes('Finesse shot'), 'controls explain the finesse shot');
+  await page.click('#btn-controls-close');
+  await page.waitForTimeout(150);
+
+  // sound mixer: open, change, reset, saved
+  assert.equal(await page.locator('#btn-mixer-menu').isVisible(), true, 'mixer chip on the menu');
+  await page.click('#btn-mixer-menu');
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('#screen-audio').isVisible(), true, 'mixer opens');
+  await page.evaluate(() => {
+    const el = document.getElementById('vol-music');
+    el.value = '40';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  assert.equal(await page.evaluate(() => window.__fcw.audio.volumes.music), 40, 'music slider changes the volume');
+  assert.equal(await page.locator('#vol-music-val').textContent(), '40', 'slider shows the value');
+  const savedMix = await page.evaluate(() => JSON.parse(localStorage.getItem('fcw_audio_v1') || '{}'));
+  assert.equal(savedMix.music, 40, 'mixer is saved in the browser');
+  await page.click('#btn-audio-reset');
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => window.__fcw.audio.volumes.music), 100, 'reset puts all channels back to 100');
+  await page.evaluate(() => {
+    const el = document.getElementById('vol-crowd');
+    el.value = '55';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.click('#btn-audio-close');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#screen-audio').isVisible(), false, 'mixer closes');
+
+  // quality chip cycles low -> auto -> high -> low in fast mode and saves the pick
+  assert.equal(await page.evaluate(() => window.__fcw.app.quality), 'low', 'fast mode starts on low quality');
+  assert.equal(await page.locator('#btn-quality-menu').textContent(), 'QUALITY: LOW');
+  await page.click('#btn-quality-menu');
+  assert.equal(await page.locator('#btn-quality-menu').textContent(), 'QUALITY: AUTO');
+  await page.click('#btn-quality-menu');
+  assert.equal(await page.locator('#btn-quality-menu').textContent(), 'QUALITY: HIGH');
+  assert.equal(await page.evaluate(() => localStorage.getItem('fcw_quality_v1')), 'high', 'quality is saved');
+  await page.click('#btn-quality-menu');
+  assert.equal(await page.locator('#btn-quality-menu').textContent(), 'QUALITY: LOW');
+
+  // reload: the saved mixer volume comes back
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForFunction(() => window.__fcwReady === true, null, { timeout: 30000 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => window.__fcw.audio.volumes.crowd), 55, 'crowd volume is restored after reload');
+
+  // solo match: pause, change tactic, resume, HUD shows the new plan
+  await page.click('[data-action="solo"]');
+  await page.waitForTimeout(250);
+  await page.click('#tactic-row .pill[data-tactic="press"]');
+  await page.waitForTimeout(150);
+  await page.click('#btn-kickoff');
+  await page.waitForTimeout(500);
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('HIGH PRESS'), 'hud shows the plan before the pause');
+  await sim(page, 2.5);
+  await page.click('#btn-pause');
+  await page.waitForTimeout(250);
+  assert.equal(await page.locator('#screen-pause').isVisible(), true, 'pause modal opens');
+  assert.equal(await page.locator('#pause-tactic-row .pill').count(), 4, 'four tactics in the pause modal');
+  assert.equal(await page.locator('#pause-tactic-row .pill.sel').getAttribute('data-tactic'), 'press', 'current plan is selected');
+  await page.click('#pause-tactic-row .pill[data-tactic="counter"]');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#pause-tactic-row .pill.sel').getAttribute('data-tactic'), 'counter', 'new plan is selected');
+  assert.ok((await page.locator('#pause-tactic-blurb').textContent()).includes('deep'), 'blurb explains the new plan');
+  assert.equal(await page.evaluate(() => window.__fcw.match.tactics[0]), 'counter', 'match tactic changed');
+  assert.equal(await page.evaluate(() => window.__fcw.app.selection.tactic), 'counter', 'selection keeps the new plan');
+  await page.click('#btn-resume');
+  await page.waitForTimeout(200);
+  assert.ok((await page.locator('#hud-mode-text').textContent()).includes('COUNTER'), 'hud shows the new plan after the pause');
+
+  // finesse shot: hold sprint, charge shoot, release
+  await page.evaluate(() => {
+    const m = window.__fcw.match;
+    m.phase = 'play'; m.phaseTime = 0;
+    const p = m.teams[0].players[4];
+    p.state = 'idle'; p.stateTime = 0; p.charging = false; p.charge = 0;
+    p.x = 2; p.z = 18; p.vx = 0; p.vz = 0;
+    m.teams[0].active = 4;
+    m.carrier = p; m.ball.x = 2; m.ball.z = 18.5; m.ball.y = 0.18; m.ball.vx = 0; m.ball.vz = 0; m.ball.spin = 0;
+    const gk = m.teams[1].players[0];
+    gk.x = 1.5; gk.z = -32.9;
+    for (const o of m.teams[1].players) { if (o.idx !== 0) { o.x = 0; o.z = -26; o.tackleCd = 5; } }
+  });
+  await page.keyboard.down('ShiftLeft');
+  await page.keyboard.down('KeyK');
+  await page.waitForFunction(() => { const m = window.__fcw.match; const p = m.teams[0].players[4]; return p.charging && p.charge > 0.2; }, null, { timeout: 8000 }).catch(() => {});
+  await page.keyboard.up('KeyK');
+  await page.waitForFunction(() => window.__fcw.match.lastShotKind === 'finesse', null, { timeout: 8000 }).catch(() => {});
+  await page.keyboard.up('ShiftLeft');
+  const fin = await page.evaluate(() => {
+    const m = window.__fcw.match;
+    return { kind: m.lastShotKind, finesse: m.teams[0].stats.finesse, spin: m.ball.spin, vx: m.ball.vx, vz: m.ball.vz };
+  });
+  assert.equal(fin.kind, 'finesse', 'sprint plus shoot is a finesse shot');
+  assert.equal(fin.finesse, 1, 'finesse shot counted in the stats');
+  assert.ok(Math.abs(fin.spin) > 0.8, `finesse shot has curl (${fin.spin})`);
+  assert.ok(Math.hypot(fin.vx, fin.vz) < 24, 'finesse shot is slower than a power shot');
+  assert.deepEqual(errors, [], 'no page errors');
+  await ctx.close();
+  } finally { await browser.close(); }
 });
 
 await srv.close();

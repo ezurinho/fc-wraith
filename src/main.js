@@ -12,7 +12,8 @@ import { buildStadium } from './stadium.js';
 import { buildPlayer, animatePlayer } from './player.js';
 import { createBall, updateBallVisual, setBallSkin } from './ball.js';
 import { createFx } from './fx.js';
-import { GameAudio } from './audio.js';
+import { GameAudio, MIX_DEFAULTS } from './audio.js';
+import { QualityGuard, nextQuality, normalizeQuality } from './perf.js';
 import { InputManager, GLYPHS, clearEdges, emptyState } from './input.js';
 import { Hud, hintHtml } from './hud.js';
 import { initMenu, renderSelect, renderCup, renderSeason, renderPractice, renderStats, renderUltimate, updateMenuChips, updatePadPill, showPause, hidePause, showResult, hideResult, renderDaily } from './menu.js';
@@ -101,6 +102,24 @@ function saveCup() {
   try { if (store) store.setItem(CUP_KEY, JSON.stringify(app.cup)); } catch (e) { /* ignore */ }
 }
 
+const QUALITY_KEY = 'fcw_quality_v1';
+const AUDIO_KEY = 'fcw_audio_v1';
+function loadQuality() {
+  try { return normalizeQuality(store && store.getItem(QUALITY_KEY)); } catch (e) { return 'auto'; }
+}
+function saveQuality() {
+  try { if (store) store.setItem(QUALITY_KEY, app.quality); } catch (e) { /* ignore */ }
+}
+function loadVolumes() {
+  try {
+    const raw = store && store.getItem(AUDIO_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function saveVolumes() {
+  try { if (store) store.setItem(AUDIO_KEY, JSON.stringify(audio.volumes)); } catch (e) { /* ignore */ }
+}
+
 const app = {
   state: 'menu',
   mode: 'solo',
@@ -108,7 +127,11 @@ const app = {
   onlineRole: null,
   onlineConfig: null,
   paused: false,
-  quality: 'high',
+  quality: loadQuality(),
+  autoLow: false,
+  qualityGuard: new QualityGuard(),
+  modeLabelBase: '',
+  showTacticLabel: false,
   selection: { home: 0, away: 1, difficulty: 'pro', length: '4', tactic: 'balanced', league: CLUBS[0].league, rivalLeague: CLUBS[1].league, theme: 'night', division: CLUBS[0].league, nation: Math.max(0, NATIONS.findIndex((n) => n.code === 'ARG')), worldConf: 'CONMEBOL', search: '' },
   match: null,
   localTeam: 0,
@@ -312,15 +335,29 @@ function syncPlayerMesh(p, match, dt) {
   animatePlayer(p, dt);
 }
 
+function currentModeLabel(match = app.match) {
+  const base = app.modeLabelBase || '';
+  if (!match || !app.showTacticLabel) return base;
+  return `${base} · ${tacticById(match.tactics[app.localTeam ?? 0]).label}`;
+}
+
+function refreshModeLabel() {
+  if (!app.match) return;
+  hud.modeText.textContent = currentModeLabel();
+}
+
 function enterMatch(match, opts) {
   app.match = match;
   app.matchMode = opts.matchMode;
   app.onlineRole = opts.onlineRole || null;
   app.localTeam = opts.localTeam ?? 0;
   app.cupOnline = !!opts.cupOnline;
+  app.modeLabelBase = opts.modeLabel || '';
+  app.showTacticLabel = !!opts.showTactic;
   app.state = 'match';
   app.paused = false;
   app.mode = opts.matchMode;
+  app.qualityGuard.reset();
   lastCountdown = -1;
   overlayKind = '';
   pendingNetEvents = [];
@@ -344,7 +381,7 @@ function enterMatch(match, opts) {
   aimMarker.visible = false;
   if (replayBadge) replayBadge.classList.remove('show');
   hud.show();
-  hud.setMatch(match, { modeLabel: opts.modeLabel, p2Active: app.localTeam === 1 });
+  hud.setMatch(match, { modeLabel: currentModeLabel(match), p2Active: app.localTeam === 1 });
   audio.resume();
   audio.setMusic('match');
   audio.startCrowd();
@@ -378,11 +415,11 @@ app.startMatch = ({ mode }) => {
   const humanTeams = matchMode === 'local' ? [true, true] : [true, false];
   const match = new Match({ home: sel.home, away, difficulty: sel.difficulty, seconds: len.seconds, mode: matchMode, humanTeams, tactic: sel.tactic });
   const diff = DIFFICULTY[sel.difficulty];
-  const tacticLabel = tacticById(sel.tactic).label;
   enterMatch(match, {
     matchMode,
     localTeam: 0,
-    modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label} · ${tacticLabel}`,
+    modeLabel: matchMode === 'local' ? 'LOCAL 2P' : `1 PLAYER · ${diff.label}`,
+    showTactic: matchMode !== 'local',
     theme: app.selection.theme,
   });
 };
@@ -754,6 +791,7 @@ app.startUtMatch = () => {
     matchMode: 'ut',
     localTeam: 0,
     modeLabel: 'ULTIMATE TEAM',
+    showTactic: true,
     theme: app.selection.theme,
   });
 };
@@ -769,6 +807,7 @@ app.startSeasonMatch = () => {
     matchMode: 'season',
     localTeam: 0,
     modeLabel: `SEASON · ROUND ${s.round + 1}/${s.fixtures.length}`,
+    showTactic: true,
     theme: app.selection.theme,
   });
 };
@@ -812,6 +851,7 @@ app.startCupMatch = () => {
     matchMode: 'cup',
     localTeam: 0,
     modeLabel: `CUP · ${roundName(cup)}`,
+    showTactic: true,
     theme: app.selection.theme,
   });
 };
@@ -844,6 +884,7 @@ app.startWorldMatch = () => {
     matchMode: 'world',
     localTeam: 0,
     modeLabel: `WORLD CUP · ${worldRoundName(w)}`,
+    showTactic: true,
     theme: app.selection.theme,
   });
 };
@@ -858,6 +899,7 @@ app.startChampionsMatch = () => {
     matchMode: 'champions',
     localTeam: 0,
     modeLabel: `CHAMPIONS CUP · ${championsRoundName(s.champions)}`,
+    showTactic: true,
     theme: app.selection.theme,
   });
 };
@@ -1090,13 +1132,37 @@ app.toggleSound = () => {
 };
 
 app.toggleQuality = () => {
-  app.quality = app.quality === 'high' ? 'low' : 'high';
+  app.quality = nextQuality(app.quality);
+  app.autoLow = false;
+  app.qualityGuard.reset();
   applyQuality();
+  saveQuality();
   updateMenuChips(app);
 };
 
+app.setAudioVolume = (name, pct) => {
+  const v = audio.setVolume(name, pct);
+  saveVolumes();
+  return v;
+};
+
+app.resetAudioVolumes = () => {
+  const v = audio.setVolumes(MIX_DEFAULTS);
+  saveVolumes();
+  return v;
+};
+
+app.setMatchTactic = (id) => {
+  const m = app.match;
+  if (!m) return null;
+  const next = m.setTactic(app.localTeam ?? 0, id);
+  app.selection.tactic = next;
+  refreshModeLabel();
+  return next;
+};
+
 function applyQuality() {
-  const high = app.quality === 'high';
+  const high = app.quality === 'high' || (app.quality === 'auto' && !app.autoLow);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1));
   useComposer = high && !app.fast;
   const key = scene.children.find((o) => o.isDirectionalLight && o.castShadow);
@@ -1904,6 +1970,22 @@ function frame(now) {
   fx.update(dt);
   audio.update(dt);
 
+  if (app.state === 'match' && app.quality === 'auto' && !app.autoLow && !app.fast && !app.paused && document.visibilityState !== 'hidden') {
+    if (app.qualityGuard.sample(rawDt * 1000) === 'drop') {
+      app.autoLow = true;
+      applyQuality();
+      updateMenuChips(app);
+      hud.toast('Low frame rate. Quality is now low.', 'KEEP HIGH', () => {
+        app.quality = 'high';
+        app.autoLow = false;
+        app.qualityGuard.reset();
+        applyQuality();
+        saveQuality();
+        updateMenuChips(app);
+      }, 7000);
+    }
+  }
+
   if (gradePass) gradePass.uniforms.uTime.value = now / 1000;
   if (useComposer && composer) composer.render();
   else renderer.render(scene, camera);
@@ -1977,6 +2059,10 @@ function boot() {
   const room = params.get('room');
   if (room) app.pendingRoom = room.toUpperCase().slice(0, 4);
 
+  const savedVols = loadVolumes();
+  if (savedVols) audio.setVolumes(savedVols);
+  app.autoLow = false;
+  app.qualityGuard.reset();
   if (/[?&]low=1/.test(location.search)) app.quality = 'low';
   if (/[?&]fast=1/.test(location.search)) {
     app.quality = 'low';

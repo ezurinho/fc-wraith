@@ -169,6 +169,7 @@ export class Hud {
       ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0],
       ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0],
       ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0],
+      ['FINESSE', h.stats.finesse || 0, a.stats.finesse || 0],
       ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0],
     ];
     return `<div class="ht-stats">${rows.map(([l, x, y]) => `<div class="ht-row"><b>${x}</b><span>${l}</span><b>${y}</b></div>`).join('')}</div>`;

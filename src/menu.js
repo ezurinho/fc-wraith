@@ -10,6 +10,7 @@ import { dailyById } from './daily.js';
 import { NATIONS, worldPath, worldOpponent, worldRoundName, worldIsFinal } from './world.js';
 import { CONFEDERATIONS } from './nations.js';
 import { levelInfo, trophyList, BALLS, ballUnlockTrophy } from './achievements.js';
+import { qualityLabel } from './perf.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,6 +118,7 @@ export function controlsHtml() {
       ${row('Move', 'W A S D')}
       ${row('Pass', 'SPACE / J')}
       ${row('Shoot (hold)', 'K')}
+      ${row('Finesse shot (sprint + shoot)', 'SHIFT + K')}
       ${row('Through ball (filtered)', 'L / E')}
       ${row('Skill move (stepover)', 'C / V')}
       ${row('Spin move (sprint + skill)', 'SHIFT + C')}
@@ -131,6 +133,7 @@ export function controlsHtml() {
       ${row('Move', 'LEFT STICK')}
       ${row('Pass', 'A / ✕')}
       ${row('Shoot (hold)', 'B / ○')}
+      ${row('Finesse shot (sprint + shoot)', 'RT + B / R2 + ○')}
       ${row('Through ball (filtered)', 'Y / △')}
       ${row('Skill move (stepover)', 'R3')}
       ${row('Spin move (sprint + skill)', 'RT + R3')}
@@ -150,7 +153,7 @@ export function controlsHtml() {
       ${row('P2 slide', ';')}
       ${row('P2 switch', "'")}
       ${row('P2 sprint', 'R-SHIFT')}
-      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Hold SPRINT and press SKILL to do a full spin move. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
+      <div class="ctrl-note">Touch: left stick to move, buttons on the right. Hold RUN to sprint. Hold SHOOT to fill the power bar. The SLIDE button becomes CROSS when you have the ball. Press SKILL with the ball to do a stepover and leave a rival behind. Hold SPRINT and press SKILL to do a full spin move. Hold SPRINT when you let go of SHOOT to bend a finesse shot toward the far corner. Press SHOOT when the ball is in the air near you to hit a volley. THRU plays a filtered pass through the gap if one is open. Sprint drains the blue bar under the power bar. A late slide is a foul and gives a free kick. Two gamepads work too: P1 uses the first, P2 the second.</div>
     </div>`;
 }
 
@@ -184,6 +187,46 @@ export function initMenu(app) {
     app.audio.ui();
     app.toggleQuality();
   });
+
+  // sound mixer
+  const mixer = $('screen-audio');
+  const mixKeys = ['music', 'crowd', 'sfx'];
+  const syncMixer = () => {
+    for (const k of mixKeys) {
+      const val = app.audio.volumes[k];
+      const inp = $(`vol-${k}`);
+      const lab = $(`vol-${k}-val`);
+      if (inp) inp.value = String(val);
+      if (lab) lab.textContent = String(val);
+    }
+  };
+  const closeMixer = () => {
+    app.audio.ui();
+    mixer.classList.add('hidden');
+  };
+  $('btn-mixer-menu').addEventListener('click', () => {
+    app.audio.ui();
+    app.audio.resume();
+    syncMixer();
+    mixer.classList.remove('hidden');
+  });
+  $('btn-audio-close').addEventListener('click', closeMixer);
+  $('btn-audio-reset').addEventListener('click', () => {
+    app.audio.ui();
+    app.resetAudioVolumes();
+    syncMixer();
+  });
+  mixer.querySelectorAll('input[data-mix]').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const k = inp.dataset.mix;
+      app.audio.resume();
+      app.setAudioVolume(k, inp.value);
+      const lab = $(`vol-${k}-val`);
+      if (lab) lab.textContent = String(app.audio.volumes[k]);
+    });
+  });
+  mixer.addEventListener('pointerdown', (e) => { if (e.target === mixer) closeMixer(); });
+
   $('btn-controls-close').addEventListener('click', () => {
     app.audio.ui();
     $('screen-controls').classList.add('hidden');
@@ -237,6 +280,8 @@ export function initMenu(app) {
         if (app.paused) app.resume(); else app.pause();
       } else if (!$('screen-controls').classList.contains('hidden')) {
         $('screen-controls').classList.add('hidden');
+      } else if (!$('screen-audio').classList.contains('hidden')) {
+        closeMixer();
       }
     }
   });
@@ -256,7 +301,7 @@ export function renderDaily(app) {
 export function updateMenuChips(app) {
   renderDaily(app);
   $('btn-sound-menu').textContent = `SOUND: ${app.audio.muted ? 'OFF' : 'ON'}`;
-  $('btn-quality-menu').textContent = `QUALITY: ${app.quality.toUpperCase()}`;
+  $('btn-quality-menu').textContent = `QUALITY: ${qualityLabel(app.quality, app.autoLow)}`;
   $('btn-mute').classList.toggle('off', app.audio.muted);
   const c = app.career;
   const line = $('menu-career');
@@ -483,6 +528,26 @@ export function renderSelect(app, mode) {
 export function showPause(app) {
   const m = app.match;
   $('pause-score').textContent = `${m.teams[0].club.short} ${m.teams[0].score} : ${m.teams[1].score} ${m.teams[1].club.short}`;
+  const box = $('pause-tactic');
+  const row = $('pause-tactic-row');
+  const blurb = $('pause-tactic-blurb');
+  const team = app.localTeam ?? 0;
+  const canPick = !!box && !!row && app.matchMode !== 'online' && app.matchMode !== 'local' && app.matchMode !== 'penalty' && app.matchMode !== 'freekick';
+  if (box) box.classList.toggle('hidden', !canPick);
+  if (canPick) {
+    const cur = m.tactics[team] || 'balanced';
+    row.innerHTML = TACTICS.map((x) => `<button class="pill ${x.id === cur ? 'sel' : ''}" data-tactic="${x.id}" type="button">${x.label}</button>`).join('');
+    if (blurb) blurb.textContent = tacticById(cur).blurb;
+    row.querySelectorAll('.pill').forEach((el) => {
+      el.addEventListener('click', () => {
+        const next = app.setMatchTactic(el.dataset.tactic);
+        if (!next) return;
+        app.audio.ui();
+        row.querySelectorAll('.pill').forEach((b) => b.classList.toggle('sel', b.dataset.tactic === next));
+        if (blurb) blurb.textContent = tacticById(next).blurb;
+      });
+    });
+  }
   $('screen-pause').classList.remove('hidden');
 }
 export function hidePause() { $('screen-pause').classList.add('hidden'); }
@@ -509,6 +574,7 @@ export function showResult(app, info = {}) {
     ['CROSSES', h.stats.crosses || 0, a.stats.crosses || 0, h.stats.crosses || 0, a.stats.crosses || 0],
     ['THROUGH BALLS', h.stats.through || 0, a.stats.through || 0, h.stats.through || 0, a.stats.through || 0],
     ['VOLLEYS', h.stats.volleys || 0, a.stats.volleys || 0, h.stats.volleys || 0, a.stats.volleys || 0],
+    ['FINESSE', h.stats.finesse || 0, a.stats.finesse || 0, h.stats.finesse || 0, a.stats.finesse || 0],
     ['FOULS', h.stats.fouls || 0, a.stats.fouls || 0, h.stats.fouls || 0, a.stats.fouls || 0],
   ];
   $('result-stats').innerHTML = rows.map(([label, l, r, ln, rn]) => {

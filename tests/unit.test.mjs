@@ -16,6 +16,8 @@ import { NATIONS, newWorld, finishWorldRound, worldPath, worldOpponent, worldRou
 import { newSquad, growSquad, squadRating, makeMarket, signPlayer, sellPlayer, playerValue, prizeMoney, BASE_BUDGET } from '../src/squad.js';
 import { crestSvg } from '../src/crests.js';
 import { CONFEDERATIONS } from '../src/nations.js';
+import { GameAudio, clampVolume, normalizeVolumes, busGain, MIX_KEYS, MIX_DEFAULTS, MIX_BASE } from '../src/audio.js';
+import { QUALITY_MODES, normalizeQuality, nextQuality, qualityLabel, QualityGuard } from '../src/perf.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
 
 const DT = 1 / 60;
@@ -1256,8 +1258,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.10.0', () => {
-  assert.equal(VERSION, '1.10.0');
+test('config: game name and version 1.11.0', () => {
+  assert.equal(VERSION, '1.11.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
@@ -1648,6 +1650,7 @@ test('match: new poses for missed shots, fouls, tackles and keeper throws', () =
   m.carrier = p; m.ball.x = p.x; m.ball.z = p.z + 0.5; m.ball.vx = 0; m.ball.vz = 0;
   m.shoot(p, 0.6, { human: true, aimY: 1 });
   p.missedShot = true;
+  p.x = 19; p.z = 30; p.vx = 0; p.vz = 0; // out of the play so a rival cannot break the pose
   run(m, 0.45);
   assert.equal(p.state, 'frustrated', 'shooter is frustrated after a miss');
   run(m, 1.0);
@@ -2028,4 +2031,179 @@ test('match: attack tactic pushes the mid higher when the team has the ball', ()
   assert.ok(Math.abs(balanced) < 0.01, 'balanced mid holds his spot at z=5');
   assert.ok(attack > 0, 'attack mid runs forward');
   assert.ok(counter < 0, 'counter mid drops a little');
+});
+
+// ---------- 1.11.0: finesse shot, live tactics, mixer, auto quality ----------
+
+test('match: finesse shot curls toward the far corner and counts in stats', () => {
+  function setup(gkX) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: () => 0.5 });
+    m.phase = 'play';
+    const p = m.teams[0].players[4];
+    const gk = m.teams[1].players[0];
+    gk.x = gkX; gk.z = -PITCH.halfL + 1.1;
+    p.x = 2; p.z = 18;
+    m.carrier = p; m.ball.x = 2; m.ball.z = 18.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    return { m, p, gk };
+  }
+  // the keeper is on the +X side, so the far corner is on the -X side
+  const { m, p } = setup(1.5);
+  m.shoot(p, 0.7, { human: true, aimY: 0, finesse: true });
+  assert.equal(m.lastShotKind, 'finesse');
+  assert.equal(m.teams[0].stats.finesse, 1);
+  assert.equal(m.teams[0].stats.shots, 1);
+  assert.ok(m.ball.spin > 1, 'finesse adds curl toward the far corner');
+  const finesseSpeed = Math.hypot(m.ball.vx, m.ball.vz);
+  let xAtLine = null;
+  for (let i = 0; i < 240 && xAtLine === null; i++) {
+    stepBall(m.ball, DT);
+    if (m.ball.z >= PITCH.halfL - 0.05) xAtLine = m.ball.x;
+  }
+  assert.ok(xAtLine !== null, 'finesse shot reaches the goal line');
+  assert.ok(xAtLine < -1.5, `finesse shot curls to the far side (${xAtLine})`);
+  assert.ok(Math.abs(xAtLine) < PITCH.goalW / 2, `finesse shot stays inside the post (${xAtLine})`);
+  // a normal shot from the same spot is faster and has no curl
+  const norm = setup(1.5);
+  norm.m.shoot(norm.p, 0.7, { human: true, aimY: 0 });
+  assert.equal(norm.m.lastShotKind, 'shot');
+  assert.equal(norm.m.teams[0].stats.finesse, 0);
+  assert.equal(norm.m.ball.spin, 0);
+  assert.ok(Math.hypot(norm.m.ball.vx, norm.m.ball.vz) > finesseSpeed, 'normal shot is faster than a finesse shot');
+  // the other keeper side curls the other way, and aim picks the side
+  const other = setup(-1.5);
+  other.m.shoot(other.p, 0.7, { human: true, aimY: 0, finesse: true });
+  assert.ok(other.m.ball.spin < -1, 'spin flips with the keeper side');
+  const aim = setup(1.5);
+  aim.m.shoot(aim.p, 0.7, { human: true, aimY: 1, finesse: true });
+  assert.ok(aim.m.ball.spin < -1, 'aim up curls to the +X side');
+});
+
+test('match: holding sprint on the shoot release plays a finesse shot', () => {
+  function release(sprint) {
+    const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], rng: () => 0.5 });
+    m.phase = 'play';
+    const team = m.teams[0];
+    const p = team.players[team.active];
+    p.x = 1; p.z = 20; p.vx = 0; p.vz = 0;
+    p.state = 'charge'; p.charging = true; p.charge = 0.75;
+    m.carrier = p; m.ball.x = 1; m.ball.z = 20.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+    m.controlTeam(team, { moveX: 0, moveY: 0, shoot: false, shootHeld: false, shootReleased: true, sprint, pass: false, through: false, tackle: false, switch: false, skill: false }, DT);
+    return { m, team };
+  }
+  const fin = release(true);
+  assert.equal(fin.m.lastShotKind, 'finesse', 'sprint plus shoot release is a finesse shot');
+  assert.equal(fin.team.stats.finesse, 1);
+  const plain = release(false);
+  assert.equal(plain.m.lastShotKind, 'shot', 'plain shoot release is a normal shot');
+  assert.equal(plain.team.stats.finesse, 0);
+});
+
+test('match: AI takes a finesse shot from a wide angle', () => {
+  const seq = [0.5, 0.9, 0.5, 0.1];
+  let i = 0;
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [false, false], rng: () => (i < seq.length ? seq[i++] : 0.5) });
+  const team = m.teams[0];
+  const p = team.players[4];
+  p.x = 8; p.z = 20; p.decisionT = 0;
+  m.carrier = p; m.ball.x = 8; m.ball.z = 20.5; m.ball.y = PITCH.ballR; m.ball.vx = 0; m.ball.vz = 0;
+  for (const o of m.teams[1].players) { o.x = -10; o.z = -20; }
+  m.aiCarrier(p, team, DT);
+  assert.equal(m.lastShotKind, 'finesse', 'AI curls it from the right side');
+  assert.equal(team.stats.finesse, 1);
+  assert.equal(team.stats.shots, 1);
+});
+
+test('match: setTactic changes the plan during a match and ignores bad ids', () => {
+  const m = new Match({ home: 0, away: 1, difficulty: 'pro', seconds: 240, humanTeams: [true, false], tactic: 'balanced', rng: makeRng(1) });
+  assert.equal(m.setTactic(0, 'counter'), 'counter');
+  assert.equal(m.tactics[0], 'counter');
+  assert.equal(m.tactic, 'counter');
+  assert.equal(m.setTactic(1, 'press'), 'press');
+  assert.deepEqual(m.tactics, ['counter', 'press']);
+  assert.equal(m.setTactic(0, 'nope'), 'balanced');
+  assert.equal(m.tactics[0], 'balanced');
+  assert.equal(m.tactic, 'balanced');
+  // the new plan changes the off-ball line right away
+  const team = m.teams[0];
+  const p = team.players[1];
+  const carrier = m.teams[1].players[4];
+  carrier.x = 0; carrier.z = -5;
+  m.ball.x = 0; m.ball.z = -5;
+  m.carrier = carrier;
+  const settle = () => {
+    p.x = 0; p.z = -12; p.vx = 0; p.vz = 0;
+    for (let i = 0; i < 180; i++) {
+      m.aiOffBall(p, team, 1 / 60, { hasBall: false, oppHasBall: true, loose: false, presser: team.players[4], hold: false, tactic: m.tactics[0] });
+      m.integratePlayer(p, 1 / 60);
+    }
+    return p.z;
+  };
+  const balancedZ = settle();
+  m.setTactic(0, 'press');
+  const pressZ = settle();
+  assert.ok(pressZ > balancedZ, `press line is higher after the change (${pressZ} vs ${balancedZ})`);
+});
+
+test('audio: mixer volumes clamp and scale the bus gains', () => {
+  assert.deepEqual(MIX_KEYS, ['music', 'crowd', 'sfx']);
+  assert.deepEqual(MIX_DEFAULTS, { music: 100, crowd: 100, sfx: 100 });
+  assert.equal(clampVolume(0), 0);
+  assert.equal(clampVolume(55.6), 56);
+  assert.equal(clampVolume(140), 100);
+  assert.equal(clampVolume(-20), 0);
+  assert.equal(clampVolume('abc'), 100);
+  assert.equal(clampVolume(null), 100);
+  assert.deepEqual(normalizeVolumes({ music: 50, crowd: 130, sfx: -4 }), { music: 50, crowd: 100, sfx: 0 });
+  assert.deepEqual(normalizeVolumes(null), { music: 100, crowd: 100, sfx: 100 });
+  assert.ok(Math.abs(busGain(MIX_BASE.sfx, 50) - MIX_BASE.sfx * 0.5) < 1e-9);
+  assert.equal(busGain(MIX_BASE.music, 0), 0);
+  const a = new GameAudio();
+  assert.deepEqual(a.volumes, { music: 100, crowd: 100, sfx: 100 });
+  a.setVolume('music', 40);
+  assert.equal(a.volumes.music, 40);
+  a.setVolumes({ crowd: 25 });
+  assert.equal(a.volumes.crowd, 25);
+  assert.equal(a.volumes.music, 40, 'other channels stay the same');
+  a.setVolume('nope', 10);
+  assert.equal(a.volumes.music, 40);
+  assert.equal(a.setVolumes({ sfx: 250 }).sfx, 100, 'out of range values clamp');
+});
+
+test('perf: quality modes cycle and the slow frame guard drops once', () => {
+  assert.deepEqual(QUALITY_MODES, ['auto', 'high', 'low']);
+  assert.equal(normalizeQuality('high'), 'high');
+  assert.equal(normalizeQuality('weird'), 'auto');
+  assert.equal(normalizeQuality(null), 'auto');
+  assert.equal(nextQuality('auto'), 'high');
+  assert.equal(nextQuality('high'), 'low');
+  assert.equal(nextQuality('low'), 'auto');
+  assert.equal(nextQuality('weird'), 'high');
+  assert.equal(qualityLabel('auto'), 'AUTO');
+  assert.equal(qualityLabel('auto', true), 'AUTO · LOW');
+  assert.equal(qualityLabel('high'), 'HIGH');
+  assert.equal(qualityLabel('low'), 'LOW');
+  // steady 60 fps never drops
+  const fast = new QualityGuard();
+  for (let i = 0; i < 600; i++) assert.equal(fast.sample(16), null);
+  assert.equal(fast.dropped, false);
+  // slow frames need the warmup and two windows in a row
+  const guard = new QualityGuard();
+  let drops = 0;
+  for (let i = 0; i < 80; i++) if (guard.sample(40) === 'drop') drops++;
+  assert.equal(drops, 0, 'warmup and the first slow window do not drop');
+  for (let i = 0; i < 220; i++) if (guard.sample(40) === 'drop') drops++;
+  assert.equal(drops, 1, 'drops exactly once');
+  assert.equal(guard.dropped, true);
+  // a fast window resets the slow streak
+  const careful = new QualityGuard({ warmup: 0, window: 1, need: 2 });
+  let c = 0;
+  for (let i = 0; i < 30; i++) if (careful.sample(40) === 'drop') c++;
+  for (let i = 0; i < 70; i++) if (careful.sample(16) === 'drop') c++;
+  for (let i = 0; i < 30; i++) if (careful.sample(40) === 'drop') c++;
+  assert.equal(c, 0, 'a fast window resets the slow streak');
+  for (let i = 0; i < 30; i++) if (careful.sample(40) === 'drop') c++;
+  assert.equal(c, 1, 'two slow windows in a row drop');
+  careful.reset();
+  assert.equal(careful.dropped, false);
+  assert.equal(careful.slow, 0);
 });

@@ -75,6 +75,7 @@
           <button class="tbtn t-slide" data-touch="tackle">SLIDE</button>
           <button class="tbtn t-pass" data-touch="pass">PASS</button>
           <button class="tbtn t-shoot" data-touch="shoot">SHOOT</button>
+          <button class="tbtn t-run" data-touch="sprint">RUN</button>
         </div>
       </div>
     </div>
@@ -84,7 +85,7 @@
       <div class="menu-left">
         <div class="brand-row">
           <span class="brand-mark">WFC</span>
-          <span class="brand-tag">WORLD EDITION <b id="ver-tag">v1.10.0</b></span>
+          <span class="brand-tag">WORLD EDITION <b id="ver-tag">v1.11.0</b></span>
         </div>
         <div class="hero">
           <div class="kicker">POCKET FOOTBALL</div>
@@ -146,7 +147,8 @@
         </nav>
         <div class="menu-foot">
           <button class="chip-btn" id="btn-sound-menu">SOUND: ON</button>
-          <button class="chip-btn" id="btn-quality-menu">QUALITY: HIGH</button>
+          <button class="chip-btn" id="btn-mixer-menu">MIXER</button>
+          <button class="chip-btn" id="btn-quality-menu">QUALITY: AUTO</button>
           <span class="foot-note" id="menu-career">No install. No download. Just play.</span>
         </div>
       </div>
@@ -266,11 +268,34 @@
         <div class="kicker">MATCH PAUSED</div>
         <h2 class="modal-title">PAUSED</h2>
         <div class="modal-score" id="pause-score">0 : 0</div>
+        <div class="pause-tactic" id="pause-tactic">
+          <div class="panel-title">YOUR TACTIC <small>Change it for the rest of the match</small></div>
+          <div class="opt-row" id="pause-tactic-row"></div>
+          <div class="opt-blurb" id="pause-tactic-blurb"></div>
+        </div>
         <div class="modal-btns">
           <button class="btn-primary" id="btn-resume">RESUME</button>
           <button class="btn-ghost" id="btn-restart">RESTART</button>
           <button class="btn-ghost" id="btn-pause-controls">CONTROLS</button>
           <button class="btn-ghost" id="btn-quit">QUIT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ SOUND MIXER ============ -->
+    <div id="screen-audio" class="modal hidden">
+      <div class="modal-card">
+        <div class="kicker">SOUND</div>
+        <h2 class="modal-title">MIXER</h2>
+        <div class="mixer" id="mixer">
+          <label class="mix-row" for="vol-music"><span>MUSIC</span><input id="vol-music" data-mix="music" type="range" min="0" max="100" step="5" value="100" /><b id="vol-music-val">100</b></label>
+          <label class="mix-row" for="vol-crowd"><span>CROWD</span><input id="vol-crowd" data-mix="crowd" type="range" min="0" max="100" step="5" value="100" /><b id="vol-crowd-val">100</b></label>
+          <label class="mix-row" for="vol-sfx"><span>EFFECTS</span><input id="vol-sfx" data-mix="sfx" type="range" min="0" max="100" step="5" value="100" /><b id="vol-sfx-val">100</b></label>
+        </div>
+        <div class="mix-note">Set the level for music, crowd and effects. Saved in this browser.</div>
+        <div class="modal-btns row">
+          <button class="btn-ghost" id="btn-audio-reset">RESET</button>
+          <button class="btn-primary" id="btn-audio-close">DONE</button>
         </div>
       </div>
     </div>

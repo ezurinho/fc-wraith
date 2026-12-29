@@ -153,6 +153,16 @@ Pick a game plan before the match and watch the team play it.
 - ALL-OUT ATTACK pushes the mid up with the striker and keeps the line high, leaving gaps at the back.
 - The HUD shows the plan next to the difficulty, and the tactic carries into career rounds, cup ties, World Cup ties and Ultimate Team matches.
 
+## Stage 14 (v1.11) — The edge
+
+More control on the ball, in the dugout and in your ears.
+
+- Finesse shot: hold SPRINT when you let go of SHOOT to curl a slower shot toward the far corner. Aim up or down to pick the side. AI strikers use it from a wide angle, and the match stats count it.
+- Tactic changes in the pause menu: pause any solo, career, cup, World Cup, Champions Cup or Ultimate Team match and switch between BALANCED, HIGH PRESS, COUNTER and ALL-OUT ATTACK. The change starts at once, the HUD shows the new plan, and the next match keeps it.
+- Sound mixer: a MIXER button on the menu with sliders for music, crowd and effects. Levels are saved in the browser and RESET puts them back to 100.
+- Auto quality: the quality button cycles AUTO, HIGH and LOW. AUTO starts on high and drops to low by itself when the frame rate stays low. The pick is saved in the browser.
+- Touch RUN button: touch players can hold RUN to sprint, do a spin move and bend a finesse shot.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.
