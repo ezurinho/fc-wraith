@@ -2,6 +2,21 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.14.0
+
+### Added
+
+- **Smarter repo agent.** New checks: `test_script` (the package scripts for tests, build and the agent) and `evolution_page` (the stage card and lead line on `public/evolution.html`). New safe actions: `fix_test_script`, `add_evolution_page` and `tidy_memory` (clears expired blocks and old context stats).
+- **Better learning.** Scores now use a learned rate that mixes the Laplace rate, a recency-weighted rate (EWMA) and context-aware stats per check, so the agent reacts faster and remembers where an action worked. A failure streak resets on success.
+- **Block cooldown and exploration.** An action that fails twice is blocked for 6 hours (the cooldown doubles on more failures, up to 7 days) and can be tried again after it. When the top action is blocked or shaky, the agent explores the next best action and marks the cycle as explored.
+- **Faster observation.** Unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change skips the test run. Every cycle records its observation summary in `.agent/memory.json` (`cycles` and `last_cycle`), so the agent never sits idle.
+- **Status details.** `status` and `status --json` show the recency rate and a confidence level and score for each action kind, plus the cooldown end for blocked actions.
+
+### Tests
+
+- 111 game unit tests and 29 repo agent tests pass (`npm test` runs both).
+- New agent tests cover the recency-weighted rate, context-aware rates, failure streaks, block cooldown, exploration, the new checks and actions, memory tidy and the test result cache.
+
 ## 1.13.0
 
 ### Added

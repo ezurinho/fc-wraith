@@ -4,11 +4,21 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 16): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 17): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.13.0
+## What is new in v1.14.0
+
+- **Smarter repo agent.** New checks for the package scripts (`test_script`) and the EVOLUTION page (`evolution_page`), plus new safe actions: `fix_test_script`, `add_evolution_page` and `tidy_memory` for expired blocks and old context stats.
+- **Better learning.** Scores now use a learned rate that mixes the Laplace rate, a recency-weighted rate (EWMA) and context-aware stats per check, so the agent reacts faster and remembers where an action worked. A failure streak resets on success.
+- **Block cooldown and exploration.** An action that fails twice is blocked for 6 hours (the cooldown doubles on more failures, up to 7 days) and can be tried again after it. When the top action is blocked or shaky, the agent explores the next best action.
+- **Faster observation.** Unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change skips the test run. Every cycle records its observation summary in `.agent/memory.json` (`cycles` and `last_cycle`), so the agent never sits idle.
+- **Status details.** `status` shows the recency rate and a confidence level and score for each action kind, plus the cooldown end for blocked actions.
+- **Real run.** On this repo the agent built `dist/`, synced `package-lock.json`, added the Stage 17 card to `public/evolution.html` and rebuilt `dist/`. The menu line is `agent: build dist · hit rate 100% (10/10) · 0 blocked`.
+- **Tests.** New agent tests cover the recency-weighted rate, context-aware rates, failure streaks, block cooldown, exploration, the new checks and actions, memory tidy and the test result cache. See [Repo agent](#repo-agent).
+
+## What was new in v1.13.0
 
 - **Repo agent.** WRAITH FC now has its own small self-learning agent. No LLM and no chatbot: it runs on plain rules. It observes the repo (version spots, tests, docs, dist build, checksums, dependencies, memory), decides with rules, runs safe fixes and learns from every outcome. See [Repo agent](#repo-agent).
 - **Real checks.** Version consistency across `package.json`, `package-lock.json`, `src/config.js`, `index.html` and `public/evolution.html`; changelog and README notes for the current version; docs index and EVOLUTION stage; English docs; unit tests; dist build freshness by source fingerprint; `dist/SHA256SUMS`; memory health.
@@ -276,26 +286,26 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, dependencies and memory.
-- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * success rate)`, so actions that worked before move up.
-- **ACT**: run the best action (sync version files, build dist, refresh checksums, fix docs, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in `.agent/memory.json`. An action that fails twice for the same check is blocked and left alone until a success clears it.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, the EVOLUTION page, dependencies and memory. Unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast.
+- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate mixes the Laplace rate, a recency-weighted rate and context-aware stats, so actions that worked before, and in the same check, move up.
+- **ACT**: run the best action (sync version files, build dist, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and can be tried again after it. When the top action is blocked or shaky, the agent explores the next best action.
 
 CLI:
 
 ```bash
 node tools/agent-cli.mjs run             # one cycle: observe, decide, act, learn
 node tools/agent-cli.mjs run --dry-run   # show what it would do, no writes
-node tools/agent-cli.mjs status          # hit rate, per-kind stats and blocked list
+node tools/agent-cli.mjs status          # hit rate, per-kind stats, confidence and blocked list
 node tools/agent-cli.mjs reset-memory    # archive memory and start fresh
 ```
 
 Add `--json` to `run`, `status` or `observe` for machine output.
 
-The memory file is `.agent/memory.json` (stats, blocked list and the last 200 actions). The main menu shows the same line in the game:
+The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: build dist · hit rate 100% (5/5) · 0 blocked
+agent: build dist · hit rate 100% (10/10) · 0 blocked
 ```
 
 ## Project layout
@@ -338,7 +348,7 @@ tools/agent-env.mjs  repo agent file and command helpers
 .agent/memory.json  repo agent memory (scores and history)
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.13)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.14)
 ```
 
 ## License

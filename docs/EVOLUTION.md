@@ -182,6 +182,17 @@ A small autonomous agent that watches the repo and learns from its own results.
 - Learning: every outcome is saved in `.agent/memory.json`. An action that fails twice for the same check is blocked, and the score of each action follows its success rate.
 - The main menu shows one light paper line with the last decision, the hit rate and the blocked count.
 
+## Stage 17 (v1.14) — The repo agent, round two
+
+The repo agent gets faster, checks more and learns sharper.
+
+- New checks: package scripts for tests, build and the agent (`test_script`), and the stage card and lead line on `public/evolution.html` (`evolution_page`).
+- New safe actions: `fix_test_script`, `add_evolution_page` and `tidy_memory` for expired blocks and old context stats.
+- Learning: scores mix the Laplace rate, a recency-weighted rate and context-aware stats per check. A failure streak resets on success.
+- Blocks now cool down: an action that fails twice waits 6 hours before a retry, and the cooldown doubles on more failures (up to 7 days). When the top action is blocked or shaky, the agent explores the next best action.
+- Faster observation: unit test results are cached in `.agent/tests-cache.json` by a source fingerprint. Every cycle records its observation summary in memory.
+- Status shows the recency rate and a confidence level and score for each action kind.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "cycles": 7,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -8,16 +9,74 @@
       "last": "2026-12-29T20:59:56.734Z"
     },
     "sync_version": {
+      "wins": 2,
+      "losses": 0,
+      "tries": 2,
+      "last": "2026-12-29T23:01:55.587Z"
+    },
+    "build_dist": {
+      "wins": 6,
+      "losses": 0,
+      "tries": 6,
+      "last": "2026-12-29T23:06:43.448Z"
+    },
+    "add_evolution_page": {
       "wins": 1,
       "losses": 0,
       "tries": 1,
-      "last": "2026-12-29T21:00:06.998Z"
-    },
-    "build_dist": {
+      "last": "2026-12-29T23:01:55.762Z"
+    }
+  },
+  "contexts": {
+    "build_dist|dist_build": {
       "wins": 3,
       "losses": 0,
       "tries": 3,
-      "last": "2026-12-29T21:04:05.506Z"
+      "last": "2026-12-29T23:06:43.448Z"
+    },
+    "sync_version|version_sync": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T23:01:55.587Z"
+    },
+    "add_evolution_page|evolution_page": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-29T23:01:55.762Z"
+    }
+  },
+  "trends": {
+    "build_dist": {
+      "ewma": 0.9451,
+      "streak": 0,
+      "last": "2026-12-29T23:06:43.448Z"
+    },
+    "build_dist|dist_build": {
+      "ewma": 0.8627,
+      "streak": 0,
+      "last": "2026-12-29T23:06:43.448Z"
+    },
+    "sync_version": {
+      "ewma": 0.7833,
+      "streak": 0,
+      "last": "2026-12-29T23:01:55.587Z"
+    },
+    "sync_version|version_sync": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-29T23:01:55.587Z"
+    },
+    "add_evolution_page": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-29T23:01:55.762Z"
+    },
+    "add_evolution_page|evolution_page": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-29T23:01:55.762Z"
     }
   },
   "blocked": [],
@@ -61,6 +120,53 @@
       "score": 0.7719,
       "ok": true,
       "detail": "built v1.13.0 -> dist/ (11138 KB)"
+    },
+    {
+      "ts": "2026-12-29T23:01:52.050Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.8075,
+      "ok": true,
+      "detail": "built v1.14.0 -> dist/ (11141 KB)"
+    },
+    {
+      "ts": "2026-12-29T23:01:55.587Z",
+      "kind": "sync_version",
+      "context": "version_sync",
+      "score": 0.72,
+      "ok": true,
+      "detail": "updated package-lock.json to 1.14.0"
+    },
+    {
+      "ts": "2026-12-29T23:01:55.762Z",
+      "kind": "add_evolution_page",
+      "context": "evolution_page",
+      "score": 0.5063,
+      "ok": true,
+      "detail": "added Stage 17 (v1.14) to public/evolution.html (stage 17 card)"
+    },
+    {
+      "ts": "2026-12-29T23:01:55.914Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.7946,
+      "ok": true,
+      "detail": "built v1.14.0 -> dist/ (11143 KB)"
+    },
+    {
+      "ts": "2026-12-29T23:06:43.448Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.8493,
+      "ok": true,
+      "detail": "built v1.14.0 -> dist/ (11142 KB)"
     }
-  ]
+  ],
+  "last_cycle": {
+    "ts": "2026-12-29T23:06:45.682Z",
+    "version": "1.14.0",
+    "passed": 14,
+    "failed": 0,
+    "failing": []
+  }
 }

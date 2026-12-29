@@ -34,26 +34,32 @@ function printStatus(s) {
     return;
   }
   console.log(lineFromSummary(s));
-  console.log(`wins: ${s.wins}  losses: ${s.losses}  tries: ${s.tries}`);
+  console.log(`wins: ${s.wins}  losses: ${s.losses}  tries: ${s.tries}  cycles: ${s.cycles || 0}`);
   const kinds = Object.keys(s.per_kind || {});
   if (!kinds.length) console.log('per kind: none yet');
   else {
     console.log('per kind:');
     for (const k of kinds) {
       const v = s.per_kind[k];
-      console.log(`  ${k}: ${v.wins}/${v.tries}`);
+      const conf = s.confidence && s.confidence[k];
+      const recent = s.recent && Number.isFinite(s.recent[k]) ? ` recent ${Math.round(s.recent[k] * 100)}%` : '';
+      const confText = conf ? ` confidence ${conf.level} (${conf.score})` : '';
+      console.log(`  ${k}: ${v.wins}/${v.tries}${recent}${confText}`);
     }
   }
   if (!s.blocked_count) console.log('blocked: none');
   else {
     console.log('blocked:');
     for (const b of s.blocked) {
-      if ((Number(b.failures) || 0) >= 2) console.log(`  ${b.kind} (${b.context}) failed ${b.failures} times since ${b.since}`);
+      if ((Number(b.failures) || 0) >= 2) {
+        const until = b.until ? ` until ${b.until}` : '';
+        console.log(`  ${b.kind} (${b.context}) failed ${b.failures} times since ${b.since}${until}`);
+      }
     }
   }
   if (s.last_history) {
     const h = s.last_history;
-    console.log(`last: ${h.ts} ${h.kind} (${h.context}) ${h.ok ? 'ok' : 'failed'} - ${h.detail}`);
+    console.log(`last: ${h.ts} ${h.kind} (${h.context}) ${h.ok ? 'ok' : 'failed'}${h.explored ? ' (explored)' : ''} - ${h.detail}`);
   } else {
     console.log('last: none');
   }
@@ -68,6 +74,7 @@ if (cmd === 'run') {
     if (report.chosen) {
       console.log(`chosen: ${report.chosen.title} (${report.chosen.kind}, score ${report.chosen.score})`);
       console.log(`reason: ${report.chosen.reason}`);
+      if (report.explored) console.log('explored: lower-ranked action while the top one was blocked or shaky');
       if (report.skipped.length) console.log(`skipped blocked: ${report.skipped.map((s) => s.title).join(', ')}`);
       const r = report.result || {};
       console.log(`result: ${r.ok ? 'ok' : 'failed'}${r.changed ? ' (changed files)' : ''} - ${r.detail}`);
@@ -86,7 +93,7 @@ if (cmd === 'run') {
   if (json) console.log(JSON.stringify(obs, null, 2));
   else {
     console.log(`version: ${obs.version}`);
-    console.log(`tests: ${obs.tests.passed}/${obs.tests.total} pass, ${obs.tests.failed} failed (${obs.tests.command})`);
+    console.log(`tests: ${obs.tests.passed}/${obs.tests.total} pass, ${obs.tests.failed} failed (${obs.tests.command}${obs.tests.cached ? ', cached' : `, ${obs.tests.ms} ms`})`);
     for (const c of obs.checks) console.log(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name}: ${c.detail}`);
     console.log(`deps: ${obs.deps.pinned}/${obs.deps.total} pinned, ${obs.deps.missing} missing, ${obs.deps.outdated} outdated`);
     console.log(`ci: ${obs.ci.state} (${obs.ci.detail})`);
@@ -97,10 +104,10 @@ if (cmd === 'run') {
   }
 } else if (cmd === 'decide') {
   const obs = agent.observe();
-  const cands = agent.decide(obs);
+  const cands = agent.decide(obs, { now: new Date().toISOString() });
   if (json) console.log(JSON.stringify(cands, null, 2));
   else if (!cands.length) console.log('no candidates');
-  else for (const c of cands) console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}] - ${c.reason}`);
+  else for (const c of cands) console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${c.blocked ? ' [blocked]' : ''} - ${c.reason}`);
 } else if (cmd === 'reset-memory') {
   const raw = env.read(MEMORY_PATH);
   const ts = new Date().toISOString().replace(/[:.]/g, '-');

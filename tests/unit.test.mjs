@@ -1258,8 +1258,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.13.0', () => {
-  assert.equal(VERSION, '1.13.0');
+test('config: game name and version 1.14.0', () => {
+  assert.equal(VERSION, '1.14.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 

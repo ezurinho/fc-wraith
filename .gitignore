@@ -4,3 +4,4 @@ node_modules/
 dist/
 shots/live/
 .agent/memory.archive-*.json
+.agent/tests-cache.json

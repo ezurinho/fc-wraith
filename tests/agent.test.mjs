@@ -12,6 +12,13 @@ import {
   emptyMemory,
   normalizeMemory,
   rate,
+  recentRate,
+  contextRate,
+  learnedRate,
+  failureStreak,
+  confidence,
+  cooldownMs,
+  blockedEntry,
   hitRate,
   totals,
   blockedCount,
@@ -28,11 +35,17 @@ import {
   applyLearning,
   computeFingerprint,
   loadMemory,
+  tidyPlan,
   KINDS,
   CHECK_NAMES,
   MEMORY_PATH,
+  TEST_CACHE_PATH,
   HISTORY_CAP,
   BLOCK_AT,
+  BLOCK_COOLDOWN_MS,
+  BLOCK_COOLDOWN_MAX_MS,
+  CONTEXT_TTL_MS,
+  RECENCY_ALPHA,
 } from '../src/agent.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -177,10 +190,14 @@ test('agent: successes raise the rate and change the chosen candidate', () => {
   const mem = loadMemory(env);
   assert.equal(rate('fix_docs_index', mem), 0.75, '(2 wins + 1) / (2 + 2) = 0.75');
   assert.equal(hitRate(mem), 1);
+  assert.ok(recentRate('fix_docs_index', mem, 'docs_index') > 0.75, 'recency rate reacts faster than Laplace');
+  assert.ok(contextRate('fix_docs_index', mem, 'docs_index') > 0.75, 'context rate climbs with wins on the same check');
+  assert.ok(learnedRate('fix_docs_index', mem, 'docs_index') > 0.75, 'learned rate mixes context and recency');
   const after = decide(obs, mem);
   assert.equal(after[0].kind, 'fix_docs_index', 'the learned action moves to the top');
   assert.ok(after[0].score > scoreBefore, 'score went up');
-  assert.ok(Math.abs(after[0].score - 0.8 * (0.25 + 0.75 * 0.75)) < 1e-3);
+  assert.ok(after[0].score > 0.8 * (0.25 + 0.75 * 0.75), 'recency and context push the score above the plain Laplace score');
+  assert.equal(after[0].score, Number((0.8 * (0.25 + 0.75 * learnedRate('fix_docs_index', mem, 'docs_index'))).toFixed(4)));
 });
 
 test('agent: two failures of the same kind and context block the action', () => {
@@ -198,6 +215,9 @@ test('agent: two failures of the same kind and context block the action', () => 
   assert.equal(isBlocked(mem, 'fix_readme_version', 'readme_version'), true);
   assert.equal(mem.blocked[0].failures, BLOCK_AT);
   assert.equal(mem.blocked[0].since, '2026-12-29T20:01:00Z');
+  assert.equal(mem.blocked[0].until, '2026-12-30T02:01:00.000Z', 'block gets a 6 hour cooldown');
+  assert.equal(failureStreak('fix_readme_version', mem, 'readme_version'), 2, 'failure streak counts consecutive failures');
+  assert.equal(mem.contexts['fix_readme_version|readme_version'].losses, 2, 'context stats track the same check');
   assert.equal(rate('fix_readme_version', mem), (0 + 1) / (0 + 2 + 2));
   assert.equal(mem.history.length, 2);
 
@@ -222,6 +242,9 @@ test('agent: a success clears a block', () => {
   assert.equal(blockedCount(mem), 0);
   assert.deepEqual(mem.stats.run_tests, { wins: 1, losses: 2, tries: 3, last: '2026-12-29T20:02:00Z' });
   assert.equal(rate('run_tests', mem), (1 + 1) / (1 + 2 + 2));
+  assert.equal(failureStreak('run_tests', mem, 'tests_pass'), 0, 'a success resets the failure streak');
+  assert.equal(mem.trends.run_tests.streak, 0);
+  assert.ok(recentRate('run_tests', mem) > 0.4, 'the recency rate bounces back after a success');
 });
 
 test('agent: blocked candidates are skipped and the next action runs', () => {
@@ -229,9 +252,9 @@ test('agent: blocked candidates are skipped and the next action runs', () => {
   try {
     // README notes missing + docs index old
     let readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    readme = readme.replace(/^## What is new in v1\.13\.0[\s\S]*?(?=^## What was new in v1\.12\.0)/m, '');
-    readme = readme.replace('## What was new in v1.12.0', '## What is new in v1.12.0');
-    readme = readme.replace('stage 1 to 16', 'stage 1 to 14').replace('(v1.0 -> v1.13)', '(v1.0 -> v1.12)');
+    readme = readme.replace(/^## What is new in v1\.14\.0[\s\S]*?(?=^## What was new in v1\.13\.0)/m, '');
+    readme = readme.replace('## What was new in v1.13.0', '## What is new in v1.13.0');
+    readme = readme.replace('stage 1 to 17', 'stage 1 to 15').replace('(v1.0 -> v1.14)', '(v1.0 -> v1.13)');
     writeFileSync(path.join(fx.dir, 'README.md'), readme);
 
     const blockedCand = { kind: 'fix_readme_version', context: 'readme_version', score: 0.5313 };
@@ -243,13 +266,17 @@ test('agent: blocked candidates are skipped and the next action runs', () => {
     assert.equal(report.skipped.length, 1, 'blocked action is skipped');
     assert.equal(report.skipped[0].kind, 'fix_readme_version');
     assert.equal(report.chosen.kind, 'fix_docs_index', 'the next action runs');
+    assert.equal(report.explored, true, 'the cycle is marked as explored when the top action is blocked');
+    assert.equal(report.chosen.explored, true);
     assert.equal(report.result.ok, true);
     assert.equal(report.result.changed, true);
     assert.equal(report.report_line, 'agent: fix README docs index · hit rate 33% (1/3) · 1 blocked');
     const readmeNow = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readmeNow.includes('stage 1 to 16'));
-    assert.ok(readmeNow.includes('(v1.0 -> v1.13)'));
-    assert.ok(!readmeNow.includes('## What is new in v1.13.0'), 'blocked action did not run');
+    assert.ok(readmeNow.includes('stage 1 to 17'));
+    assert.ok(readmeNow.includes('(v1.0 -> v1.14)'));
+    assert.ok(!readmeNow.includes('## What is new in v1.14.0'), 'blocked action did not run');
+    const savedHistory = JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8')).history;
+    assert.equal(savedHistory[savedHistory.length - 1].explored, true, 'history keeps the explore flag');
 
     // Block the second action too: nothing runs.
     learn({ kind: 'fix_docs_index', context: 'docs_index', score: 0.5 }, { ok: false, detail: 'fail 1' }, { env: fx.env, now: '2026-12-29T20:03:00Z' });
@@ -333,7 +360,7 @@ test('agent: dry run does not write files or change memory', () => {
     assert.equal(report.chosen.kind, 'sync_version');
     assert.equal(report.result.ok, true);
     assert.equal(report.result.changed, true);
-    assert.match(report.result.detail, /^would update package-lock\.json to 1\.13\.0$/);
+    assert.match(report.result.detail, /^would update package-lock\.json to 1\.14\.0$/);
     assert.equal(report.report_line, 'agent: sync version files · hit rate 0% (0/0) · 0 blocked');
     assert.deepEqual(snapshot(fx.dir), before, 'dry run leaves every file untouched');
     assert.deepEqual(JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8')), emptyMemory());
@@ -353,24 +380,24 @@ test('agent: sync_version fixes version drift and is idempotent', () => {
       lock.packages[''].version = '1.12.0';
       writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
       const cfg = path.join(dir, 'src/config.js');
-      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace("export const VERSION = '1.13.0'", "export const VERSION = '1.12.0'"));
+      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace("export const VERSION = '1.14.0'", "export const VERSION = '1.12.0'"));
     },
   });
   try {
     const obs = observe({ env: fx.env });
     const checkSync = obs.checks.find((c) => c.name === 'version_sync');
     assert.equal(checkSync.ok, false);
-    assert.match(checkSync.detail, /package-lock\.json 1\.12\.0 != 1\.13\.0/);
-    assert.match(checkSync.detail, /src\/config\.js 1\.12\.0 != 1\.13\.0/);
+    assert.match(checkSync.detail, /package-lock\.json 1\.12\.0 != 1\.14\.0/);
+    assert.match(checkSync.detail, /src\/config\.js 1\.12\.0 != 1\.14\.0/);
     const cand = decide(obs, loadMemory(fx.env)).find((c) => c.kind === 'sync_version');
     const r1 = act(cand, { env: fx.env });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
-    assert.match(r1.detail, /updated package-lock\.json, src\/config\.js to 1\.13\.0/);
+    assert.match(r1.detail, /updated package-lock\.json, src\/config\.js to 1\.14\.0/);
     const lock = JSON.parse(readFileSync(path.join(fx.dir, 'package-lock.json'), 'utf8'));
-    assert.equal(lock.version, '1.13.0');
-    assert.equal(lock.packages[''].version, '1.13.0');
-    assert.ok(readFileSync(path.join(fx.dir, 'src/config.js'), 'utf8').includes("export const VERSION = '1.13.0'"));
+    assert.equal(lock.version, '1.14.0');
+    assert.equal(lock.packages[''].version, '1.14.0');
+    assert.ok(readFileSync(path.join(fx.dir, 'src/config.js'), 'utf8').includes("export const VERSION = '1.14.0'"));
     const r2 = act(cand, { env: fx.env });
     assert.equal(r2.ok, true);
     assert.equal(r2.changed, false);
@@ -384,17 +411,17 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
   const fx = makeFixture({
     mutate(dir) {
       let readme = readFileSync(path.join(dir, 'README.md'), 'utf8');
-      readme = readme.replace(/^## What is new in v1\.13\.0[\s\S]*?(?=^## What was new in v1\.12\.0)/m, '');
-      readme = readme.replace('## What was new in v1.12.0', '## What is new in v1.12.0');
-      readme = readme.replace('stage 1 to 16', 'stage 1 to 14').replace('(v1.0 -> v1.13)', '(v1.0 -> v1.12)');
+      readme = readme.replace(/^## What is new in v1\.14\.0[\s\S]*?(?=^## What was new in v1\.13\.0)/m, '');
+      readme = readme.replace('## What was new in v1.13.0', '## What is new in v1.13.0');
+      readme = readme.replace('stage 1 to 17', 'stage 1 to 15').replace('(v1.0 -> v1.14)', '(v1.0 -> v1.13)');
       readme = readme.replace(/^## Repo agent[\s\S]*?(?=^## Project layout)/m, '');
       readme = readme.split('\n').filter((l) => !/^(  agent\.js|tools\/agent-cli\.mjs|tools\/agent-env\.mjs|\.agent\/memory\.json)/.test(l)).join('\n');
       writeFileSync(path.join(dir, 'README.md'), readme);
       let log = readFileSync(path.join(dir, 'CHANGELOG.md'), 'utf8');
-      log = log.replace(/^## 1\.13\.0[\s\S]*?(?=^## 1\.12\.0)/m, '');
+      log = log.replace(/^## 1\.14\.0[\s\S]*?(?=^## 1\.13\.0)/m, '');
       writeFileSync(path.join(dir, 'CHANGELOG.md'), log);
       let evo = readFileSync(path.join(dir, 'docs/EVOLUTION.md'), 'utf8');
-      evo = evo.replace(/^## Stage 16 \(v1\.13\)[\s\S]*?(?=^## Try it)/m, '');
+      evo = evo.replace(/^## Stage 17 \(v1\.14\)[\s\S]*?(?=^## Try it)/m, '');
       writeFileSync(path.join(dir, 'docs/EVOLUTION.md'), evo);
     },
   });
@@ -410,9 +437,9 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
     assert.equal(a1.ok, true);
     assert.equal(a1.changed, true);
     let readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readme.includes('## What is new in v1.13.0'));
-    assert.ok(readme.includes('## What was new in v1.12.0'));
-    assert.ok(!readme.includes('## What is new in v1.12.0'));
+    assert.ok(readme.includes('## What is new in v1.14.0'));
+    assert.ok(readme.includes('## What was new in v1.13.0'));
+    assert.ok(!readme.includes('## What is new in v1.13.0'));
     assert.equal(act(byKind.fix_readme_version, { env: fx.env }).changed, false);
 
     const a2 = act(byKind.add_changelog_entry, { env: fx.env });
@@ -420,23 +447,23 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
     assert.equal(a2.changed, true);
     const log = readFileSync(path.join(fx.dir, 'CHANGELOG.md'), 'utf8');
     assert.ok(log.startsWith('# Changelog'));
-    assert.ok(log.indexOf('## 1.13.0') < log.indexOf('## 1.12.0'));
+    assert.ok(log.indexOf('## 1.14.0') < log.indexOf('## 1.13.0'));
     assert.equal(act(byKind.add_changelog_entry, { env: fx.env }).changed, false);
 
     const a3 = act(byKind.add_evolution_stage, { env: fx.env });
     assert.equal(a3.ok, true);
     assert.equal(a3.changed, true);
     const evo = readFileSync(path.join(fx.dir, 'docs/EVOLUTION.md'), 'utf8');
-    assert.ok(evo.includes('## Stage 16 (v1.13)'));
-    assert.ok(evo.indexOf('## Stage 16 (v1.13)') < evo.indexOf('## Try it'));
+    assert.ok(evo.includes('## Stage 17 (v1.14)'));
+    assert.ok(evo.indexOf('## Stage 17 (v1.14)') < evo.indexOf('## Try it'));
     assert.equal(act(byKind.add_evolution_stage, { env: fx.env }).changed, false);
 
     const a4 = act(byKind.fix_docs_index, { env: fx.env });
     assert.equal(a4.ok, true);
     assert.equal(a4.changed, true);
     readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readme.includes('stage 1 to 16'));
-    assert.ok(readme.includes('(v1.0 -> v1.13)'));
+    assert.ok(readme.includes('stage 1 to 17'));
+    assert.ok(readme.includes('(v1.0 -> v1.14)'));
     assert.equal(act(byKind.fix_docs_index, { env: fx.env }).changed, false);
 
     const a5 = act(byKind.fix_readme_agent, { env: fx.env });
@@ -627,6 +654,257 @@ test('agent: act fails honestly without repo access or for an unknown kind', () 
   }
 });
 
+// ---------- 1.14.0: sharper learning ----------
+
+test('agent: recency-weighted rate reacts faster than the Laplace rate', () => {
+  const mem = emptyMemory();
+  assert.equal(recentRate('build_dist', mem), 0.5);
+  const cand = { kind: 'build_dist', context: 'dist_build', score: 0.6 };
+  let m = applyLearning(mem, cand, { ok: false, detail: 'fail' }, '2026-12-29T20:00:00Z');
+  assert.equal(m.trends.build_dist.ewma, Number(((1 - RECENCY_ALPHA) * 0.5).toFixed(4)));
+  assert.ok(recentRate('build_dist', m) < rate('build_dist', m), 'a fresh loss pulls the recent rate below Laplace');
+  m = applyLearning(m, cand, { ok: true, detail: 'win' }, '2026-12-29T20:01:00Z');
+  assert.ok(recentRate('build_dist', m) > rate('build_dist', m), 'a fresh win lifts the recent rate above Laplace');
+  const old = normalizeMemory({
+    version: 1,
+    stats: { build_dist: { wins: 8, losses: 2, tries: 10, last: '2026-12-20T00:00:00Z' } },
+  });
+  assert.equal(recentRate('build_dist', old), rate('build_dist', old), 'old memory falls back to the Laplace rate');
+});
+
+test('agent: context-aware rates separate outcomes by check', () => {
+  const cand = { kind: 'fix_readme_version', context: 'readme_version', score: 0.5 };
+  let m = applyLearning(emptyMemory(), cand, { ok: true, detail: 'ok' }, '2026-12-29T20:00:00Z');
+  m = applyLearning(m, cand, { ok: true, detail: 'ok' }, '2026-12-29T20:01:00Z');
+  assert.equal(m.contexts['fix_readme_version|readme_version'].wins, 2);
+  assert.equal(contextRate('fix_readme_version', m, 'readme_version'), (2 + 2 * 0.75) / (2 + 2));
+  assert.equal(contextRate('fix_readme_version', m, 'other_check'), rate('fix_readme_version', m), 'a new context starts at the kind rate');
+  assert.ok(learnedRate('fix_readme_version', m, 'readme_version') > learnedRate('fix_readme_version', m, 'other_check'));
+});
+
+test('agent: failure streak resets on success and confidence grows with tries', () => {
+  const cand = { kind: 'build_dist', context: 'dist_build', score: 0.5 };
+  let m = applyLearning(emptyMemory(), cand, { ok: false, detail: 'f1' }, '2026-12-29T20:00:00Z');
+  m = applyLearning(m, cand, { ok: false, detail: 'f2' }, '2026-12-29T20:01:00Z');
+  assert.equal(failureStreak('build_dist', m, 'dist_build'), 2);
+  m = applyLearning(m, cand, { ok: true, detail: 'ok' }, '2026-12-29T20:02:00Z');
+  assert.equal(failureStreak('build_dist', m, 'dist_build'), 0);
+  assert.equal(failureStreak('build_dist', m), 0);
+  assert.equal(confidence('build_dist', emptyMemory()).level, 'none');
+  let c = emptyMemory();
+  for (let i = 0; i < 10; i++) c = applyLearning(c, cand, { ok: true, detail: 'ok' }, `2026-12-29T20:${String(i).padStart(2, '0')}:00Z`);
+  const conf = confidence('build_dist', c);
+  assert.equal(conf.level, 'high');
+  assert.ok(conf.score > 0.55);
+});
+
+test('agent: blocked action cools down, retries, and gets a longer cooldown on more failures', () => {
+  const env = memEnv();
+  const cand = { kind: 'run_tests', context: 'tests_pass', score: 0.5 };
+  learn(cand, { ok: false, detail: 'f1' }, { env, now: '2026-12-29T20:00:00Z' });
+  learn(cand, { ok: false, detail: 'f2' }, { env, now: '2026-12-29T20:01:00Z' });
+  let mem = loadMemory(env);
+  assert.equal(blockedEntry(mem, 'run_tests', 'tests_pass').failures, 2);
+  assert.equal(isBlocked(mem, 'run_tests', 'tests_pass', '2026-12-29T21:00:00Z'), true, 'still blocked during cooldown');
+  assert.equal(isBlocked(mem, 'run_tests', 'tests_pass', '2026-12-30T03:00:00Z'), false, 'retry allowed after 6 hours');
+  assert.equal(cooldownMs(2), BLOCK_COOLDOWN_MS);
+  assert.equal(cooldownMs(3), BLOCK_COOLDOWN_MS * 2);
+  assert.equal(cooldownMs(30), BLOCK_COOLDOWN_MAX_MS, 'cooldown is capped at 7 days');
+  const obs = { checks: [check('tests_pass', false, 'failed'), ...allPassingChecks().filter((c) => c.name !== 'tests_pass')] };
+  const during = decide(obs, mem, { now: '2026-12-29T21:00:00Z' });
+  assert.equal(during[0].blocked, true);
+  const after = decide(obs, mem, { now: '2026-12-30T03:00:00Z' });
+  assert.equal(after[0].blocked, false, 'cooldown expiry unblocks the candidate');
+  learn(cand, { ok: false, detail: 'f3' }, { env, now: '2026-12-30T03:00:00Z' });
+  mem = loadMemory(env);
+  assert.equal(mem.blocked[0].failures, 3);
+  assert.equal(mem.blocked[0].until, '2026-12-30T15:00:00.000Z', '3 failures double the cooldown to 12 hours');
+});
+
+test('agent: explores an untried lower-ranked action when the top action is shaky', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      writeFileSync(path.join(dir, 'src/utils.js'), readFileSync(path.join(dir, 'src/utils.js'), 'utf8') + '\n// changed\n');
+      const p = path.join(dir, 'README.md');
+      writeFileSync(p, readFileSync(p, 'utf8') + '\nHola equipo, esto es una prueba para el juego.\n');
+    },
+  });
+  try {
+    const shaky = { kind: 'build_dist', context: 'dist_build', score: 0.5 };
+    learn(shaky, { ok: false, detail: 'failed once' }, { env: fx.env, now: '2026-12-29T20:00:00Z' });
+    const report = run_cycle({ env: fx.env, now: '2026-12-29T20:01:00Z' });
+    assert.equal(report.explored, true, 'the agent explores because the top action failed last time');
+    assert.equal(report.chosen.kind, 'fix_english_docs', 'the untried lower-ranked action runs');
+    assert.equal(report.candidates[0].kind, 'build_dist', 'the shaky action was still ranked first');
+    assert.ok(report.candidates[0].streak > 0);
+    assert.equal(report.result.ok, false, 'the English fix reports an honest failure');
+    const last = JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8')).history.slice(-1)[0];
+    assert.equal(last.explored, true);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: tidy_memory clears expired blocks and old context stats', () => {
+  const now = '2026-12-29T22:00:00Z';
+  const mem = normalizeMemory({
+    version: 1,
+    stats: { build_dist: { wins: 2, losses: 0, tries: 2, last: '2026-12-29T20:00:00Z' } },
+    contexts: {
+      'build_dist|dist_build': { wins: 2, losses: 0, tries: 2, last: '2026-12-29T20:00:00Z' },
+      'run_tests|tests_pass': { wins: 0, losses: 2, tries: 2, last: '2026-10-01T00:00:00Z' },
+    },
+    trends: { 'run_tests|tests_pass': { ewma: 0.2, streak: 2, last: '2026-10-01T00:00:00Z' } },
+    blocked: [
+      { kind: 'run_tests', context: 'tests_pass', failures: 2, since: '2026-10-01T00:00:00Z', until: '2026-10-01T06:00:00Z' },
+      { kind: 'build_dist', context: 'dist_build', failures: 2, since: '2026-12-29T21:00:00Z', until: '2026-12-30T03:00:00Z' },
+    ],
+    history: [],
+  });
+  const plan = tidyPlan(mem, now);
+  assert.ok(Date.parse(now) - Date.parse('2026-10-01T00:00:00Z') > CONTEXT_TTL_MS, 'old context is older than the TTL');
+  assert.equal(plan.expiredBlocks.length, 1);
+  assert.equal(plan.staleContexts.length, 1);
+  const env = memEnv({ [MEMORY_PATH]: JSON.stringify(mem) });
+  const cands = decide({ checks: allPassingChecks() }, mem, { now });
+  assert.equal(cands.length, 1);
+  assert.equal(cands[0].kind, 'tidy_memory');
+  const dry = act(cands[0], { env, dryRun: true, now });
+  assert.equal(dry.ok, true);
+  assert.equal(dry.changed, true);
+  assert.equal(dry.detail, 'would tidy memory: cleared 1 expired block, pruned 1 old context');
+  assert.equal(JSON.parse(env.read(MEMORY_PATH)).blocked.length, 2, 'dry run keeps memory');
+  const r = act(cands[0], { env, now });
+  assert.equal(r.ok, true);
+  assert.equal(r.changed, true);
+  const saved = JSON.parse(env.read(MEMORY_PATH));
+  assert.equal(saved.blocked.length, 1, 'only the active block stays');
+  assert.equal(saved.blocked[0].kind, 'build_dist');
+  assert.equal(saved.contexts['run_tests|tests_pass'], undefined, 'old context is pruned');
+  assert.equal(saved.trends['run_tests|tests_pass'], undefined);
+  assert.ok(saved.contexts['build_dist|dist_build'], 'fresh context stays');
+  assert.equal(act(cands[0], { env, now }).changed, false);
+  assert.deepEqual(decide({ checks: allPassingChecks() }, emptyMemory(), { now }), [], 'nothing to do when memory is clean');
+});
+
+test('agent: test_script check and fix_test_script repair package scripts', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      const p = path.join(dir, 'package.json');
+      const pkg = JSON.parse(readFileSync(p, 'utf8'));
+      pkg.scripts.test = 'node --test tests/unit.test.mjs';
+      delete pkg.scripts.agent;
+      pkg.scripts['agent:status'] = 'wrong';
+      writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+    },
+  });
+  try {
+    const obs = observe({ env: fx.env });
+    const c = obs.checks.find((x) => x.name === 'test_script');
+    assert.equal(c.ok, false);
+    assert.match(c.detail, /test, agent, agent:status/);
+    const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_test_script');
+    assert.ok(cand, 'test_script failure emits fix_test_script');
+    const dry = act(cand, { env: fx.env, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.changed, true);
+    assert.equal(JSON.parse(readFileSync(path.join(fx.dir, 'package.json'), 'utf8')).scripts.test, 'node --test tests/unit.test.mjs');
+    const r1 = act(cand, { env: fx.env });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.changed, true);
+    assert.match(r1.detail, /fixed package scripts: test, agent, agent:status/);
+    const pkg = JSON.parse(readFileSync(path.join(fx.dir, 'package.json'), 'utf8'));
+    assert.equal(pkg.scripts.test, 'node --test tests/unit.test.mjs tests/agent.test.mjs');
+    assert.equal(pkg.scripts.agent, 'node tools/agent-cli.mjs run');
+    assert.equal(pkg.scripts['agent:status'], 'node tools/agent-cli.mjs status');
+    assert.equal(act(cand, { env: fx.env }).changed, false);
+    assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'test_script').ok, true);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: evolution_page check and add_evolution_page add the stage card and lead line', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      let html = readFileSync(path.join(dir, 'public/evolution.html'), 'utf8');
+      html = html.replace(/    <section class="stage">\n      <div class="shot">\n        <span class="tag">STAGE 17[\s\S]*?<\/section>\n\n/, '');
+      html = html.replace(/ Stage 17 \(v1\.14\)[^<]*/, '');
+      writeFileSync(path.join(dir, 'public/evolution.html'), html);
+    },
+  });
+  try {
+    const obs = observe({ env: fx.env });
+    const c = obs.checks.find((x) => x.name === 'evolution_page');
+    assert.equal(c.ok, false);
+    assert.match(c.detail, /no stage card for v1\.14/);
+    const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'add_evolution_page');
+    assert.ok(cand, 'evolution_page failure emits add_evolution_page');
+    const dry = act(cand, { env: fx.env, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.changed, true);
+    assert.match(dry.detail, /would add Stage 17 \(v1\.14\) to public\/evolution\.html/);
+    assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'evolution_page').ok, false, 'dry run keeps the page');
+    const r1 = act(cand, { env: fx.env });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.changed, true);
+    assert.match(r1.detail, /added Stage 17 \(v1\.14\) to public\/evolution\.html \(stage 17 card, lead paragraph\)/);
+    const html = readFileSync(path.join(fx.dir, 'public/evolution.html'), 'utf8');
+    assert.match(html, /STAGE 17 · v1\.14 · WHAT IS NEW/);
+    assert.match(html, /<h2>WHAT IS NEW IN v1\.14<\/h2>/);
+    assert.match(html, /Stage 17 \(v1\.14\) is the latest update:/);
+    assert.ok(html.includes('Smarter repo agent.'), 'card bullets come from the README notes');
+    assert.ok(html.indexOf('STAGE 17') < html.indexOf('<div class="foot">'), 'card sits before the footer');
+    assert.equal(act(cand, { env: fx.env }).changed, false);
+    assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'evolution_page').ok, true);
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: test result cache speeds up observation and invalidates on source change', () => {
+  const fx = makeFixture();
+  try {
+    let runs = 0;
+    const realRun = fx.env.run;
+    fx.env.run = (...args) => {
+      runs += 1;
+      return realRun(...args);
+    };
+    const first = observe({ env: fx.env, now: '2026-12-29T20:00:00Z' });
+    assert.equal(runs, 1, 'first observation runs the unit tests');
+    assert.equal(first.tests.cached, false);
+    assert.equal(first.tests.total, 111);
+    assert.equal(existsSync(path.join(fx.dir, TEST_CACHE_PATH)), true, 'cache file is written');
+    const second = observe({ env: fx.env, now: '2026-12-29T20:01:00Z' });
+    assert.equal(runs, 1, 'second observation reuses the cached result');
+    assert.equal(second.tests.cached, true);
+    assert.equal(second.tests.total, 111);
+    writeFileSync(path.join(fx.dir, 'src/utils.js'), readFileSync(path.join(fx.dir, 'src/utils.js'), 'utf8') + '\n// changed\n');
+    const third = observe({ env: fx.env, now: '2026-12-29T20:02:00Z' });
+    assert.equal(runs, 2, 'source change invalidates the cache');
+    assert.equal(third.tests.cached, false);
+    const dry = observe({ env: fx.env, now: '2026-12-29T20:03:00Z', allowCacheWrite: false });
+    assert.equal(dry.tests.cached, true, 'read-only observation can still read the cache');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: status shows per-kind confidence, recent rate and cycles', () => {
+  const env = memEnv();
+  const cand = { kind: 'build_dist', context: 'dist_build', score: 0.6 };
+  for (let i = 0; i < 6; i++) learn(cand, { ok: true, detail: 'ok' }, { env, now: `2026-12-29T20:0${i}:00Z` });
+  const s = status({ env });
+  assert.equal(s.confidence.build_dist.level, 'high');
+  assert.ok(s.confidence.build_dist.score > 0.55);
+  assert.ok(s.recent.build_dist > 0.9);
+  assert.equal(s.contexts['build_dist|dist_build'].wins, 6);
+  assert.equal(s.per_kind.build_dist.tries, 6);
+  const summary = memorySummary(loadMemory(env));
+  assert.equal(summary.confidence.build_dist.tries, 6);
+});
+
 // ---------- real cycle and CLI ----------
 
 test('agent: real run cycle uses the repo checks, fixes drift and writes .agent/memory.json', () => {
@@ -682,7 +960,11 @@ test('agent: observe reads the real repo signals', () => {
   assert.ok(obs.tests.total >= 111, 'real unit tests ran');
   assert.equal(obs.tests.failed, 0);
   assert.equal(obs.tests.command, 'node --test tests/unit.test.mjs');
+  assert.equal(typeof obs.tests.cached, 'boolean');
+  assert.equal(typeof obs.tests.ms, 'number');
   for (const name of CHECK_NAMES) assert.ok(obs.checks.some((c) => c.name === name), `check ${name} present`);
+  assert.equal(obs.checks.find((c) => c.name === 'test_script').ok, true, 'package scripts are complete');
+  assert.equal(obs.checks.find((c) => c.name === 'evolution_page').ok, true, 'EVOLUTION page has the current stage');
   assert.equal(obs.deps.total, 4);
   assert.equal(obs.deps.pinned, 4);
   assert.equal(obs.ci.state, 'unknown');
@@ -708,6 +990,14 @@ test('agent: CLI status, dry run and reset-memory work with --root', () => {
     const summary = JSON.parse(st.stdout);
     assert.equal(summary.hit_rate, 0);
     assert.equal(summary.blocked_count, 0);
+    assert.equal(typeof summary.confidence, 'object');
+    assert.equal(typeof summary.recent, 'object');
+    assert.equal(summary.cycles, 0);
+
+    const stText = runCli(['status', '--root', fx.dir]);
+    assert.equal(stText.status, 0, stText.stderr);
+    assert.match(stText.stdout, /^agent: nothing to do · hit rate 0% \(0\/0\) · 0 blocked/m);
+    assert.match(stText.stdout, /cycles: 0/);
 
     const before = snapshot(fx.dir);
     const dry = runCli(['run', '--dry-run', '--json', '--root', fx.dir]);

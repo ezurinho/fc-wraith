@@ -2,8 +2,14 @@
 // Pure JS so the same module runs in Node (tools/agent-cli.mjs) and in the game bundle.
 
 export const MEMORY_PATH = '.agent/memory.json';
+export const TEST_CACHE_PATH = '.agent/tests-cache.json';
 export const HISTORY_CAP = 200;
 export const BLOCK_AT = 2;
+export const BLOCK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+export const BLOCK_COOLDOWN_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+export const CONTEXT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const RECENCY_ALPHA = 0.35;
+export const CONTEXT_PRIOR = 2;
 export const TEST_COMMAND = 'node --test tests/unit.test.mjs';
 export const TEST_FILES = ['tests/unit.test.mjs'];
 
@@ -12,14 +18,17 @@ export const KINDS = {
   sync_version: { title: 'sync version files', base: 0.96 },
   build_dist: { title: 'build dist', base: 0.95 },
   run_tests: { title: 're-run unit tests', base: 0.9 },
+  fix_test_script: { title: 'fix package test scripts', base: 0.86 },
   fix_readme_version: { title: 'update README release notes', base: 0.85 },
   add_changelog_entry: { title: 'add CHANGELOG entry', base: 0.84 },
   add_evolution_stage: { title: 'add EVOLUTION stage', base: 0.82 },
+  add_evolution_page: { title: 'update EVOLUTION page', base: 0.81 },
   fix_docs_index: { title: 'fix README docs index', base: 0.8 },
   fix_readme_agent: { title: 'update README Repo agent section', base: 0.78 },
   fix_readme_layout: { title: 'update README project layout', base: 0.76 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
+  tidy_memory: { title: 'tidy agent memory', base: 0.4 },
 };
 
 export const CHECK_NAMES = [
@@ -27,10 +36,12 @@ export const CHECK_NAMES = [
   'dist_build',
   'version_sync',
   'tests_pass',
+  'test_script',
   'readme_version',
   'changelog',
   'docs_stage',
   'docs_index',
+  'evolution_page',
   'readme_agent',
   'readme_layout',
   'checksums',
@@ -59,73 +70,102 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, dependencies and memory.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * success rate)\`, so actions that worked before move up.
-- **ACT**: run the best action (sync version files, build dist, refresh checksums, fix docs, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. An action that fails twice for the same check is blocked and left alone until a success clears it.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, the EVOLUTION page, dependencies and memory. Unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate mixes the Laplace rate, a recency-weighted rate and context-aware stats, so actions that worked before, and in the same check, move up.
+- **ACT**: run the best action (sync version files, build dist, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and can be tried again after it. When the top action is blocked or shaky, the agent explores the next best action.
 
 CLI:
 
 \`\`\`bash
 node tools/agent-cli.mjs run             # one cycle: observe, decide, act, learn
 node tools/agent-cli.mjs run --dry-run   # show what it would do, no writes
-node tools/agent-cli.mjs status          # hit rate, per-kind stats and blocked list
+node tools/agent-cli.mjs status          # hit rate, per-kind stats, confidence and blocked list
 node tools/agent-cli.mjs reset-memory    # archive memory and start fresh
 \`\`\`
 
 Add \`--json\` to \`run\`, \`status\` or \`observe\` for machine output.
 
-The memory file is \`.agent/memory.json\` (stats, blocked list and the last 200 actions). The main menu shows the same line in the game:
+The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: build dist · hit rate 100% (2/2) · 0 blocked
+agent: build dist · hit rate 100% (10/10) · 0 blocked
 \`\`\`
 `;
 
 // ---------- memory ----------
 
 export function emptyMemory() {
-  return { version: 1, stats: {}, blocked: [], history: [] };
+  return { version: 1, cycles: 0, stats: {}, contexts: {}, trends: {}, blocked: [], history: [] };
 }
 
 export function normalizeMemory(raw) {
   const mem = emptyMemory();
   if (!raw || typeof raw !== 'object') return mem;
-  if (raw.stats && typeof raw.stats === 'object') {
-    for (const [kind, s] of Object.entries(raw.stats)) {
+  const copyStats = (src, dst) => {
+    if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+    for (const [key, s] of Object.entries(src)) {
       if (!s || typeof s !== 'object') continue;
-      mem.stats[kind] = {
+      dst[key] = {
         wins: Number(s.wins) || 0,
         losses: Number(s.losses) || 0,
         tries: Number(s.tries) || 0,
         last: typeof s.last === 'string' ? s.last : '',
       };
     }
+  };
+  copyStats(raw.stats, mem.stats);
+  copyStats(raw.contexts, mem.contexts);
+  if (raw.trends && typeof raw.trends === 'object' && !Array.isArray(raw.trends)) {
+    for (const [key, t] of Object.entries(raw.trends)) {
+      if (!t || typeof t !== 'object') continue;
+      const ewma = Number(t.ewma);
+      mem.trends[key] = {
+        ewma: Number.isFinite(ewma) ? Math.min(1, Math.max(0, ewma)) : 0.5,
+        streak: Math.max(0, Number(t.streak) || 0),
+        last: typeof t.last === 'string' ? t.last : '',
+      };
+    }
   }
   if (Array.isArray(raw.blocked)) {
     for (const b of raw.blocked) {
       if (!b || typeof b.kind !== 'string' || typeof b.context !== 'string') continue;
-      mem.blocked.push({
+      const entry = {
         kind: b.kind,
         context: b.context,
         failures: Number(b.failures) || BLOCK_AT,
         since: typeof b.since === 'string' ? b.since : '',
-      });
+      };
+      if (typeof b.until === 'string' && b.until) entry.until = b.until;
+      mem.blocked.push(entry);
     }
   }
   if (Array.isArray(raw.history)) {
     for (const h of raw.history) {
       if (!h || typeof h.kind !== 'string') continue;
-      mem.history.push({
+      const rec = {
         ts: typeof h.ts === 'string' ? h.ts : '',
         kind: h.kind,
         context: typeof h.context === 'string' ? h.context : '',
         score: Number(h.score) || 0,
         ok: !!h.ok,
         detail: typeof h.detail === 'string' ? h.detail : '',
-      });
+      };
+      if (h.explored) rec.explored = true;
+      mem.history.push(rec);
     }
     if (mem.history.length > HISTORY_CAP) mem.history = mem.history.slice(-HISTORY_CAP);
+  }
+  mem.cycles = Math.max(0, Number(raw.cycles) || 0);
+  if (raw.last_cycle && typeof raw.last_cycle === 'object') {
+    const lc = raw.last_cycle;
+    mem.last_cycle = {
+      ts: typeof lc.ts === 'string' ? lc.ts : '',
+      version: typeof lc.version === 'string' ? lc.version : '',
+      passed: Number(lc.passed) || 0,
+      failed: Number(lc.failed) || 0,
+      failing: Array.isArray(lc.failing) ? lc.failing.filter((x) => typeof x === 'string') : [],
+    };
   }
   return mem;
 }
@@ -167,6 +207,68 @@ export function rate(kind, memory) {
   return (wins + 1) / (wins + losses + 2);
 }
 
+export function contextKey(kind, context) {
+  return `${kind}|${context}`;
+}
+
+function contextStats(memory, kind, context) {
+  if (!memory || !memory.contexts || !context) return null;
+  return memory.contexts[contextKey(kind, context)] || null;
+}
+
+function laplaceOf(s) {
+  const wins = s ? Number(s.wins) || 0 : 0;
+  const losses = s ? Number(s.losses) || 0 : 0;
+  return (wins + 1) / (wins + losses + 2);
+}
+
+// Recency-weighted rate (EWMA). Starts at 0.5 and reacts faster to new outcomes.
+export function recentRate(kind, memory, context = null) {
+  const keys = context ? [contextKey(kind, context), kind] : [kind];
+  for (const key of keys) {
+    const tr = memory && memory.trends ? memory.trends[key] : null;
+    if (tr && Number.isFinite(Number(tr.ewma))) return Math.min(1, Math.max(0, Number(tr.ewma)));
+  }
+  const c = context ? contextStats(memory, kind, context) : null;
+  if (c && (Number(c.tries) || 0) > 0) return laplaceOf(c);
+  const s = memory && memory.stats ? memory.stats[kind] : null;
+  return s ? laplaceOf(s) : 0.5;
+}
+
+// Context-aware rate: context wins with the kind rate as a prior.
+export function contextRate(kind, memory, context = null) {
+  const kindRate = rate(kind, memory);
+  if (!context) return kindRate;
+  const c = contextStats(memory, kind, context);
+  const tries = c ? Number(c.tries) || 0 : 0;
+  if (!tries) return kindRate;
+  const wins = Number(c.wins) || 0;
+  return (wins + CONTEXT_PRIOR * kindRate) / (tries + CONTEXT_PRIOR);
+}
+
+// Learned rate used for scoring: half Laplace context rate, half recency rate.
+export function learnedRate(kind, memory, context = null) {
+  return Number((0.5 * contextRate(kind, memory, context) + 0.5 * recentRate(kind, memory, context)).toFixed(4));
+}
+
+export function failureStreak(kind, memory, context = null) {
+  const key = context ? contextKey(kind, context) : kind;
+  const tr = memory && memory.trends ? memory.trends[key] : null;
+  return tr ? Number(tr.streak) || 0 : 0;
+}
+
+export function confidence(kind, memory) {
+  const s = memory && memory.stats ? memory.stats[kind] : null;
+  const tries = s ? Number(s.tries) || 0 : 0;
+  if (!tries) return { tries: 0, score: 0, level: 'none', rate: 0.5, recent: 0.5 };
+  const laplace = rate(kind, memory);
+  const recent = recentRate(kind, memory);
+  const agree = 1 - Math.min(1, Math.abs(laplace - recent));
+  const score = Number(((tries / (tries + 4)) * (0.5 + 0.5 * agree)).toFixed(4));
+  const level = score >= 0.55 ? 'high' : score >= 0.3 ? 'medium' : 'low';
+  return { tries, score, level, rate: Number(laplace.toFixed(4)), recent: Number(recent.toFixed(4)) };
+}
+
 export function hitRate(memory) {
   const t = totals(memory);
   return t.tries > 0 ? t.wins / t.tries : 0;
@@ -176,8 +278,23 @@ export function blockedCount(memory) {
   return (memory?.blocked || []).filter((b) => (Number(b.failures) || 0) >= BLOCK_AT).length;
 }
 
-export function isBlocked(memory, kind, context) {
-  return (memory?.blocked || []).some((b) => b.kind === kind && b.context === context && (Number(b.failures) || 0) >= BLOCK_AT);
+export function blockedEntry(memory, kind, context) {
+  return (memory?.blocked || []).find((b) => b.kind === kind && b.context === context && (Number(b.failures) || 0) >= BLOCK_AT) || null;
+}
+
+export function cooldownMs(failures) {
+  const steps = Math.max(0, (Number(failures) || BLOCK_AT) - BLOCK_AT);
+  return Math.min(BLOCK_COOLDOWN_MS * 2 ** steps, BLOCK_COOLDOWN_MAX_MS);
+}
+
+export function isBlocked(memory, kind, context, now = null) {
+  const b = blockedEntry(memory, kind, context);
+  if (!b) return false;
+  if (!now || !b.until) return true;
+  const nowMs = Date.parse(now);
+  const untilMs = Date.parse(b.until);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(untilMs)) return true;
+  return nowMs < untilMs;
 }
 
 export function kindTitle(kind) {
@@ -198,6 +315,12 @@ export function memorySummary(memory) {
   const mem = normalizeMemory(memory);
   const t = totals(mem);
   const hr = t.tries > 0 ? t.wins / t.tries : 0;
+  const conf = {};
+  const recent = {};
+  for (const kind of Object.keys(mem.stats)) {
+    conf[kind] = confidence(kind, mem);
+    recent[kind] = Number(recentRate(kind, mem).toFixed(4));
+  }
   return {
     hit_rate: hr,
     hit_rate_percent: formatPercent(hr),
@@ -205,8 +328,13 @@ export function memorySummary(memory) {
     losses: t.losses,
     tries: t.tries,
     per_kind: mem.stats,
+    contexts: mem.contexts,
+    recent,
+    confidence: conf,
     blocked: mem.blocked,
     blocked_count: blockedCount(mem),
+    cycles: mem.cycles || 0,
+    last_cycle: mem.last_cycle || null,
     last_history: mem.history.length ? mem.history[mem.history.length - 1] : null,
   };
 }
@@ -220,21 +348,36 @@ export function applyLearning(memory, candidate, result, now = new Date().toISOS
   const mem = normalizeMemory(memory);
   const ok = !!result?.ok;
   const detail = String(result?.detail ?? '');
-  mem.history.push({
+  const rec = {
     ts: now,
     kind: candidate.kind,
     context: candidate.context,
     score: Number(candidate.score) || 0,
     ok,
     detail,
-  });
+  };
+  if (candidate.explored) rec.explored = true;
+  mem.history.push(rec);
   if (mem.history.length > HISTORY_CAP) mem.history = mem.history.slice(-HISTORY_CAP);
 
-  const s = mem.stats[candidate.kind] || (mem.stats[candidate.kind] = { wins: 0, losses: 0, tries: 0, last: '' });
-  s.tries += 1;
-  if (ok) s.wins += 1;
-  else s.losses += 1;
-  s.last = now;
+  const bump = (map, key) => {
+    const s = map[key] || (map[key] = { wins: 0, losses: 0, tries: 0, last: '' });
+    const oldTrend = mem.trends[key] || {};
+    const oldEwma = Number.isFinite(Number(oldTrend.ewma)) ? Number(oldTrend.ewma) : laplaceOf(s);
+    const oldStreak = Number(oldTrend.streak) || 0;
+    s.tries += 1;
+    if (ok) s.wins += 1;
+    else s.losses += 1;
+    s.last = now;
+    const nextEwma = RECENCY_ALPHA * (ok ? 1 : 0) + (1 - RECENCY_ALPHA) * oldEwma;
+    mem.trends[key] = {
+      ewma: Number(Math.min(1, Math.max(0, nextEwma)).toFixed(4)),
+      streak: ok ? 0 : oldStreak + 1,
+      last: now,
+    };
+  };
+  bump(mem.stats, candidate.kind);
+  if (candidate.context) bump(mem.contexts, contextKey(candidate.kind, candidate.context));
 
   const same = (b) => b.kind === candidate.kind && b.context === candidate.context;
   if (ok) {
@@ -249,8 +392,14 @@ export function applyLearning(memory, candidate, result, now = new Date().toISOS
     }
     const existing = mem.blocked.find(same);
     if (failures >= BLOCK_AT) {
-      if (existing) existing.failures = failures;
-      else mem.blocked.push({ kind: candidate.kind, context: candidate.context, failures, since: now });
+      const baseMs = Date.parse(now);
+      const until = Number.isFinite(baseMs) ? new Date(baseMs + cooldownMs(failures)).toISOString() : '';
+      if (existing) {
+        existing.failures = failures;
+        if (until) existing.until = until;
+      } else {
+        mem.blocked.push({ kind: candidate.kind, context: candidate.context, failures, since: now, until });
+      }
     }
   }
   return mem;
@@ -348,12 +497,44 @@ function escapeRe(s) {
 
 // ---------- observe ----------
 
-function runUnitTests(env) {
-  const out = { total: 0, passed: 0, failed: 0, skipped: 0, command: TEST_COMMAND, error: null, failLines: [] };
+function testsFingerprint(env) {
+  if (!env || !env.hash) return '';
+  const files = ['package.json', 'tests/unit.test.mjs', 'tests/helpers.mjs'];
+  for (const f of listFiles(env, 'src')) if (f.endsWith('.js') && !files.includes(f)) files.push(f);
+  files.sort();
+  let acc = '';
+  for (const f of files) {
+    const text = readText(env, f);
+    if (text === null) continue;
+    acc += `${f}\n${env.hash(text)}\n`;
+  }
+  return acc ? env.hash(acc) : '';
+}
+
+function runUnitTests(env, options = {}) {
+  const out = { total: 0, passed: 0, failed: 0, skipped: 0, command: TEST_COMMAND, error: null, failLines: [], cached: false, ms: 0 };
   if (!env || !env.run) {
     out.error = 'no command runner';
     return out;
   }
+  const key = options.useCache ? testsFingerprint(env) : '';
+  if (key) {
+    const cache = readJson(env, TEST_CACHE_PATH);
+    if (cache && cache.key === key && cache.result && Number(cache.result.total) > 0) {
+      return {
+        total: Number(cache.result.total) || 0,
+        passed: Number(cache.result.passed) || 0,
+        failed: Number(cache.result.failed) || 0,
+        skipped: Number(cache.result.skipped) || 0,
+        command: TEST_COMMAND,
+        error: null,
+        failLines: Array.isArray(cache.result.failLines) ? cache.result.failLines : [],
+        cached: true,
+        ms: 0,
+      };
+    }
+  }
+  const started = Date.now();
   const res = env.run(env.nodePath || 'node', ['--test', '--test-reporter=tap', ...TEST_FILES], { timeout: 60000 }) || {};
   const text = `${res.stdout || ''}\n${res.stderr || ''}`;
   const num = (label) => {
@@ -365,9 +546,26 @@ function runUnitTests(env) {
   out.failed = num('fail');
   out.skipped = num('skipped');
   out.failLines = (text.match(/^not ok \d+ - .+$/gm) || []).slice(0, 3).map((l) => l.replace(/^not ok \d+ - /, ''));
+  out.ms = Date.now() - started;
   if (res.error) out.error = String(res.error);
   else if (res.status !== 0 && out.total === 0) {
     out.error = (res.stderr || res.stdout || `exit ${res.status}`).trim().split('\n').slice(-2).join(' ').slice(0, 160);
+  }
+  if (key && options.allowCacheWrite !== false && env.write && out.total > 0 && !out.error) {
+    try {
+      env.write(
+        TEST_CACHE_PATH,
+        JSON.stringify(
+          {
+            key,
+            at: options.now || new Date().toISOString(),
+            result: { total: out.total, passed: out.passed, failed: out.failed, skipped: out.skipped, failLines: out.failLines },
+          },
+          null,
+          2
+        ) + '\n'
+      );
+    } catch {}
   }
   return out;
 }
@@ -536,6 +734,41 @@ export function observe(options = {}) {
     detail: docsIndexOk ? `README docs index matches stage 1 to ${latestStage} and v${minor}` : indexProblems.join('; '),
   });
 
+  // package scripts
+  const pkgScripts = pkg && pkg.scripts && typeof pkg.scripts === 'object' ? pkg.scripts : {};
+  const scriptRules = [
+    ['test', (v) => typeof v === 'string' && v.includes('tests/unit.test.mjs') && v.includes('tests/agent.test.mjs')],
+    ['test:unit', (v) => v === 'node --test tests/unit.test.mjs'],
+    ['test:agent', (v) => v === 'node --test tests/agent.test.mjs'],
+    ['build', (v) => v === 'node scripts/build.mjs'],
+    ['agent', (v) => v === 'node tools/agent-cli.mjs run'],
+    ['agent:status', (v) => v === 'node tools/agent-cli.mjs status'],
+  ];
+  const badScripts = scriptRules.filter(([k, ok]) => !ok(pkgScripts[k])).map(([k]) => k);
+  checks.push({
+    name: 'test_script',
+    ok: badScripts.length === 0,
+    detail: badScripts.length === 0 ? 'package scripts are complete' : `package.json scripts missing or wrong: ${badScripts.join(', ')}`,
+  });
+
+  // evolution page
+  const evolutionHtml = readText(env, 'public/evolution.html') || '';
+  const pageStageM = evolutionHtml.match(new RegExp(`STAGE (\\d+) · v${escapeRe(minor)} ·`));
+  const leadM = evolutionHtml.match(/<p class="lead">([\s\S]*?)<\/p>/);
+  const leadText = leadM ? leadM[1] : '';
+  const currentStageNo = currentStage ? currentStage.n : 0;
+  const cardOk = !!pageStageM && (!currentStageNo || Number(pageStageM[1]) === currentStageNo);
+  const leadOk = !!pageStageM && new RegExp(`Stage ${pageStageM[1]} \\(v${escapeRe(minor)}\\)`).test(leadText);
+  const evolutionPageOk = !!minor && cardOk && leadOk;
+  let evolutionPageDetail;
+  if (!minor) evolutionPageDetail = 'package.json has no version';
+  else if (!evolutionHtml) evolutionPageDetail = 'public/evolution.html is missing';
+  else if (!pageStageM) evolutionPageDetail = `public/evolution.html has no stage card for v${minor}`;
+  else if (!cardOk) evolutionPageDetail = `public/evolution.html card is STAGE ${pageStageM[1]} but EVOLUTION has stage ${currentStageNo}`;
+  else if (!leadOk) evolutionPageDetail = `public/evolution.html lead does not mention Stage ${pageStageM[1]} (v${minor})`;
+  else evolutionPageDetail = `public/evolution.html has Stage ${pageStageM[1]} (v${minor})`;
+  checks.push({ name: 'evolution_page', ok: evolutionPageOk, detail: evolutionPageDetail });
+
   // English docs
   const hits = spanishHits(env);
   checks.push({
@@ -545,8 +778,16 @@ export function observe(options = {}) {
   });
 
   // unit tests
-  const tr = runUnitTests(env);
-  const tests = { total: tr.total, passed: tr.passed, failed: tr.failed, skipped: tr.skipped, command: TEST_COMMAND };
+  const tr = runUnitTests(env, { useCache: true, allowCacheWrite: options.allowCacheWrite !== false, now: timestamp });
+  const tests = {
+    total: tr.total,
+    passed: tr.passed,
+    failed: tr.failed,
+    skipped: tr.skipped,
+    command: TEST_COMMAND,
+    cached: !!tr.cached,
+    ms: Number(tr.ms) || 0,
+  };
   const testsOk = tr.total > 0 && tr.failed === 0 && !tr.error;
   checks.push({
     name: 'tests_pass',
@@ -612,6 +853,8 @@ export function observe(options = {}) {
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) memoryDetail = 'memory file is not an object';
       else if (parsed.version !== 1) memoryDetail = `memory version ${parsed.version} != 1`;
       else if (!parsed.stats || typeof parsed.stats !== 'object') memoryDetail = 'memory stats are missing';
+      else if (parsed.contexts !== undefined && (!parsed.contexts || typeof parsed.contexts !== 'object' || Array.isArray(parsed.contexts))) memoryDetail = 'memory contexts are not an object';
+      else if (parsed.trends !== undefined && (!parsed.trends || typeof parsed.trends !== 'object' || Array.isArray(parsed.trends))) memoryDetail = 'memory trends are not an object';
       else if (!Array.isArray(parsed.blocked) || !Array.isArray(parsed.history)) memoryDetail = 'memory blocked or history is missing';
       else if (parsed.history.length > HISTORY_CAP) memoryDetail = `memory history has ${parsed.history.length} entries (max ${HISTORY_CAP})`;
       else {
@@ -679,17 +922,36 @@ export function observe(options = {}) {
 
 // ---------- decide ----------
 
-export function decide(observation, memory = emptyMemory()) {
+export function tidyPlan(memory, now = new Date().toISOString()) {
   const mem = normalizeMemory(memory);
+  const nowMs = Date.parse(now);
+  const expiredBlocks = [];
+  for (const b of mem.blocked) {
+    if ((Number(b.failures) || 0) < BLOCK_AT) continue;
+    if (b.until && Number.isFinite(nowMs) && Date.parse(b.until) <= nowMs) expiredBlocks.push(b);
+  }
+  const staleContexts = [];
+  for (const [key, c] of Object.entries(mem.contexts)) {
+    const t = Date.parse(c.last || '');
+    if (Number.isFinite(nowMs) && Number.isFinite(t) && nowMs - t > CONTEXT_TTL_MS) staleContexts.push(key);
+  }
+  return { expiredBlocks, staleContexts };
+}
+
+export function decide(observation, memory = emptyMemory(), options = {}) {
+  const mem = normalizeMemory(memory);
+  const now = options.now || null;
   const map = new Map((observation?.checks || []).map((c) => [c.name, c]));
   const failed = (name) => map.has(name) && !map.get(name).ok;
   const cands = [];
   const add = (kind, context, reason, expected) => {
     const meta = KINDS[kind];
     if (!meta) return;
-    const r = rate(kind, mem);
+    const r = learnedRate(kind, mem, context);
     const base = meta.base;
     const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
+    const ctx = contextStats(mem, kind, context);
+    const tr = mem.trends[contextKey(kind, context)];
     cands.push({
       id: `${kind}:${context}`,
       kind,
@@ -699,6 +961,11 @@ export function decide(observation, memory = emptyMemory()) {
       base,
       score,
       expected: expected || `check ${context} passes`,
+      learned_rate: r,
+      recent_rate: Number(recentRate(kind, mem, context).toFixed(4)),
+      tries: ctx ? Number(ctx.tries) || 0 : 0,
+      streak: tr ? Number(tr.streak) || 0 : 0,
+      blocked: isBlocked(mem, kind, context, now),
     });
   };
 
@@ -706,14 +973,26 @@ export function decide(observation, memory = emptyMemory()) {
   if (failed('dist_build')) add('build_dist', 'dist_build', map.get('dist_build').detail, 'dist is fresh');
   if (failed('version_sync')) add('sync_version', 'version_sync', map.get('version_sync').detail, 'all version spots match');
   if (failed('tests_pass')) add('run_tests', 'tests_pass', map.get('tests_pass').detail, 'unit tests pass');
+  if (failed('test_script')) add('fix_test_script', 'test_script', map.get('test_script').detail, 'package scripts are complete');
   if (failed('readme_version')) add('fix_readme_version', 'readme_version', map.get('readme_version').detail, 'README has current version notes');
   if (failed('changelog')) add('add_changelog_entry', 'changelog', map.get('changelog').detail, 'CHANGELOG has current version');
   if (failed('docs_stage')) add('add_evolution_stage', 'docs_stage', map.get('docs_stage').detail, 'EVOLUTION has current stage');
   if (failed('docs_index')) add('fix_docs_index', 'docs_index', map.get('docs_index').detail, 'README docs index matches EVOLUTION');
+  if (failed('evolution_page')) add('add_evolution_page', 'evolution_page', map.get('evolution_page').detail, 'EVOLUTION page has current stage card and lead');
   if (failed('readme_agent')) add('fix_readme_agent', 'readme_agent', map.get('readme_agent').detail, 'README Repo agent section is complete');
   if (failed('readme_layout')) add('fix_readme_layout', 'readme_layout', map.get('readme_layout').detail, 'README layout lists agent files');
   if (failed('checksums')) add('refresh_checksums', 'checksums', map.get('checksums').detail, 'dist files match SHA256SUMS');
   if (failed('english_docs')) add('fix_english_docs', 'english_docs', map.get('english_docs').detail, 'docs are clean English');
+
+  if (!cands.length) {
+    const plan = tidyPlan(mem, now || new Date().toISOString());
+    if (plan.expiredBlocks.length || plan.staleContexts.length) {
+      const parts = [];
+      if (plan.expiredBlocks.length) parts.push(`${plan.expiredBlocks.length} expired block${plan.expiredBlocks.length === 1 ? '' : 's'}`);
+      if (plan.staleContexts.length) parts.push(`${plan.staleContexts.length} old context${plan.staleContexts.length === 1 ? '' : 's'}`);
+      add('tidy_memory', 'agent_memory', `memory has ${parts.join(' and ')}`, 'memory is tidy');
+    }
+  }
 
   cands.sort((a, b) => b.score - a.score || b.base - a.base || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   return cands;
@@ -957,6 +1236,159 @@ function actFixEnglishDocs(env) {
   return { ok: false, changed: false, detail: `manual rewrite needed: ${hits.slice(0, 5).join(', ')}${more}` };
 }
 
+const REQUIRED_SCRIPTS = {
+  test: 'node --test tests/unit.test.mjs tests/agent.test.mjs',
+  'test:unit': 'node --test tests/unit.test.mjs',
+  'test:agent': 'node --test tests/agent.test.mjs',
+  build: 'node scripts/build.mjs',
+  agent: 'node tools/agent-cli.mjs run',
+  'agent:status': 'node tools/agent-cli.mjs status',
+};
+
+function scriptOk(name, value) {
+  if (name === 'test') return typeof value === 'string' && value.includes('tests/unit.test.mjs') && value.includes('tests/agent.test.mjs');
+  return value === REQUIRED_SCRIPTS[name];
+}
+
+function actFixTestScript(env, dryRun) {
+  const raw = readText(env, 'package.json');
+  if (raw === null) return { ok: false, changed: false, detail: 'package.json is missing' };
+  let pkg;
+  try {
+    pkg = JSON.parse(raw);
+  } catch {
+    return { ok: false, changed: false, detail: 'package.json is not valid JSON' };
+  }
+  if (!pkg.scripts || typeof pkg.scripts !== 'object' || Array.isArray(pkg.scripts)) pkg.scripts = {};
+  const fixed = [];
+  for (const [name, value] of Object.entries(REQUIRED_SCRIPTS)) {
+    if (scriptOk(name, pkg.scripts[name])) continue;
+    pkg.scripts[name] = value;
+    fixed.push(name);
+  }
+  if (!fixed.length) return { ok: true, changed: false, detail: 'package scripts are already complete' };
+  writeIfChanged(env, 'package.json', JSON.stringify(pkg, null, 2) + '\n', dryRun, []);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would fix' : 'fixed'} package scripts: ${fixed.join(', ')}` };
+}
+
+function htmlEscape(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function plainBullet(line) {
+  return String(line)
+    .replace(/^\s*[-*]\s+/, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function whatsNewBullets(readme, version) {
+  const m = readme.match(new RegExp(`^## What is new in v${escapeRe(version)}\\s*$`, 'm'));
+  if (!m) return [];
+  const rest = readme.slice(m.index + m[0].length);
+  const next = rest.search(/^## /m);
+  const body = next === -1 ? rest : rest.slice(0, next);
+  const out = [];
+  for (const line of body.split(/\r?\n/)) {
+    if (!/^\s*[-*]\s+/.test(line)) continue;
+    let text = plainBullet(line);
+    if (!text) continue;
+    if (text.length > 220) {
+      const cut = text.slice(0, 220);
+      const sp = cut.lastIndexOf(' ');
+      text = (sp > 120 ? cut.slice(0, sp) : cut).replace(/[,:;.\s]+$/, '');
+    }
+    out.push(text);
+  }
+  return out;
+}
+
+function actAddEvolutionPage(env, dryRun) {
+  const version = readJson(env, 'package.json')?.version;
+  if (!version) return { ok: false, changed: false, detail: 'package.json has no version' };
+  const minor = version.split('.').slice(0, 2).join('.');
+  const html = readText(env, 'public/evolution.html');
+  if (html === null) return { ok: false, changed: false, detail: 'public/evolution.html is missing' };
+  const evolution = readText(env, 'docs/EVOLUTION.md') || '';
+  const stages = [...evolution.matchAll(/^## Stage (\d+)(?: \(v(\d+\.\d+)\))?/gm)].map((m) => ({ n: Number(m[1]), minor: m[2] || null }));
+  const cur = stages.find((s) => s.minor === minor);
+  const pageStages = [...html.matchAll(/STAGE (\d+) · v([0-9.]+) ·/g)].map((m) => ({ n: Number(m[1]), minor: m[2] }));
+  const existing = pageStages.find((s) => s.minor === minor);
+  const n = existing ? existing.n : cur ? cur.n : pageStages.reduce((a, s) => Math.max(a, s.n), 0) + 1;
+  const readme = readText(env, 'README.md') || '';
+  const bullets = whatsNewBullets(readme, version).slice(0, 4);
+  const first = bullets.length ? bullets[0] : `version ${version} is out now`;
+  const firstSentence = (first.split(/(?<=\.)\s+/)[0] || first).replace(/\.$/, '');
+  const eol = html.includes('\r\n') ? '\r\n' : '\n';
+  let next = html;
+  const changes = [];
+  if (!existing) {
+    const list = bullets.length ? bullets : [`Version ${version} is out now.`];
+    const card = [
+      '    <section class="stage">',
+      '      <div class="shot">',
+      `        <span class="tag">STAGE ${n} · v${minor} · WHAT IS NEW</span>`,
+      `        <img src="./shots/01-menu.jpg" alt="WRAITH FC v${htmlEscape(version)}" />`,
+      '      </div>',
+      '      <div>',
+      `        <div class="kicker">STAGE ${n} · v${minor}</div>`,
+      `        <h2>WHAT IS NEW IN v${minor}</h2>`,
+      `        <p>WRAITH FC v${htmlEscape(version)} is out. Here is what is new:</p>`,
+      '        <ul>',
+      ...list.map((b) => `          <li>${htmlEscape(b)}</li>`),
+      '        </ul>',
+      '      </div>',
+      '    </section>',
+      '',
+      '',
+    ].join(eol);
+    const footM = next.match(/^[ \t]*<div class="foot">/m);
+    if (!footM) return { ok: false, changed: false, detail: 'public/evolution.html has no footer block' };
+    const foot = footM.index;
+    next = next.slice(0, foot) + card + next.slice(foot);
+    changes.push(`stage ${n} card`);
+  }
+  const leadRe = /<p class="lead">([\s\S]*?)<\/p>/;
+  const leadM = next.match(leadRe);
+  if (leadM && !new RegExp(`Stage ${n} \\(v${escapeRe(minor)}\\)`).test(leadM[1])) {
+    const sentence = ` Stage ${n} (v${minor}) is the latest update: ${firstSentence}.`;
+    next = next.replace(leadRe, `<p class="lead">${leadM[1].trimEnd()}${sentence}</p>`);
+    changes.push('lead paragraph');
+  }
+  if (!changes.length) return { ok: true, changed: false, detail: `EVOLUTION page already has Stage ${n} (v${minor})` };
+  writeIfChanged(env, 'public/evolution.html', next, dryRun, []);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} Stage ${n} (v${minor}) to public/evolution.html (${changes.join(', ')})` };
+}
+
+function actTidyMemory(env, dryRun, now) {
+  const raw = readText(env, MEMORY_PATH);
+  if (raw === null) return { ok: false, changed: false, detail: 'memory file is missing' };
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, changed: false, detail: 'memory file is not valid JSON' };
+  }
+  const mem = normalizeMemory(parsed);
+  const plan = tidyPlan(mem, now);
+  if (!plan.expiredBlocks.length && !plan.staleContexts.length) return { ok: true, changed: false, detail: 'memory is already tidy' };
+  const expired = new Set(plan.expiredBlocks.map((b) => contextKey(b.kind, b.context)));
+  mem.blocked = mem.blocked.filter((b) => !expired.has(contextKey(b.kind, b.context)));
+  for (const key of plan.staleContexts) {
+    delete mem.contexts[key];
+    delete mem.trends[key];
+  }
+  const parts = [];
+  if (plan.expiredBlocks.length) parts.push(`cleared ${plan.expiredBlocks.length} expired block${plan.expiredBlocks.length === 1 ? '' : 's'}`);
+  if (plan.staleContexts.length) parts.push(`pruned ${plan.staleContexts.length} old context${plan.staleContexts.length === 1 ? '' : 's'}`);
+  const nextText = JSON.stringify(mem, null, 2) + '\n';
+  if (!dryRun) env.write(MEMORY_PATH, nextText);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would tidy' : 'tidied'} memory: ${parts.join(', ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -971,12 +1403,16 @@ export function act(candidate, options = {}) {
       return actSyncVersion(env, dryRun);
     case 'run_tests':
       return actRunTests(env, dryRun);
+    case 'fix_test_script':
+      return actFixTestScript(env, dryRun);
     case 'fix_readme_version':
       return actFixReadmeVersion(env, dryRun);
     case 'add_changelog_entry':
       return actAddChangelogEntry(env, dryRun);
     case 'add_evolution_stage':
       return actAddEvolutionStage(env, dryRun);
+    case 'add_evolution_page':
+      return actAddEvolutionPage(env, dryRun);
     case 'fix_docs_index':
       return actFixDocsIndex(env, dryRun);
     case 'fix_readme_agent':
@@ -987,6 +1423,8 @@ export function act(candidate, options = {}) {
       return actRefreshChecksums(env, dryRun);
     case 'fix_english_docs':
       return actFixEnglishDocs(env, dryRun);
+    case 'tidy_memory':
+      return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:
       return { ok: false, changed: false, detail: `unknown action kind: ${candidate.kind}` };
   }
@@ -1009,17 +1447,45 @@ export function run_cycle(options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
   const now = options.now || new Date().toISOString();
-  const observation = observe({ env, now });
+  const observation = observe({ env, now, allowCacheWrite: !dryRun && options.allowCacheWrite !== false });
   const memory = loadMemory(env);
-  const candidates = decide(observation, memory);
-  const blocked = candidates.filter((c) => isBlocked(memory, c.kind, c.context));
-  const available = candidates.filter((c) => !isBlocked(memory, c.kind, c.context));
-  const chosen = available.length ? available[0] : null;
+  const candidates = decide(observation, memory, { now });
+  const blocked = candidates.filter((c) => c.blocked);
+  const available = candidates.filter((c) => !c.blocked);
+  let chosen = null;
+  let explored = false;
+  if (available.length) {
+    chosen = available[0];
+    if (blocked.length) {
+      explored = true;
+    } else if (chosen.streak > 0) {
+      const untried = available.find((c) => c.tries === 0 && c.kind !== chosen.kind);
+      if (untried) {
+        chosen = untried;
+        explored = true;
+      }
+    }
+    if (explored) chosen = { ...chosen, explored: true };
+  }
   let result = null;
   let summary = memorySummary(memory);
   if (chosen) {
-    result = act(chosen, { env, dryRun });
+    result = act(chosen, { env, dryRun, now });
     if (!dryRun) summary = learn(chosen, result, { env, now });
+  }
+  if (!dryRun) {
+    const mem = loadMemory(env);
+    const failed = observation.checks.filter((c) => !c.ok).map((c) => c.name);
+    mem.cycles = (Number(mem.cycles) || 0) + 1;
+    mem.last_cycle = {
+      ts: now,
+      version: observation.version,
+      passed: observation.checks.length - failed.length,
+      failed: failed.length,
+      failing: failed,
+    };
+    const saved = saveMemory(env, mem);
+    summary = memorySummary(saved);
   }
   const report_line = `agent: ${chosen ? chosen.title : 'nothing to do'} · hit rate ${summary.hit_rate_percent}% (${summary.wins}/${summary.tries}) · ${summary.blocked_count} blocked`;
   return {
@@ -1030,6 +1496,7 @@ export function run_cycle(options = {}) {
     memory: summary,
     report_line,
     dry_run: dryRun,
+    explored,
     skipped: blocked.map((c) => ({ id: c.id, kind: c.kind, context: c.context, title: c.title })),
   };
 }
@@ -1047,7 +1514,7 @@ export function panelLine(memory = null) {
 export function createAgent(env) {
   return {
     observe: () => observe({ env }),
-    decide: (observation) => decide(observation, loadMemory(env)),
+    decide: (observation, options = {}) => decide(observation, loadMemory(env), options),
     act: (candidate, options = {}) => act(candidate, { ...options, env }),
     learn: (candidate, result, options = {}) => learn(candidate, result, { ...options, env }),
     run_cycle: (options = {}) => run_cycle({ ...options, env }),
