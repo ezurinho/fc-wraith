@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 13,
+  "cycles": 16,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 8,
+      "wins": 9,
       "losses": 0,
-      "tries": 8,
-      "last": "2026-12-30T16:21:23.249Z"
+      "tries": 9,
+      "last": "2026-12-30T17:38:40.600Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -37,14 +37,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T16:21:27.518Z"
+    },
+    "fix_gitignore": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T17:38:45.455Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 5,
+      "wins": 6,
       "losses": 0,
-      "tries": 5,
-      "last": "2026-12-30T16:21:23.249Z"
+      "tries": 6,
+      "last": "2026-12-30T17:38:40.600Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -69,18 +75,24 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T16:21:27.518Z"
+    },
+    "fix_gitignore|gitignore": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T17:38:45.455Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9768,
+      "ewma": 0.9833,
       "streak": 0,
-      "last": "2026-12-30T16:21:23.249Z"
+      "last": "2026-12-30T17:38:40.600Z"
     },
     "build_dist|dist_build": {
-      "ewma": 0.942,
+      "ewma": 0.9608,
       "streak": 0,
-      "last": "2026-12-30T16:21:23.249Z"
+      "last": "2026-12-30T17:38:40.600Z"
     },
     "sync_version": {
       "ewma": 0.7833,
@@ -121,6 +133,16 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-30T16:21:27.518Z"
+    },
+    "fix_gitignore": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T17:38:45.455Z"
+    },
+    "fix_gitignore|gitignore": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T17:38:45.455Z"
     }
   },
   "blocked": [],
@@ -240,12 +262,30 @@
       "ok": true,
       "detail": "added LICENSE",
       "changed": true
+    },
+    {
+      "ts": "2026-12-30T17:38:40.600Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9232,
+      "ok": true,
+      "detail": "built v1.17.0 -> dist/ (11149 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-30T17:38:45.455Z",
+      "kind": "fix_gitignore",
+      "context": "gitignore",
+      "score": 0.4688,
+      "ok": true,
+      "detail": "added .gitignore rules: .dev.vars, .env",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-30T16:21:27.797Z",
-    "version": "1.16.0",
-    "passed": 17,
+    "ts": "2026-12-30T17:38:45.692Z",
+    "version": "1.17.0",
+    "passed": 19,
     "failed": 0,
     "failing": []
   }

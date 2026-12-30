@@ -2,6 +2,19 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.17.0
+
+### Added
+
+- **Gitignore check and action.** New check `gitignore`: `.gitignore` must keep `node_modules/`, `dist/`, `.wrangler/`, `*.log`, `shots/live/`, `.dev.vars`, `.env`, `.agent/memory.archive-*.json` and `.agent/tests-cache.json` out of git. New safe action `fix_gitignore` adds any missing rule. On this repo it added `.dev.vars` and `.env` so local Cloudflare secrets stay out of git.
+- **Dist assets check.** New check `dist_assets`: `dist/` must have all required files (index, app, styles, fonts, evolution page, version and checksums), not only a fresh fingerprint. `build_dist` now rebuilds when a required dist file is missing.
+- **Time-aware learning.** The recency rate decays over the quiet time between outcomes (7 day half-life) before each new outcome lands, so an old win or loss fades before the next try. Failures older than 7 days no longer stack into a failure streak or a block.
+
+### Tests
+
+- 111 game unit tests and 54 repo agent tests pass (`npm test` runs both, 165 in total).
+- New agent tests cover the gitignore check and action, dist assets and the rebuild trigger, time-decayed recency, and stale failures not stacking into a block.
+
 ## 1.16.0
 
 ### Added

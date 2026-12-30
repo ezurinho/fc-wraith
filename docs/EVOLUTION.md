@@ -213,6 +213,14 @@ The repo agent checks the license, forgets old failures and shows more confidenc
 - Status shows per-context confidence next to per-kind confidence, and candidates in `decide` show their confidence level.
 - Ties go to the action with fewer tries. Observation caches text hashes and reports the source fingerprint and a check summary.
 
+## Stage 20 (v1.17) — The repo agent, round five
+
+The repo agent guards the ignore rules, checks the built assets and learns with time.
+
+- New check `gitignore`: `.gitignore` must keep build output, logs, local secrets and the agent cache out of git. New safe action `fix_gitignore` adds any missing rule.
+- New check `dist_assets`: `dist/` must have all required files, and `build_dist` rebuilds when one is missing.
+- Learning: the recency rate decays over the quiet time between outcomes before each new outcome lands, and failures older than 7 days no longer stack into a failure streak or a block.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

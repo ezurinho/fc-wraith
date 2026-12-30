@@ -4,11 +4,19 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 19): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 20): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.16.0
+## What is new in v1.17.0
+
+- **Gitignore check.** The repo agent now checks `.gitignore` keeps build output, logs, `node_modules`, `.wrangler`, local secrets and the agent cache out of git. New safe action `fix_gitignore` adds any missing rule. On this repo it added `.dev.vars` and `.env` so local Cloudflare secrets stay out of git.
+- **Dist assets check.** The repo agent now checks `dist/` has all required files (app, styles, fonts, evolution page, version and checksums), not only a fresh fingerprint. `build_dist` rebuilds when a required dist file is missing.
+- **Time-aware learning.** The recency rate now decays over the quiet time between outcomes before each new outcome lands, so an old win or loss fades before the next try. Failures older than 7 days no longer stack into a failure streak or a block.
+- **Real run.** On this repo the agent rebuilt `dist/` for v1.17.0 and fixed `.gitignore` (added `.dev.vars` and `.env`). The menu line is `agent: fix .gitignore rules · hit rate 100% (16/16) · 0 blocked`.
+- **Tests.** New agent tests cover the gitignore check and action, dist assets and the rebuild trigger, time-decayed recency, and stale failures not stacking into a block. See [Repo agent](#repo-agent).
+
+## What was new in v1.16.0
 
 - **License check.** The repo agent now checks that the README License section and the `LICENSE` file both say MIT, and it caught a real gap: the README pointed to a `LICENSE` file that did not exist. New safe action `add_license` writes the MIT license file and repairs the README License section. The agent ran it for real on this repo.
 - **Sharper memory.** Old failure streaks expire after 7 days, so a failure from last week no longer pushes the agent to explore. `status` shows a confidence level and score for each action kind and each check context (`context_confidence`), and every candidate in `decide` carries its confidence level.
@@ -305,10 +313,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, `.gitignore`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
 - **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix `.gitignore`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -326,7 +334,7 @@ Add `--json` to `run`, `status`, `observe` or `decide` for machine output.
 The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: add MIT license · hit rate 100% (14/14) · 0 blocked
+agent: fix .gitignore rules · hit rate 100% (16/16) · 0 blocked
 ```
 
 ## Project layout
@@ -369,7 +377,7 @@ tools/agent-env.mjs  repo agent file and command helpers
 .agent/memory.json  repo agent memory (scores and history)
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.16)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.17)
 ```
 
 ## License

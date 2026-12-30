@@ -36,6 +36,8 @@ SOFTWARE.
 `;
 export const TEST_COMMAND = 'node --test tests/unit.test.mjs';
 export const TEST_FILES = ['tests/unit.test.mjs'];
+export const GITIGNORE_RULES = ['node_modules/', 'dist/', '.wrangler/', '*.log', 'shots/live/', '.dev.vars', '.env', '.agent/memory.archive-*.json', '.agent/tests-cache.json'];
+export const DIST_REQUIRED = ['index.html', 'app.js', 'styles.css', 'version.json', 'evolution.html', 'fonts/fonts.css', 'SHA256SUMS'];
 
 export const KINDS = {
   repair_memory: { title: 'repair agent memory', base: 0.98 },
@@ -53,6 +55,7 @@ export const KINDS = {
   fix_menu_line: { title: 'fix menu agent line', base: 0.79 },
   fix_readme_agent: { title: 'update README Repo agent section', base: 0.78 },
   fix_readme_layout: { title: 'update README project layout', base: 0.76 },
+  fix_gitignore: { title: 'fix .gitignore rules', base: 0.75 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
   tidy_memory: { title: 'tidy agent memory', base: 0.4 },
@@ -61,6 +64,7 @@ export const KINDS = {
 export const CHECK_NAMES = [
   'agent_memory',
   'dist_build',
+  'dist_assets',
   'version_sync',
   'tests_pass',
   'test_script',
@@ -76,6 +80,7 @@ export const CHECK_NAMES = [
   'checksums',
   'english_docs',
   'license',
+  'gitignore',
 ];
 
 const AGENT_MARKERS = [
@@ -102,10 +107,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, \`.gitignore\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
 - **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix \`.gitignore\`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -123,7 +128,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: add MIT license · hit rate 100% (14/14) · 0 blocked
+agent: fix .gitignore rules · hit rate 100% (16/16) · 0 blocked
 \`\`\`
 `;
 
@@ -449,11 +454,18 @@ export function applyLearning(memory, candidate, result, now = new Date().toISOS
   mem.history.push(rec);
   if (mem.history.length > HISTORY_CAP) mem.history = mem.history.slice(-HISTORY_CAP);
 
+  const nowMs = Date.parse(now);
   const bump = (map, key) => {
     const s = map[key] || (map[key] = { wins: 0, losses: 0, tries: 0, last: '' });
     const oldTrend = mem.trends[key] || {};
-    const oldEwma = Number.isFinite(Number(oldTrend.ewma)) ? Number(oldTrend.ewma) : laplaceOf(s);
-    const oldStreak = Number(oldTrend.streak) || 0;
+    let oldEwma = Number.isFinite(Number(oldTrend.ewma)) ? Number(oldTrend.ewma) : laplaceOf(s);
+    let oldStreak = Number(oldTrend.streak) || 0;
+    const oldLastMs = Date.parse(oldTrend.last || '');
+    if (Number.isFinite(oldLastMs) && Number.isFinite(nowMs) && nowMs > oldLastMs) {
+      const elapsed = nowMs - oldLastMs;
+      oldEwma = 0.5 + (oldEwma - 0.5) * 0.5 ** (elapsed / RECENCY_HALF_LIFE_MS);
+      if (elapsed > STREAK_TTL_MS) oldStreak = 0;
+    }
     s.tries += 1;
     if (ok) s.wins += 1;
     else s.losses += 1;
@@ -477,6 +489,8 @@ export function applyLearning(memory, candidate, result, now = new Date().toISOS
       const h = mem.history[i];
       if (h.kind !== candidate.kind || h.context !== candidate.context) continue;
       if (h.ok) break;
+      const tsMs = Date.parse(h.ts || '');
+      if (Number.isFinite(nowMs) && Number.isFinite(tsMs) && nowMs - tsMs > STREAK_TTL_MS) break;
       failures += 1;
     }
     const existing = mem.blocked.find(same);
@@ -773,6 +787,16 @@ function licenseProblemsOf(licenseText, readme) {
   return problems;
 }
 
+function missingDistFiles(env) {
+  return DIST_REQUIRED.filter((f) => !exists(env, `dist/${f}`));
+}
+
+function gitignoreMissing(env) {
+  const text = readText(env, '.gitignore') || '';
+  const lines = new Set(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  return GITIGNORE_RULES.filter((r) => !lines.has(r));
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -968,6 +992,20 @@ export function observe(options = {}) {
     detail: licenseOk ? 'README and LICENSE file both match MIT' : licenseProblems.slice(0, 3).join('; '),
   });
 
+  // gitignore: build output, logs, secrets and the agent cache stay out of git
+  const giText = readText(env, '.gitignore');
+  const giMissing = gitignoreMissing(env);
+  const gitignoreOk = giMissing.length === 0;
+  checks.push({
+    name: 'gitignore',
+    ok: gitignoreOk,
+    detail: gitignoreOk
+      ? `.gitignore has all ${GITIGNORE_RULES.length} ignore rules`
+      : giText === null
+        ? '.gitignore is missing'
+        : `.gitignore is missing rules: ${giMissing.slice(0, 3).join(', ')}`,
+  });
+
   // unit tests
   const tr = runUnitTests(env, { useCache: true, allowCacheWrite: options.allowCacheWrite !== false, now: timestamp });
   const tests = {
@@ -1006,6 +1044,20 @@ export function observe(options = {}) {
     else distDetail = `dist is fresh at ${version} (${String(expectedFp).slice(0, 8)})`;
   }
   checks.push({ name: 'dist_build', ok: distOk, detail: distDetail });
+
+  // dist assets: every file the built site needs is in dist/
+  const distPresent = listFiles(env, 'dist');
+  const distMissing = distPresent.length ? missingDistFiles(env) : DIST_REQUIRED;
+  const distAssetsOk = distPresent.length > 0 && distMissing.length === 0;
+  checks.push({
+    name: 'dist_assets',
+    ok: distAssetsOk,
+    detail: distAssetsOk
+      ? `dist has all ${DIST_REQUIRED.length} required files`
+      : distPresent.length
+        ? `dist is missing: ${distMissing.slice(0, 3).join(', ')}`
+        : 'dist is not built',
+  });
 
   // dist checksums
   const distFiles = listFiles(env, 'dist');
@@ -1222,6 +1274,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
 
   if (failed('agent_memory')) add('repair_memory', 'agent_memory', map.get('agent_memory').detail, 'memory file is valid');
   if (failed('dist_build')) add('build_dist', 'dist_build', map.get('dist_build').detail, 'dist is fresh');
+  if (failed('dist_assets')) add('build_dist', 'dist_assets', map.get('dist_assets').detail, 'dist has all required files');
   if (failed('version_sync')) add('sync_version', 'version_sync', map.get('version_sync').detail, 'all version spots match');
   if (failed('tests_pass')) add('run_tests', 'tests_pass', map.get('tests_pass').detail, 'unit tests pass');
   if (failed('test_script')) add('fix_test_script', 'test_script', map.get('test_script').detail, 'package scripts are complete');
@@ -1237,6 +1290,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('checksums')) add('refresh_checksums', 'checksums', map.get('checksums').detail, 'dist files match SHA256SUMS');
   if (failed('english_docs')) add('fix_english_docs', 'english_docs', map.get('english_docs').detail, 'docs are clean English');
   if (failed('license')) add('add_license', 'license', map.get('license').detail, 'README and LICENSE file both match MIT');
+  if (failed('gitignore')) add('fix_gitignore', 'gitignore', map.get('gitignore').detail, '.gitignore has all ignore rules');
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -1284,9 +1338,13 @@ function actBuildDist(env, dryRun) {
   const version = readJson(env, 'package.json')?.version || '';
   const expectedFp = computeFingerprint(env);
   const dv = readJson(env, 'dist/version.json');
-  const fresh = !!dv && dv.version === version && !!expectedFp && dv.fingerprint === expectedFp && exists(env, 'dist/app.js');
+  const missingFiles = missingDistFiles(env);
+  const fresh = !!dv && dv.version === version && !!expectedFp && dv.fingerprint === expectedFp && exists(env, 'dist/app.js') && missingFiles.length === 0;
   if (fresh) return { ok: true, changed: false, detail: `dist is already fresh at ${version}` };
-  if (dryRun) return { ok: true, changed: true, detail: `would run node scripts/build.mjs (dist ${dv ? 'stale' : 'missing'})` };
+  if (dryRun) {
+    const why = !dv ? 'dist missing' : missingFiles.length ? 'dist missing files' : 'dist stale';
+    return { ok: true, changed: true, detail: `would run node scripts/build.mjs (${why})` };
+  }
   if (!exists(env, 'scripts/build.mjs')) return { ok: false, changed: false, detail: 'scripts/build.mjs is missing' };
   const res = env.run(env.nodePath || 'node', ['scripts/build.mjs'], { timeout: 120000 }) || {};
   const out = `${res.stdout || ''}${res.stderr || ''}`.trim();
@@ -1295,7 +1353,7 @@ function actBuildDist(env, dryRun) {
     return { ok: false, changed: false, detail: `build failed: ${msg}` };
   }
   const next = readJson(env, 'dist/version.json');
-  const ok = !!next && next.version === version && next.fingerprint === expectedFp && exists(env, 'dist/app.js');
+  const ok = !!next && next.version === version && next.fingerprint === expectedFp && exists(env, 'dist/app.js') && missingDistFiles(env).length === 0;
   if (!ok) return { ok: false, changed: true, detail: 'build ran but dist is not fresh' };
   return { ok: true, changed: true, detail: out.split('\n').filter(Boolean).pop() || `built v${version} -> dist/` };
 }
@@ -1846,6 +1904,18 @@ function actAddLicense(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} ${done.join(' and ')}` };
 }
 
+function actFixGitignore(env, dryRun) {
+  const raw = readText(env, '.gitignore');
+  const missing = gitignoreMissing(env);
+  if (!missing.length) return { ok: true, changed: false, detail: '.gitignore already has all ignore rules' };
+  const cur = raw === null ? '' : raw;
+  const eol = cur.includes('\r\n') ? '\r\n' : '\n';
+  const base = cur.replace(/\s+$/, '');
+  const next = `${base ? base + eol : ''}${missing.join(eol)}${eol}`;
+  if (!dryRun) env.write('.gitignore', next);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} .gitignore rules: ${missing.join(', ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -1886,6 +1956,8 @@ export function act(candidate, options = {}) {
       return actFixEnglishDocs(env, dryRun);
     case 'add_license':
       return actAddLicense(env, dryRun);
+    case 'fix_gitignore':
+      return actFixGitignore(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:

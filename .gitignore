@@ -5,3 +5,5 @@ dist/
 shots/live/
 .agent/memory.archive-*.json
 .agent/tests-cache.json
+.dev.vars
+.env
