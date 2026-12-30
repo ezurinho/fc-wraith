@@ -48,6 +48,17 @@ function printStatus(s) {
       console.log(`  ${k}: ${v.wins}/${v.tries}${recent}${confText}${streak}`);
     }
   }
+  const contextKeys = Object.keys(s.context_confidence || {});
+  if (contextKeys.length) {
+    console.log('contexts:');
+    for (const key of contextKeys) {
+      const cc = s.context_confidence[key];
+      const recent = ` recent ${Math.round(cc.recent * 100)}%`;
+      const conf = ` confidence ${cc.level} (${cc.score})`;
+      const streak = cc.streak > 0 ? ` streak ${cc.streak}` : '';
+      console.log(`  ${key}: ${cc.tries} tries${recent}${conf}${streak}`);
+    }
+  }
   if (!s.blocked_count) console.log('blocked: none');
   else {
     console.log('blocked:');
@@ -112,7 +123,7 @@ if (cmd === 'run') {
   else if (!cands.length) console.log('no candidates');
   else for (const c of cands) {
     const flags = `${c.blocked ? ' [blocked]' : ''}${c.retry ? ' [retry]' : ''}${c.explored ? ' [explored]' : ''}`;
-    console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${flags} - ${c.reason}`);
+    console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${flags} confidence ${c.confidence} - ${c.reason}`);
   }
 } else if (cmd === 'reset-memory') {
   const raw = env.read(MEMORY_PATH);

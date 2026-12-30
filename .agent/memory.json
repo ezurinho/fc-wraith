@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 10,
+  "cycles": 13,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 7,
+      "wins": 8,
       "losses": 0,
-      "tries": 7,
-      "last": "2026-12-30T00:19:46.331Z"
+      "tries": 8,
+      "last": "2026-12-30T16:21:23.249Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -31,14 +31,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T00:20:25.663Z"
+    },
+    "add_license": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T16:21:27.518Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 4,
+      "wins": 5,
       "losses": 0,
-      "tries": 4,
-      "last": "2026-12-30T00:19:46.331Z"
+      "tries": 5,
+      "last": "2026-12-30T16:21:23.249Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -57,18 +63,24 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-30T00:20:25.663Z"
+    },
+    "add_license|license": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T16:21:27.518Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9643,
+      "ewma": 0.9768,
       "streak": 0,
-      "last": "2026-12-30T00:19:46.331Z"
+      "last": "2026-12-30T16:21:23.249Z"
     },
     "build_dist|dist_build": {
-      "ewma": 0.9108,
+      "ewma": 0.942,
       "streak": 0,
-      "last": "2026-12-30T00:19:46.331Z"
+      "last": "2026-12-30T16:21:23.249Z"
     },
     "sync_version": {
       "ewma": 0.7833,
@@ -99,6 +111,16 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-30T00:20:25.663Z"
+    },
+    "add_license": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T16:21:27.518Z"
+    },
+    "add_license|license": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T16:21:27.518Z"
     }
   },
   "blocked": [],
@@ -200,12 +222,30 @@
       "ok": true,
       "detail": "synced package-lock.json root specs",
       "changed": true
+    },
+    {
+      "ts": "2026-12-30T16:21:23.249Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.905,
+      "ok": true,
+      "detail": "built v1.16.0 -> dist/ (11148 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-30T16:21:27.518Z",
+      "kind": "add_license",
+      "context": "license",
+      "score": 0.5,
+      "ok": true,
+      "detail": "added LICENSE",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-30T00:20:58.225Z",
-    "version": "1.15.0",
-    "passed": 16,
+    "ts": "2026-12-30T16:21:27.797Z",
+    "version": "1.16.0",
+    "passed": 17,
     "failed": 0,
     "failing": []
   }

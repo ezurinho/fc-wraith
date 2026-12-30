@@ -2,7 +2,7 @@
 import { CLUBS, LEAGUES } from './clubs.js';
 export { CLUBS, LEAGUES };
 
-export const VERSION = '1.15.0';
+export const VERSION = '1.16.0';
 export const GAME_NAME = 'WRAITH FC';
 
 export const PITCH = {

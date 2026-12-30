@@ -2,6 +2,20 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.16.0
+
+### Added
+
+- **License check and action.** New check `license`: the README License section and the `LICENSE` file must both say MIT. New safe action `add_license` writes the MIT license file and repairs the README License section. On this repo it fixed a real gap: the README linked a `LICENSE` file that was missing.
+- **Sharper memory.** Old failure streaks expire after 7 days (`STREAK_TTL_MS`), so stale failures no longer force exploration or lower confidence. `status` now shows per-context confidence (`context_confidence`) next to the per-kind confidence, and every candidate in `decide` carries its confidence level.
+- **Better choices.** When two actions tie on score, the one with fewer tries goes first, so untried checks get a chance.
+- **Faster observation.** Text hashes are cached for the cycle, so shared source files are hashed once instead of twice. The observation now reports the source fingerprint and a check summary (`passed`, `failed`, `total`).
+
+### Tests
+
+- 111 game unit tests and 48 repo agent tests pass (`npm test` runs both, 159 in total).
+- New agent tests cover the license check and action, stale streak expiry, per-context confidence, the tries tie-break, candidate confidence, cached text hashes, the observation summary and a real cycle that adds a missing license.
+
 ## 1.15.0
 
 ### Added

@@ -8,9 +8,32 @@ export const BLOCK_AT = 2;
 export const BLOCK_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 export const BLOCK_COOLDOWN_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+export const STREAK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENCY_ALPHA = 0.35;
 export const RECENCY_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_PRIOR = 2;
+export const MIT_LICENSE = `MIT License
+
+Copyright (c) 2026 ezurinho
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+`;
 export const TEST_COMMAND = 'node --test tests/unit.test.mjs';
 export const TEST_FILES = ['tests/unit.test.mjs'];
 
@@ -25,6 +48,7 @@ export const KINDS = {
   pin_deps: { title: 'pin dependencies', base: 0.83 },
   add_evolution_stage: { title: 'add EVOLUTION stage', base: 0.82 },
   add_evolution_page: { title: 'update EVOLUTION page', base: 0.81 },
+  add_license: { title: 'add MIT license', base: 0.8 },
   fix_docs_index: { title: 'fix README docs index', base: 0.8 },
   fix_menu_line: { title: 'fix menu agent line', base: 0.79 },
   fix_readme_agent: { title: 'update README Repo agent section', base: 0.78 },
@@ -51,6 +75,7 @@ export const CHECK_NAMES = [
   'readme_layout',
   'checksums',
   'english_docs',
+  'license',
 ];
 
 const AGENT_MARKERS = [
@@ -77,10 +102,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, dependencies and memory. File reads are cached for the cycle and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -98,7 +123,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: pin dependencies · hit rate 100% (12/12) · 0 blocked
+agent: add MIT license · hit rate 100% (14/14) · 0 blocked
 \`\`\`
 `;
 
@@ -279,22 +304,40 @@ export function learnedRate(kind, memory, context = null, now = null) {
   return Number((weight * longRun + (1 - weight) * recent).toFixed(4));
 }
 
-export function failureStreak(kind, memory, context = null) {
+export function failureStreak(kind, memory, context = null, now = null) {
   const key = context ? contextKey(kind, context) : kind;
   const tr = memory && memory.trends ? memory.trends[key] : null;
-  return tr ? Number(tr.streak) || 0 : 0;
+  if (!tr) return 0;
+  const streak = Number(tr.streak) || 0;
+  if (!streak || !now) return streak;
+  const nowMs = Date.parse(now);
+  const lastMs = Date.parse(tr.last || '');
+  if (Number.isFinite(nowMs) && Number.isFinite(lastMs) && nowMs - lastMs > STREAK_TTL_MS) return 0;
+  return streak;
+}
+
+function confidenceFrom(tries, laplace, recent, streak) {
+  if (!tries) return { tries: 0, score: 0, level: 'none', rate: Number(laplace.toFixed(4)), recent: Number(recent.toFixed(4)), streak };
+  const agree = 1 - Math.min(1, Math.abs(laplace - recent));
+  const score = Number(((tries / (tries + 4)) * (0.5 + 0.5 * agree)).toFixed(4));
+  const level = score >= 0.55 ? 'high' : score >= 0.3 ? 'medium' : 'low';
+  return { tries, score, level, rate: Number(laplace.toFixed(4)), recent: Number(recent.toFixed(4)), streak };
 }
 
 export function confidence(kind, memory, now = null) {
   const s = memory && memory.stats ? memory.stats[kind] : null;
   const tries = s ? Number(s.tries) || 0 : 0;
-  if (!tries) return { tries: 0, score: 0, level: 'none', rate: 0.5, recent: 0.5, streak: 0 };
   const laplace = rate(kind, memory);
   const recent = recentRate(kind, memory, null, now);
-  const agree = 1 - Math.min(1, Math.abs(laplace - recent));
-  const score = Number(((tries / (tries + 4)) * (0.5 + 0.5 * agree)).toFixed(4));
-  const level = score >= 0.55 ? 'high' : score >= 0.3 ? 'medium' : 'low';
-  return { tries, score, level, rate: Number(laplace.toFixed(4)), recent: Number(recent.toFixed(4)), streak: failureStreak(kind, memory) };
+  return confidenceFrom(tries, laplace, recent, failureStreak(kind, memory, null, now));
+}
+
+export function contextConfidence(kind, memory, context, now = null) {
+  const c = contextStats(memory, kind, context);
+  const tries = c ? Number(c.tries) || 0 : 0;
+  const laplace = tries ? laplaceOf(c) : rate(kind, memory);
+  const recent = recentRate(kind, memory, context, now);
+  return confidenceFrom(tries, laplace, recent, failureStreak(kind, memory, context, now));
 }
 
 export function hitRate(memory) {
@@ -346,10 +389,16 @@ export function memorySummary(memory, now = null) {
   const conf = {};
   const recent = {};
   const streaks = {};
+  const contextConf = {};
   for (const kind of Object.keys(mem.stats)) {
     conf[kind] = confidence(kind, mem, now);
     recent[kind] = Number(recentRate(kind, mem, null, now).toFixed(4));
-    streaks[kind] = failureStreak(kind, mem);
+    streaks[kind] = failureStreak(kind, mem, null, now);
+  }
+  for (const key of Object.keys(mem.contexts)) {
+    const bar = key.indexOf('|');
+    if (bar < 0) continue;
+    contextConf[key] = contextConfidence(key.slice(0, bar), mem, key.slice(bar + 1), now);
   }
   let nextRetry = null;
   for (const b of mem.blocked) {
@@ -366,6 +415,7 @@ export function memorySummary(memory, now = null) {
     contexts: mem.contexts,
     recent,
     confidence: conf,
+    context_confidence: contextConf,
     streaks,
     blocked: mem.blocked,
     blocked_count: blockedCount(mem),
@@ -530,12 +580,13 @@ function exists(env, rel) {
   }
 }
 
-// Cache file reads and listings for one observation so shared files (src/*.js,
-// docs, index.html) are read from disk only once per cycle.
+// Cache file reads, listings and text hashes for one observation so shared files
+// (src/*.js, docs, index.html) are read and hashed from disk only once per cycle.
 function cachedEnv(env) {
   if (!env || typeof env.read !== 'function') return env;
   const reads = new Map();
   const lists = new Map();
+  const hashes = new Map();
   return {
     ...env,
     read(rel) {
@@ -545,6 +596,12 @@ function cachedEnv(env) {
     list(dir) {
       if (!lists.has(dir)) lists.set(dir, env.list ? env.list(dir) : []);
       return lists.get(dir);
+    },
+    hash(text) {
+      if (typeof env.hash !== 'function') return '';
+      const key = typeof text === 'string' ? text : String(text);
+      if (!hashes.has(key)) hashes.set(key, env.hash(text));
+      return hashes.get(key);
     },
   };
 }
@@ -687,6 +744,33 @@ function spanishHits(env) {
     }
   }
   return hits;
+}
+
+function licenseSection(readme) {
+  const m = readme.match(/^## License[ \t]*$/m);
+  if (!m) return null;
+  const start = m.index + m[0].length;
+  const rest = readme.slice(start);
+  const next = rest.search(/^## /m);
+  const end = next === -1 ? readme.length : start + next;
+  return { start, end, body: readme.slice(start, end) };
+}
+
+function licenseProblemsOf(licenseText, readme) {
+  const problems = [];
+  const sec = licenseSection(readme || '');
+  if (!sec) problems.push('README has no License section');
+  else {
+    if (!/\bMIT\b/.test(sec.body)) problems.push('README License section does not say MIT');
+    if (!/\[LICENSE\]\(LICENSE\)/.test(sec.body)) problems.push('README License section does not link LICENSE');
+  }
+  if (!licenseText || !licenseText.trim()) problems.push('LICENSE file is missing');
+  else {
+    if (!/MIT License/.test(licenseText)) problems.push('LICENSE is not the MIT license');
+    if (!/Permission is hereby granted, free of charge/.test(licenseText)) problems.push('LICENSE is missing the MIT permission grant');
+    if (!/Copyright \(c\) \d{4}/.test(licenseText)) problems.push('LICENSE has no copyright line');
+  }
+  return problems;
 }
 
 export function observe(options = {}) {
@@ -874,6 +958,16 @@ export function observe(options = {}) {
     detail: hits.length === 0 ? 'docs are clean English' : `non-English lines: ${hits.slice(0, 4).join(', ')}${hits.length > 4 ? ` (+${hits.length - 4} more)` : ''}`,
   });
 
+  // license: README License section and LICENSE file both say MIT
+  const licenseText = readText(env, 'LICENSE') || '';
+  const licenseProblems = licenseProblemsOf(licenseText, readme);
+  const licenseOk = licenseProblems.length === 0;
+  checks.push({
+    name: 'license',
+    ok: licenseOk,
+    detail: licenseOk ? 'README and LICENSE file both match MIT' : licenseProblems.slice(0, 3).join('; '),
+  });
+
   // unit tests
   const tr = runUnitTests(env, { useCache: true, allowCacheWrite: options.allowCacheWrite !== false, now: timestamp });
   const tests = {
@@ -1051,8 +1145,10 @@ export function observe(options = {}) {
     if (!h.ok) errorList.push(`${h.kind}: ${h.detail}`);
   }
   const errors = [...new Set(errorList)].slice(0, 10);
+  const failedChecks = checks.filter((c) => !c.ok).length;
+  const check_summary = { total: checks.length, passed: checks.length - failedChecks, failed: failedChecks };
 
-  return { version, tests, checks, ci, errors, deps, timestamp, ms: Date.now() - started };
+  return { version, tests, checks, check_summary, fingerprint: expectedFp, ci, errors, deps, timestamp, ms: Date.now() - started };
 }
 
 // ---------- decide ----------
@@ -1096,7 +1192,6 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     const base = meta.base;
     const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
     const ctx = contextStats(mem, kind, context);
-    const tr = mem.trends[contextKey(kind, context)];
     const b = blockedEntry(mem, kind, context);
     const blocked = isBlocked(mem, kind, context, now);
     let cooldown = 0;
@@ -1116,8 +1211,9 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
       expected: expected || `check ${context} passes`,
       learned_rate: r,
       recent_rate: Number(recentRate(kind, mem, context, now).toFixed(4)),
+      confidence: confidence(kind, mem, now).level,
       tries: ctx ? Number(ctx.tries) || 0 : 0,
-      streak: tr ? Number(tr.streak) || 0 : 0,
+      streak: failureStreak(kind, mem, context, now),
       blocked,
       retry: !blocked && !!b,
       cooldown_ms: cooldown,
@@ -1140,6 +1236,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('readme_layout')) add('fix_readme_layout', 'readme_layout', map.get('readme_layout').detail, 'README layout lists agent files');
   if (failed('checksums')) add('refresh_checksums', 'checksums', map.get('checksums').detail, 'dist files match SHA256SUMS');
   if (failed('english_docs')) add('fix_english_docs', 'english_docs', map.get('english_docs').detail, 'docs are clean English');
+  if (failed('license')) add('add_license', 'license', map.get('license').detail, 'README and LICENSE file both match MIT');
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -1152,7 +1249,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     }
   }
 
-  cands.sort((a, b) => b.score - a.score || b.base - a.base || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+  cands.sort((a, b) => b.score - a.score || b.base - a.base || a.tries - b.tries || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   return cands;
 }
 
@@ -1710,6 +1807,45 @@ function actFixMenuLine(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would fix' : 'fixed'} the menu agent line in ${done.join(', ')}` };
 }
 
+function actAddLicense(env, dryRun) {
+  const readme = readText(env, 'README.md');
+  if (readme === null) return { ok: false, changed: false, detail: 'README.md is missing' };
+  const licenseText = readText(env, 'LICENSE');
+  const problems = licenseProblemsOf(licenseText, readme);
+  if (!problems.length) return { ok: true, changed: false, detail: 'MIT license and README section are already in place' };
+  if (licenseText && licenseText.trim() && !/MIT License/.test(licenseText)) {
+    return { ok: false, changed: false, detail: 'LICENSE exists but is not the MIT license' };
+  }
+  if (licenseText && licenseText.trim() && (!/Permission is hereby granted, free of charge/.test(licenseText) || !/Copyright \(c\) \d{4}/.test(licenseText))) {
+    return { ok: false, changed: false, detail: 'LICENSE is not the full MIT license' };
+  }
+  const sec = licenseSection(readme);
+  if (sec && !/\bMIT\b/.test(sec.body)) {
+    return { ok: false, changed: false, detail: 'README License section does not say MIT' };
+  }
+  const changes = [];
+  const done = [];
+  if (!licenseText || !licenseText.trim()) {
+    writeIfChanged(env, 'LICENSE', MIT_LICENSE, dryRun, changes);
+    done.push('LICENSE');
+  }
+  if (!sec || !/\[LICENSE\]\(LICENSE\)/.test(sec.body)) {
+    const eol = readme.includes('\r\n') ? '\r\n' : '\n';
+    let next;
+    if (!sec) next = `${readme.trimEnd()}${eol}${eol}## License${eol}${eol}MIT. See [LICENSE](LICENSE).${eol}`;
+    else {
+      const fixedBody = `${sec.body.replace(/\s+$/, '')} See [LICENSE](LICENSE).`;
+      next = readme.slice(0, sec.start) + fixedBody + eol + eol + readme.slice(sec.end);
+    }
+    if (next !== readme) {
+      writeIfChanged(env, 'README.md', next, dryRun, changes);
+      done.push('README.md');
+    }
+  }
+  if (!done.length) return { ok: true, changed: false, detail: 'MIT license and README section are already in place' };
+  return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} ${done.join(' and ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -1748,6 +1884,8 @@ export function act(candidate, options = {}) {
       return actRefreshChecksums(env, dryRun);
     case 'fix_english_docs':
       return actFixEnglishDocs(env, dryRun);
+    case 'add_license':
+      return actAddLicense(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:
@@ -1832,7 +1970,7 @@ export function run_cycle(options = {}) {
 
 export function status(options = {}) {
   const env = options.env || defaultEnv();
-  return memorySummary(loadMemory(env));
+  return memorySummary(loadMemory(env), options.now || null);
 }
 
 export function panelLine(memory = null) {

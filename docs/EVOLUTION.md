@@ -204,6 +204,15 @@ The repo agent gets sharper rules, smarter memory and faster checks.
 - Cleaner rules: `CHANGELOG` must be newest first, README release notes need a bullet, and `tidy_memory` prunes old orphan trends.
 - Faster observation: file reads are cached for the cycle and observation reports its own duration. `status` shows failure streaks and the next retry time.
 
+## Stage 19 (v1.16) — The repo agent, round four
+
+The repo agent checks the license, forgets old failures and shows more confidence.
+
+- New check `license`: the README License section and the `LICENSE` file must both say MIT. New safe action `add_license` writes the MIT license file and repairs the README License section.
+- Learning: old failure streaks expire after 7 days, so a failure from last week no longer forces exploration.
+- Status shows per-context confidence next to per-kind confidence, and candidates in `decide` show their confidence level.
+- Ties go to the action with fewer tries. Observation caches text hashes and reports the source fingerprint and a check summary.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.
