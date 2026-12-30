@@ -44,7 +44,8 @@ function printStatus(s) {
       const conf = s.confidence && s.confidence[k];
       const recent = s.recent && Number.isFinite(s.recent[k]) ? ` recent ${Math.round(s.recent[k] * 100)}%` : '';
       const confText = conf ? ` confidence ${conf.level} (${conf.score})` : '';
-      console.log(`  ${k}: ${v.wins}/${v.tries}${recent}${confText}`);
+      const streak = s.streaks && s.streaks[k] > 0 ? ` streak ${s.streaks[k]}` : '';
+      console.log(`  ${k}: ${v.wins}/${v.tries}${recent}${confText}${streak}`);
     }
   }
   if (!s.blocked_count) console.log('blocked: none');
@@ -56,6 +57,7 @@ function printStatus(s) {
         console.log(`  ${b.kind} (${b.context}) failed ${b.failures} times since ${b.since}${until}`);
       }
     }
+    if (s.next_retry) console.log(`next retry: ${s.next_retry}`);
   }
   if (s.last_history) {
     const h = s.last_history;
@@ -75,6 +77,7 @@ if (cmd === 'run') {
       console.log(`chosen: ${report.chosen.title} (${report.chosen.kind}, score ${report.chosen.score})`);
       console.log(`reason: ${report.chosen.reason}`);
       if (report.explored) console.log('explored: lower-ranked action while the top one was blocked or shaky');
+      if (report.retry) console.log('retry: probing an action again after its cooldown');
       if (report.skipped.length) console.log(`skipped blocked: ${report.skipped.map((s) => s.title).join(', ')}`);
       const r = report.result || {};
       console.log(`result: ${r.ok ? 'ok' : 'failed'}${r.changed ? ' (changed files)' : ''} - ${r.detail}`);
@@ -107,7 +110,10 @@ if (cmd === 'run') {
   const cands = agent.decide(obs, { now: new Date().toISOString() });
   if (json) console.log(JSON.stringify(cands, null, 2));
   else if (!cands.length) console.log('no candidates');
-  else for (const c of cands) console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${c.blocked ? ' [blocked]' : ''} - ${c.reason}`);
+  else for (const c of cands) {
+    const flags = `${c.blocked ? ' [blocked]' : ''}${c.retry ? ' [retry]' : ''}${c.explored ? ' [explored]' : ''}`;
+    console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${flags} - ${c.reason}`);
+  }
 } else if (cmd === 'reset-memory') {
   const raw = env.read(MEMORY_PATH);
   const ts = new Date().toISOString().replace(/[:.]/g, '-');

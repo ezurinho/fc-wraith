@@ -193,6 +193,17 @@ The repo agent gets faster, checks more and learns sharper.
 - Faster observation: unit test results are cached in `.agent/tests-cache.json` by a source fingerprint. Every cycle records its observation summary in memory.
 - Status shows the recency rate and a confidence level and score for each action kind.
 
+## Stage 18 (v1.15) — The repo agent, round three
+
+The repo agent gets sharper rules, smarter memory and faster checks.
+
+- New checks: `deps_pinned` (dependencies pinned to exact versions and in sync with the `package-lock.json` root) and `menu_line` (the light paper agent strip in `index.html` and the `panelLine` hook in `src/menu.js`).
+- New safe actions: `pin_deps` pins loose specs to the locked version and syncs the lock root, and `fix_menu_line` repairs the menu strip and its hook.
+- Learning: the learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`. Recent trends fade toward 0.5 with a 7 day half-life.
+- Retries and exploration: a block that finishes its cooldown becomes a retry probe marked in the report. When the top action is shaky, the agent explores the next clean action even if it was tried before.
+- Cleaner rules: `CHANGELOG` must be newest first, README release notes need a bullet, and `tidy_memory` prunes old orphan trends.
+- Faster observation: file reads are cached for the cycle and observation reports its own duration. `status` shows failure streaks and the next retry time.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

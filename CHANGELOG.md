@@ -2,6 +2,21 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.15.0
+
+### Added
+
+- **Smarter repo agent.** New check `deps_pinned`: every dependency is pinned to an exact version and matches the `package-lock.json` root. New check `menu_line`: the light paper agent strip in `index.html` and the `panelLine` hook in `src/menu.js`. New safe actions: `pin_deps` pins loose specs to the locked version and syncs the lock root, and `fix_menu_line` repairs the menu strip and its hook.
+- **Sharper learning.** The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`: early outcomes lean on recency, proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, so old memory stops pulling the score.
+- **Better retries and exploration.** A block that finishes its cooldown becomes a retry probe and is marked `retry` in the cycle report and history. When the top action is shaky, the agent explores the next clean action even if it was tried before. History records whether an action changed files.
+- **Cleaner rules.** `CHANGELOG` must be newest first and `add_changelog_entry` moves a misplaced entry to the top. README release notes need at least one bullet. `tidy_memory` also prunes old orphan trends.
+- **Faster and richer observation.** File reads are cached for the cycle, so shared files are read from disk once. Observation reports its own duration (`ms`). `status` shows failure streaks and the next retry time.
+
+### Tests
+
+- 111 game unit tests and 41 repo agent tests pass (`npm test` runs both, 152 in total).
+- New agent tests cover the adaptive blend, time decay, retry probes, clean exploration, pinned deps, the menu line, changelog order, README bullets, orphan trends, streaks and the read cache.
+
 ## 1.14.0
 
 ### Added

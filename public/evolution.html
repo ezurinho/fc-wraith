@@ -49,7 +49,7 @@
 
     <div class="kicker">HOW IT GREW</div>
     <h1>FROM ENGINE<br>TO <em>FULL GAME</em></h1>
-    <p class="lead">WRAITH FC was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made the game more alive: first the rules and the ball, then the world, then the whole game around it. Stage 4 (v1.1) added the season: more clubs, a cup and your career. Stage 5 (v1.2) made the match feel like real football: crosses, stamina, a smart keeper, fouls and a louder crowd. Stage 6 (v1.3) added a real league season, four stadium moods, new goal celebrations, online quick match and a ranking board. Stage 7 (v1.4) added skill moves, a practice room for penalties and free kicks, and a career with player growth and transfers. Stage 8 (v1.5) added trophies with rewards, an online cup and a lot more life on the pitch. Stage 9 (v1.6) gave the game a new name, WRAITH FC, with new player models, new animations, more graphics, Ultimate Team, a complete career mode and goal replays. Stage 10 (v1.7) took the game to the world stage: a third league, the Champions Cup, a World Cup, a deeper Ultimate Team and online 2v2 co-op. Stage 11 (v1.8) added a snow mood, a referee, EVOLVE cards, a walkout glow, club upgrades, online ranks and a daily challenge. Stage 12 (v1.9) brings the real world: 318 real clubs from 16 leagues and all 219 countries of the world as national teams. Stage 13 (v1.10) adds tactics: four game plans that change how the team moves. Stage 14 (v1.11) adds the finesse shot, tactic changes in the pause menu, a sound mixer and auto quality. Stage 15 (v1.12) adds the one-two, assists, a crowd reaction to wide shots and a goal jingle. Stage 16 (v1.13) adds the repo agent: a small self-learning helper that checks the repo, fixes safe things and learns from what worked. Stage 17 (v1.14) makes the repo agent faster and smarter: it checks package scripts and the evolution page, caches unit test results, learns from each check and the latest outcomes, and cools down blocked actions before it tries them again.</p>
+    <p class="lead">WRAITH FC was built in stages, like the "1 minute / 1 hour / 1 day" challenge. Each stage made the game more alive: first the rules and the ball, then the world, then the whole game around it. Stage 4 (v1.1) added the season: more clubs, a cup and your career. Stage 5 (v1.2) made the match feel like real football: crosses, stamina, a smart keeper, fouls and a louder crowd. Stage 6 (v1.3) added a real league season, four stadium moods, new goal celebrations, online quick match and a ranking board. Stage 7 (v1.4) added skill moves, a practice room for penalties and free kicks, and a career with player growth and transfers. Stage 8 (v1.5) added trophies with rewards, an online cup and a lot more life on the pitch. Stage 9 (v1.6) gave the game a new name, WRAITH FC, with new player models, new animations, more graphics, Ultimate Team, a complete career mode and goal replays. Stage 10 (v1.7) took the game to the world stage: a third league, the Champions Cup, a World Cup, a deeper Ultimate Team and online 2v2 co-op. Stage 11 (v1.8) added a snow mood, a referee, EVOLVE cards, a walkout glow, club upgrades, online ranks and a daily challenge. Stage 12 (v1.9) brings the real world: 318 real clubs from 16 leagues and all 219 countries of the world as national teams. Stage 13 (v1.10) adds tactics: four game plans that change how the team moves. Stage 14 (v1.11) adds the finesse shot, tactic changes in the pause menu, a sound mixer and auto quality. Stage 15 (v1.12) adds the one-two, assists, a crowd reaction to wide shots and a goal jingle. Stage 16 (v1.13) adds the repo agent: a small self-learning helper that checks the repo, fixes safe things and learns from what worked. Stage 17 (v1.14) makes the repo agent faster and smarter: it checks package scripts and the evolution page, caches unit test results, learns from each check and the latest outcomes, and cools down blocked actions before it tries them again. Stage 18 (v1.15) makes the repo agent sharper: it pins dependencies, checks the menu agent line, blends long-run and recent rates, fades old trends, retries blocked actions as probes and explores clean actions.</p>
 
     <section class="stage">
       <div class="shot blueprint">
@@ -676,8 +676,26 @@
       </div>
     </section>
 
+    <section class="stage">
+      <div class="shot">
+        <span class="tag">STAGE 18 · v1.15 · THE REPO AGENT, ROUND THREE</span>
+        <img src="./shots/01-menu.jpg" alt="Repo agent line on the WRAITH FC menu" />
+      </div>
+      <div>
+        <div class="kicker">STAGE 18 · v1.15</div>
+        <h2>THE REPO AGENT, ROUND THREE</h2>
+        <p>The repo agent now keeps dependencies pinned and watches its own menu line. It blends the long-run context rate with the recency rate, fades old trends with a 7 day half-life, retries blocked actions as probes after their cooldown and explores the next clean action when the top one is shaky. File reads are cached for the cycle so observation is faster, and status shows failure streaks and the next retry time.</p>
+        <ul>
+          <li>New checks for pinned dependencies and the menu agent line</li>
+          <li>New actions: pin dependencies and fix the menu agent line</li>
+          <li>Adaptive rate blend, time decay, retry probes and clean exploration</li>
+          <li>Read cache, observation timing, failure streaks and next retry in status</li>
+        </ul>
+      </div>
+    </section>
+
     <div class="foot">
-      <span>WRAITH FC · v1.14.0 · Three.js + WebAudio + Cloudflare Workers</span>
+      <span>WRAITH FC · v1.15.0 · Three.js + WebAudio + Cloudflare Workers</span>
       <a href="./">PLAY WRAITH FC →</a>
     </div>
   </div>

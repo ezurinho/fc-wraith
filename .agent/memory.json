@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 7,
+  "cycles": 10,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,24 +15,30 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 6,
+      "wins": 7,
       "losses": 0,
-      "tries": 6,
-      "last": "2026-12-29T23:06:43.448Z"
+      "tries": 7,
+      "last": "2026-12-30T00:19:46.331Z"
     },
     "add_evolution_page": {
       "wins": 1,
       "losses": 0,
       "tries": 1,
       "last": "2026-12-29T23:01:55.762Z"
+    },
+    "pin_deps": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T00:20:25.663Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 3,
+      "wins": 4,
       "losses": 0,
-      "tries": 3,
-      "last": "2026-12-29T23:06:43.448Z"
+      "tries": 4,
+      "last": "2026-12-30T00:19:46.331Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -45,18 +51,24 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-29T23:01:55.762Z"
+    },
+    "pin_deps|deps_pinned": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-30T00:20:25.663Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9451,
+      "ewma": 0.9643,
       "streak": 0,
-      "last": "2026-12-29T23:06:43.448Z"
+      "last": "2026-12-30T00:19:46.331Z"
     },
     "build_dist|dist_build": {
-      "ewma": 0.8627,
+      "ewma": 0.9108,
       "streak": 0,
-      "last": "2026-12-29T23:06:43.448Z"
+      "last": "2026-12-30T00:19:46.331Z"
     },
     "sync_version": {
       "ewma": 0.7833,
@@ -77,6 +89,16 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-29T23:01:55.762Z"
+    },
+    "pin_deps": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T00:20:25.663Z"
+    },
+    "pin_deps|deps_pinned": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-30T00:20:25.663Z"
     }
   },
   "blocked": [],
@@ -160,12 +182,30 @@
       "score": 0.8493,
       "ok": true,
       "detail": "built v1.14.0 -> dist/ (11142 KB)"
+    },
+    {
+      "ts": "2026-12-30T00:19:46.331Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.889,
+      "ok": true,
+      "detail": "built v1.15.0 -> dist/ (11145 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-30T00:20:25.663Z",
+      "kind": "pin_deps",
+      "context": "deps_pinned",
+      "score": 0.5187,
+      "ok": true,
+      "detail": "synced package-lock.json root specs",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-29T23:06:45.682Z",
-    "version": "1.14.0",
-    "passed": 14,
+    "ts": "2026-12-30T00:20:58.225Z",
+    "version": "1.15.0",
+    "passed": 16,
     "failed": 0,
     "failing": []
   }
