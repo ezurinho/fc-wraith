@@ -5,6 +5,22 @@
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+// Every response gets small security headers. WebSocket upgrades pass through.
+export const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+};
+
+export function withSecurityHeaders(res) {
+  if (!res || res.status === 101 || res.webSocket) return res;
+  const headers = new Headers(res.headers);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(key)) headers.set(key, value);
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 function makeCode() {
   const buf = crypto.getRandomValues(new Uint8Array(4));
   let s = '';
@@ -218,46 +234,50 @@ export class Board {
   }
 }
 
+async function handle(req, env) {
+  const url = new URL(req.url);
+  if (url.pathname === '/ws/quick') {
+    const id = env.LOBBY.idFromName('global');
+    return env.LOBBY.get(id).fetch(req);
+  }
+  if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
+    const stub = env.BOARD.get(env.BOARD.idFromName('global'));
+    const res = await stub.fetch('https://board/list');
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  }
+  if (url.pathname === '/api/leaderboard' && req.method === 'POST') {
+    const stub = env.BOARD.get(env.BOARD.idFromName('global'));
+    const res = await stub.fetch('https://board/add', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  }
+  if (url.pathname === '/api/room' && req.method === 'POST') {
+    const code = makeCode();
+    const id = env.ROOMS.idFromName(code);
+    const stub = env.ROOMS.get(id);
+    await stub.fetch('https://room/init', { method: 'POST' });
+    return json({ code });
+  }
+  if (url.pathname.startsWith('/api/room/')) {
+    const code = decodeURIComponent(url.pathname.slice('/api/room/'.length)).toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) return json({ exists: false }, 404);
+    const id = env.ROOMS.idFromName(code);
+    const stub = env.ROOMS.get(id);
+    const res = await stub.fetch('https://room/info');
+    return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  }
+  if (url.pathname === '/ws') {
+    const code = (url.searchParams.get('room') || '').toUpperCase();
+    if (!/^[A-Z0-9]{4}$/.test(code)) return new Response('Bad room code', { status: 400 });
+    const id = env.ROOMS.idFromName(code);
+    const stub = env.ROOMS.get(id);
+    return stub.fetch(req);
+  }
+  if (url.pathname === '/api/health') return json({ ok: true, app: 'fc-wraith' });
+  return env.ASSETS.fetch(req);
+}
+
 export default {
   async fetch(req, env) {
-    const url = new URL(req.url);
-    if (url.pathname === '/ws/quick') {
-      const id = env.LOBBY.idFromName('global');
-      return env.LOBBY.get(id).fetch(req);
-    }
-    if (url.pathname === '/api/leaderboard' && req.method === 'GET') {
-      const stub = env.BOARD.get(env.BOARD.idFromName('global'));
-      const res = await stub.fetch('https://board/list');
-      return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-    }
-    if (url.pathname === '/api/leaderboard' && req.method === 'POST') {
-      const stub = env.BOARD.get(env.BOARD.idFromName('global'));
-      const res = await stub.fetch('https://board/add', { method: 'POST', headers: { 'content-type': 'application/json' }, body: await req.text() });
-      return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-    }
-    if (url.pathname === '/api/room' && req.method === 'POST') {
-      const code = makeCode();
-      const id = env.ROOMS.idFromName(code);
-      const stub = env.ROOMS.get(id);
-      await stub.fetch('https://room/init', { method: 'POST' });
-      return json({ code });
-    }
-    if (url.pathname.startsWith('/api/room/')) {
-      const code = decodeURIComponent(url.pathname.slice('/api/room/'.length)).toUpperCase();
-      if (!/^[A-Z0-9]{4}$/.test(code)) return json({ exists: false }, 404);
-      const id = env.ROOMS.idFromName(code);
-      const stub = env.ROOMS.get(id);
-      const res = await stub.fetch('https://room/info');
-      return new Response(res.body, { status: res.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-    }
-    if (url.pathname === '/ws') {
-      const code = (url.searchParams.get('room') || '').toUpperCase();
-      if (!/^[A-Z0-9]{4}$/.test(code)) return new Response('Bad room code', { status: 400 });
-      const id = env.ROOMS.idFromName(code);
-      const stub = env.ROOMS.get(id);
-      return stub.fetch(req);
-    }
-    if (url.pathname === '/api/health') return json({ ok: true, app: 'fc-wraith' });
-    return env.ASSETS.fetch(req);
+    return withSecurityHeaders(await handle(req, env));
   },
 };

@@ -19,6 +19,7 @@ import { CONFEDERATIONS } from '../src/nations.js';
 import { GameAudio, clampVolume, normalizeVolumes, busGain, MIX_KEYS, MIX_DEFAULTS, MIX_BASE, GOAL_JINGLE } from '../src/audio.js';
 import { QUALITY_MODES, normalizeQuality, nextQuality, qualityLabel, QualityGuard } from '../src/perf.js';
 import { newShootout, penaltyDecided, penaltyKickNumber, pickFreeKickSpot, newFreeKickPractice, freeKickResult } from '../src/practice.js';
+import worker, { SECURITY_HEADERS, withSecurityHeaders } from '../worker/index.js';
 
 const DT = 1 / 60;
 
@@ -1258,8 +1259,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.21.0', () => {
-  assert.equal(VERSION, '1.21.0');
+test('config: game name and version 1.22.0', () => {
+  assert.equal(VERSION, '1.22.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
@@ -2453,3 +2454,79 @@ test('audio: goal jingle and new effects run without an audio context', () => {
   assert.doesNotThrow(() => { a.oneTwo(); a.crowdAww(); a.goalJingle(); a.goal(); });
 });
 
+test('worker: responses carry security headers and health stays ok', async () => {
+  assert.deepEqual(SECURITY_HEADERS, {
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'strict-origin-when-cross-origin',
+    'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  const env = {
+    ASSETS: {
+      async fetch(req) {
+        return new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' } });
+      },
+    },
+  };
+  const health = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/health'), env);
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { ok: true, app: 'fc-wraith' });
+  assert.equal(health.headers.get('content-type'), 'application/json');
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(health.headers.get(k), v, `health has ${k}`);
+  const asset = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/'), env);
+  assert.equal(asset.status, 200);
+  assert.equal(await asset.text(), '<html>ok</html>');
+  assert.equal(asset.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(asset.headers.get('cache-control'), 'public, max-age=60');
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(asset.headers.get(k), v, `asset has ${k}`);
+});
+
+test('worker: security headers keep existing values and skip websocket upgrades', async () => {
+  const custom = new Response('ok', { status: 200, headers: { 'referrer-policy': 'no-referrer', 'x-content-type-options': 'nosniff' } });
+  const res = withSecurityHeaders(custom);
+  assert.equal(res.headers.get('referrer-policy'), 'no-referrer', 'existing referrer policy is kept');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('permissions-policy'), SECURITY_HEADERS['permissions-policy'], 'missing headers are added');
+  assert.equal(await res.text(), 'ok');
+  const upgrade = { status: 101, webSocket: { fake: true } };
+  assert.equal(withSecurityHeaders(upgrade), upgrade, 'websocket upgrades pass through untouched');
+  assert.equal(withSecurityHeaders(null), null);
+});
+
+test('worker: room, leaderboard and websocket routes return JSON with security headers', async () => {
+  const calls = [];
+  const roomStub = {
+    async fetch(url) {
+      calls.push('room:' + String(url));
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  };
+  const boardStub = {
+    async fetch(url) {
+      calls.push('board:' + String(url));
+      if (String(url).endsWith('/list')) return new Response(JSON.stringify([{ name: 'EZ', wins: 2, losses: 1 }]), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify([{ name: 'EZ', wins: 3, losses: 1 }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+  };
+  const env = {
+    ROOMS: { idFromName: (n) => n, get: () => roomStub },
+    BOARD: { idFromName: (n) => n, get: () => boardStub },
+    ASSETS: { async fetch() { return new Response('asset', { status: 200 }); } },
+  };
+  const created = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/room', { method: 'POST' }), env);
+  assert.equal(created.status, 200);
+  const body = await created.json();
+  assert.match(body.code, /^[A-Z0-9]{4}$/);
+  assert.equal(created.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(created.headers.get('referrer-policy'), SECURITY_HEADERS['referrer-policy']);
+  const list = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/leaderboard'), env);
+  assert.deepEqual(await list.json(), [{ name: 'EZ', wins: 2, losses: 1 }]);
+  assert.equal(list.headers.get('permissions-policy'), SECURITY_HEADERS['permissions-policy']);
+  const posted = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/leaderboard', { method: 'POST', body: '{"winner":"ez"}' }), env);
+  assert.deepEqual(await posted.json(), [{ name: 'EZ', wins: 3, losses: 1 }]);
+  assert.equal(posted.headers.get('x-content-type-options'), 'nosniff');
+  const info = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/room/ab12'), env);
+  assert.equal(info.status, 200);
+  assert.equal(info.headers.get('referrer-policy'), SECURITY_HEADERS['referrer-policy']);
+  assert.ok(calls.includes('room:https://room/init'));
+  assert.ok(calls.includes('board:https://board/list'));
+});

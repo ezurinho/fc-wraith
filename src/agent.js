@@ -11,6 +11,7 @@ export const CONTEXT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const STREAK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENCY_ALPHA = 0.35;
 export const FLIP_ALPHA = 0.5;
+export const STREAK_PENALTY = 0.1;
 export const RECENCY_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_PRIOR = 2;
 export const EXPLORE_C = 0.25;
@@ -19,6 +20,9 @@ export const NODE_ENGINE = '>=24';
 export const NVMRC_PATH = '.nvmrc';
 export const SITE_URL = 'https://fc-wraith.ezurinho.workers.dev/';
 export const OG_IMAGE = 'https://fc-wraith.ezurinho.workers.dev/shots/01-menu.jpg';
+export const REPO_URL = 'https://github.com/ezurinho/fc-wraith';
+export const REPO_GIT = 'git+https://github.com/ezurinho/fc-wraith.git';
+export const BUGS_URL = 'https://github.com/ezurinho/fc-wraith/issues';
 export const SOCIAL_META = [
   { attr: 'property', key: 'og:url', value: SITE_URL },
   { attr: 'property', key: 'og:image', value: OG_IMAGE },
@@ -89,6 +93,7 @@ export const KINDS = {
   fix_worker_docs: { title: 'update README worker routes', base: 0.74 },
   fix_node_version: { title: 'pin Node version', base: 0.79 },
   fix_social_meta: { title: 'add social meta tags', base: 0.77 },
+  fix_package_meta: { title: 'add package metadata', base: 0.76 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
   tidy_memory: { title: 'tidy agent memory', base: 0.4 },
@@ -116,6 +121,7 @@ export const CHECK_NAMES = [
   'gitignore',
   'editorconfig',
   'package_license',
+  'package_meta',
   'worker_docs',
   'node_version',
   'social_meta',
@@ -145,10 +151,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, the social meta tags in \`index.html\`, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (effective tries + 1))\`. Effective tries fade with the same 7 day half-life, so an action that has not been tried in a while gets its optimism back.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, add social meta tags, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the package metadata, the worker routes in the README, the Node version pins, the social meta tags in \`index.html\`, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). A failure streak lowers the score by 10% per failure up to 30%, so a shaky action falls behind clean ones before it is blocked. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (effective tries + 1))\`. Effective tries fade with the same 7 day half-life, so an action that has not been tried in a while gets its optimism back.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, add package metadata, pin the Node version, add social meta tags, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. A failure streak lowers the score until a success clears it. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -166,7 +172,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: build dist · hit rate 100% (27/27) · 0 blocked
+agent: add package metadata · hit rate 100% (29/29) · 0 blocked
 \`\`\`
 `;
 
@@ -949,6 +955,45 @@ function socialMetaState(env) {
   return { ok: missing.length === 0 && wrong.length === 0, missing, wrong, problems, html };
 }
 
+function packageMetaState(env) {
+  const raw = readText(env, 'package.json');
+  if (raw === null) return { ok: false, missing: [], wrong: [], problems: ['package.json is missing'], raw };
+  let pkg;
+  try {
+    pkg = JSON.parse(raw);
+  } catch {
+    return { ok: false, missing: [], wrong: [], problems: ['package.json is not valid JSON'], raw };
+  }
+  const missing = [];
+  const wrong = [];
+  const problems = [];
+  const homepage = typeof pkg.homepage === 'string' ? pkg.homepage.trim() : '';
+  if (!homepage) missing.push('homepage');
+  else if (homepage !== SITE_URL) {
+    wrong.push('homepage');
+    problems.push(`package.json homepage is ${homepage} but ${SITE_URL} is expected`);
+  }
+  const repo = pkg.repository && typeof pkg.repository === 'object' && !Array.isArray(pkg.repository) ? pkg.repository : null;
+  const repoUrl = repo && typeof repo.url === 'string' ? repo.url.trim() : typeof pkg.repository === 'string' ? pkg.repository.trim() : '';
+  if (!repoUrl) missing.push('repository');
+  else if (repoUrl !== REPO_GIT) {
+    wrong.push('repository');
+    problems.push(`package.json repository.url is ${repoUrl} but ${REPO_GIT} is expected`);
+  } else if (!repo || repo.type !== 'git') {
+    wrong.push('repository');
+    problems.push(`package.json repository.type is ${repo && repo.type ? repo.type : 'empty'} but git is expected`);
+  }
+  const bugs = pkg.bugs && typeof pkg.bugs === 'object' && !Array.isArray(pkg.bugs) ? pkg.bugs : null;
+  const bugsUrl = bugs && typeof bugs.url === 'string' ? bugs.url.trim() : typeof pkg.bugs === 'string' ? pkg.bugs.trim() : '';
+  if (!bugsUrl) missing.push('bugs');
+  else if (bugsUrl !== BUGS_URL) {
+    wrong.push('bugs');
+    problems.push(`package.json bugs.url is ${bugsUrl} but ${BUGS_URL} is expected`);
+  }
+  if (missing.length) problems.unshift(`package.json is missing metadata: ${missing.join(', ')}`);
+  return { ok: missing.length === 0 && wrong.length === 0, missing, wrong, problems, raw };
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -1150,6 +1195,14 @@ export function observe(options = {}) {
     name: 'package_license',
     ok: pkgLic.ok,
     detail: pkgLic.ok ? 'package.json license is MIT' : pkgLic.reason,
+  });
+
+  // package meta: homepage, repository and bugs links for npm and GitHub
+  const pmState = packageMetaState(env);
+  checks.push({
+    name: 'package_meta',
+    ok: pmState.ok,
+    detail: pmState.ok ? 'package.json has homepage, repository and bugs links' : pmState.problems.join('; '),
   });
 
   // gitignore: build output, logs, secrets and the agent cache stay out of git
@@ -1443,7 +1496,9 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     if (!meta) return;
     const r = learnedRate(kind, mem, context, now);
     const base = meta.base;
-    const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
+    const streak = failureStreak(kind, mem, context, now);
+    const penalty = 1 - STREAK_PENALTY * Math.min(streak, 3);
+    const score = Number((base * (0.25 + 0.75 * r) * penalty).toFixed(4));
     const ctx = contextStats(mem, kind, context);
     const tries = ctx ? Number(ctx.tries) || 0 : 0;
     const trend = mem.trends[contextKey(kind, context)] || mem.trends[kind] || null;
@@ -1471,7 +1526,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
       recent_rate: Number(recentRate(kind, mem, context, now).toFixed(4)),
       confidence: confidence(kind, mem, now).level,
       tries,
-      streak: failureStreak(kind, mem, context, now),
+      streak,
       blocked,
       retry: !blocked && !!b,
       cooldown_ms: cooldown,
@@ -1499,6 +1554,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('gitignore')) add('fix_gitignore', 'gitignore', map.get('gitignore').detail, '.gitignore has all ignore rules');
   if (failed('editorconfig')) add('add_editorconfig', 'editorconfig', map.get('editorconfig').detail, '.editorconfig has all editor rules');
   if (failed('package_license')) add('fix_package_license', 'package_license', map.get('package_license').detail, 'package.json license is MIT');
+  if (failed('package_meta')) add('fix_package_meta', 'package_meta', map.get('package_meta').detail, 'package.json has homepage, repository and bugs links');
   if (failed('worker_docs')) add('fix_worker_docs', 'worker_docs', map.get('worker_docs').detail, 'README lists all worker routes');
   if (failed('node_version')) add('fix_node_version', 'node_version', map.get('node_version').detail, `${NVMRC_PATH} and package.json engines pin Node ${NODE_VERSION}`);
   if (failed('social_meta')) add('fix_social_meta', 'social_meta', map.get('social_meta').detail, 'index.html has social meta tags');
@@ -2279,6 +2335,40 @@ function actFixSocialMeta(env, dryRun) {
   return { ok: true, changed: true, detail };
 }
 
+function actFixPackageMeta(env, dryRun) {
+  const state = packageMetaState(env);
+  if (state.ok) return { ok: true, changed: false, detail: 'package.json metadata is already complete' };
+  if (state.raw === null) return { ok: false, changed: false, detail: 'package.json is missing' };
+  let pkg;
+  try {
+    pkg = JSON.parse(state.raw);
+  } catch {
+    return { ok: false, changed: false, detail: 'package.json is not valid JSON' };
+  }
+  const meta = { homepage: SITE_URL, repository: { type: 'git', url: REPO_GIT }, bugs: { url: BUGS_URL } };
+  let next;
+  if (['homepage', 'repository', 'bugs'].some((k) => Object.prototype.hasOwnProperty.call(pkg, k))) {
+    next = { ...pkg, ...meta };
+  } else {
+    const anchor = 'engines' in pkg ? 'engines' : 'license' in pkg ? 'license' : 'description' in pkg ? 'description' : null;
+    next = {};
+    let inserted = false;
+    for (const [k, v] of Object.entries(pkg)) {
+      next[k] = v;
+      if (!inserted && anchor && k === anchor) {
+        Object.assign(next, meta);
+        inserted = true;
+      }
+    }
+    if (!inserted) Object.assign(next, meta);
+  }
+  const text = JSON.stringify(next, null, 2) + '\n';
+  if (text === state.raw) return { ok: true, changed: false, detail: 'package.json metadata is already complete' };
+  if (!dryRun) env.write('package.json', text);
+  const keys = [...state.missing, ...state.wrong];
+  return { ok: true, changed: true, detail: `${dryRun ? 'would set' : 'set'} package.json metadata: ${keys.join(', ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -2331,6 +2421,8 @@ export function act(candidate, options = {}) {
       return actFixNodeVersion(env, dryRun);
     case 'fix_social_meta':
       return actFixSocialMeta(env, dryRun);
+    case 'fix_package_meta':
+      return actFixPackageMeta(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:

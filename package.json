@@ -1,12 +1,20 @@
 {
   "name": "fc-wraith",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "private": true,
   "type": "module",
   "description": "WRAITH FC - a fast 3D football game that runs in the browser.",
   "license": "MIT",
   "engines": {
     "node": ">=24"
+  },
+  "homepage": "https://fc-wraith.ezurinho.workers.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ezurinho/fc-wraith.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ezurinho/fc-wraith/issues"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

@@ -63,6 +63,10 @@ import {
   SITE_URL,
   OG_IMAGE,
   SOCIAL_META,
+  REPO_URL,
+  REPO_GIT,
+  BUGS_URL,
+  STREAK_PENALTY,
   effectiveTries,
 } from '../src/agent.js';
 
@@ -279,9 +283,9 @@ test('agent: blocked candidates are skipped and the next action runs', () => {
   try {
     // README notes missing + docs index old
     let readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    readme = readme.replace(/^## What is new in v1\.21\.0[\s\S]*?(?=^## What was new in v1\.20\.0)/m, '');
-    readme = readme.replace('## What was new in v1.20.0', '## What is new in v1.20.0');
-    readme = readme.replace('stage 1 to 24', 'stage 1 to 17').replace('(v1.0 -> v1.21)', '(v1.0 -> v1.15)');
+    readme = readme.replace(/^## What is new in v1\.22\.0[\s\S]*?(?=^## What was new in v1\.21\.0)/m, '');
+    readme = readme.replace('## What was new in v1.21.0', '## What is new in v1.21.0');
+    readme = readme.replace('stage 1 to 25', 'stage 1 to 17').replace('(v1.0 -> v1.22)', '(v1.0 -> v1.15)');
     writeFileSync(path.join(fx.dir, 'README.md'), readme);
 
     const blockedCand = { kind: 'fix_readme_version', context: 'readme_version', score: 0.5313 };
@@ -299,9 +303,9 @@ test('agent: blocked candidates are skipped and the next action runs', () => {
     assert.equal(report.result.changed, true);
     assert.equal(report.report_line, 'agent: fix README docs index · hit rate 33% (1/3) · 1 blocked');
     const readmeNow = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readmeNow.includes('stage 1 to 24'));
-    assert.ok(readmeNow.includes('(v1.0 -> v1.21)'));
-    assert.ok(!readmeNow.includes('## What is new in v1.21.0'), 'blocked action did not run');
+    assert.ok(readmeNow.includes('stage 1 to 25'));
+    assert.ok(readmeNow.includes('(v1.0 -> v1.22)'));
+    assert.ok(!readmeNow.includes('## What is new in v1.22.0'), 'blocked action did not run');
     const savedHistory = JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8')).history;
     assert.equal(savedHistory[savedHistory.length - 1].explored, true, 'history keeps the explore flag');
 
@@ -387,7 +391,7 @@ test('agent: dry run does not write files or change memory', () => {
     assert.equal(report.chosen.kind, 'sync_version');
     assert.equal(report.result.ok, true);
     assert.equal(report.result.changed, true);
-    assert.match(report.result.detail, /^would update package-lock\.json to 1\.21\.0$/);
+    assert.match(report.result.detail, /^would update package-lock\.json to 1\.22\.0$/);
     assert.equal(report.report_line, 'agent: sync version files · hit rate 0% (0/0) · 0 blocked');
     assert.deepEqual(snapshot(fx.dir), before, 'dry run leaves every file untouched');
     assert.deepEqual(JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8')), emptyMemory());
@@ -407,24 +411,24 @@ test('agent: sync_version fixes version drift and is idempotent', () => {
       lock.packages[''].version = '1.12.0';
       writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
       const cfg = path.join(dir, 'src/config.js');
-      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace("export const VERSION = '1.21.0'", "export const VERSION = '1.12.0'"));
+      writeFileSync(cfg, readFileSync(cfg, 'utf8').replace("export const VERSION = '1.22.0'", "export const VERSION = '1.12.0'"));
     },
   });
   try {
     const obs = observe({ env: fx.env });
     const checkSync = obs.checks.find((c) => c.name === 'version_sync');
     assert.equal(checkSync.ok, false);
-    assert.match(checkSync.detail, /package-lock\.json 1\.12\.0 != 1\.21\.0/);
-    assert.match(checkSync.detail, /src\/config\.js 1\.12\.0 != 1\.21\.0/);
+    assert.match(checkSync.detail, /package-lock\.json 1\.12\.0 != 1\.22\.0/);
+    assert.match(checkSync.detail, /src\/config\.js 1\.12\.0 != 1\.22\.0/);
     const cand = decide(obs, loadMemory(fx.env)).find((c) => c.kind === 'sync_version');
     const r1 = act(cand, { env: fx.env });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
-    assert.match(r1.detail, /updated package-lock\.json, src\/config\.js to 1\.21\.0/);
+    assert.match(r1.detail, /updated package-lock\.json, src\/config\.js to 1\.22\.0/);
     const lock = JSON.parse(readFileSync(path.join(fx.dir, 'package-lock.json'), 'utf8'));
-    assert.equal(lock.version, '1.21.0');
-    assert.equal(lock.packages[''].version, '1.21.0');
-    assert.ok(readFileSync(path.join(fx.dir, 'src/config.js'), 'utf8').includes("export const VERSION = '1.21.0'"));
+    assert.equal(lock.version, '1.22.0');
+    assert.equal(lock.packages[''].version, '1.22.0');
+    assert.ok(readFileSync(path.join(fx.dir, 'src/config.js'), 'utf8').includes("export const VERSION = '1.22.0'"));
     const r2 = act(cand, { env: fx.env });
     assert.equal(r2.ok, true);
     assert.equal(r2.changed, false);
@@ -438,17 +442,17 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
   const fx = makeFixture({
     mutate(dir) {
       let readme = readFileSync(path.join(dir, 'README.md'), 'utf8');
-      readme = readme.replace(/^## What is new in v1\.21\.0[\s\S]*?(?=^## What was new in v1\.20\.0)/m, '');
-      readme = readme.replace('## What was new in v1.20.0', '## What is new in v1.20.0');
-      readme = readme.replace('stage 1 to 24', 'stage 1 to 17').replace('(v1.0 -> v1.21)', '(v1.0 -> v1.15)');
+      readme = readme.replace(/^## What is new in v1\.22\.0[\s\S]*?(?=^## What was new in v1\.21\.0)/m, '');
+      readme = readme.replace('## What was new in v1.21.0', '## What is new in v1.21.0');
+      readme = readme.replace('stage 1 to 25', 'stage 1 to 17').replace('(v1.0 -> v1.22)', '(v1.0 -> v1.15)');
       readme = readme.replace(/^## Repo agent[\s\S]*?(?=^## Project layout)/m, '');
       readme = readme.split('\n').filter((l) => !/^(  agent\.js|tools\/agent-cli\.mjs|tools\/agent-env\.mjs|\.agent\/memory\.json)/.test(l)).join('\n');
       writeFileSync(path.join(dir, 'README.md'), readme);
       let log = readFileSync(path.join(dir, 'CHANGELOG.md'), 'utf8');
-      log = log.replace(/^## 1\.21\.0[\s\S]*?(?=^## 1\.20\.0)/m, '');
+      log = log.replace(/^## 1\.22\.0[\s\S]*?(?=^## 1\.21\.0)/m, '');
       writeFileSync(path.join(dir, 'CHANGELOG.md'), log);
       let evo = readFileSync(path.join(dir, 'docs/EVOLUTION.md'), 'utf8');
-      evo = evo.replace(/^## Stage 24 \(v1\.21\)[\s\S]*?(?=^## Try it)/m, '');
+      evo = evo.replace(/^## Stage 25 \(v1\.22\)[\s\S]*?(?=^## Try it)/m, '');
       writeFileSync(path.join(dir, 'docs/EVOLUTION.md'), evo);
     },
   });
@@ -464,9 +468,9 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
     assert.equal(a1.ok, true);
     assert.equal(a1.changed, true);
     let readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readme.includes('## What is new in v1.21.0'));
-    assert.ok(readme.includes('## What was new in v1.20.0'));
-    assert.ok(!readme.includes('## What is new in v1.20.0'));
+    assert.ok(readme.includes('## What is new in v1.22.0'));
+    assert.ok(readme.includes('## What was new in v1.21.0'));
+    assert.ok(!readme.includes('## What is new in v1.21.0'));
     assert.equal(act(byKind.fix_readme_version, { env: fx.env }).changed, false);
 
     const a2 = act(byKind.add_changelog_entry, { env: fx.env });
@@ -474,23 +478,23 @@ test('agent: docs actions fix README notes, CHANGELOG, EVOLUTION, docs index, ag
     assert.equal(a2.changed, true);
     const log = readFileSync(path.join(fx.dir, 'CHANGELOG.md'), 'utf8');
     assert.ok(log.startsWith('# Changelog'));
-    assert.ok(log.indexOf('## 1.21.0') < log.indexOf('## 1.20.0'));
+    assert.ok(log.indexOf('## 1.22.0') < log.indexOf('## 1.21.0'));
     assert.equal(act(byKind.add_changelog_entry, { env: fx.env }).changed, false);
 
     const a3 = act(byKind.add_evolution_stage, { env: fx.env });
     assert.equal(a3.ok, true);
     assert.equal(a3.changed, true);
     const evo = readFileSync(path.join(fx.dir, 'docs/EVOLUTION.md'), 'utf8');
-    assert.ok(evo.includes('## Stage 24 (v1.21)'));
-    assert.ok(evo.indexOf('## Stage 24 (v1.21)') < evo.indexOf('## Try it'));
+    assert.ok(evo.includes('## Stage 25 (v1.22)'));
+    assert.ok(evo.indexOf('## Stage 25 (v1.22)') < evo.indexOf('## Try it'));
     assert.equal(act(byKind.add_evolution_stage, { env: fx.env }).changed, false);
 
     const a4 = act(byKind.fix_docs_index, { env: fx.env });
     assert.equal(a4.ok, true);
     assert.equal(a4.changed, true);
     readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.ok(readme.includes('stage 1 to 24'));
-    assert.ok(readme.includes('(v1.0 -> v1.21)'));
+    assert.ok(readme.includes('stage 1 to 25'));
+    assert.ok(readme.includes('(v1.0 -> v1.22)'));
     assert.equal(act(byKind.fix_docs_index, { env: fx.env }).changed, false);
 
     const a5 = act(byKind.fix_readme_agent, { env: fx.env });
@@ -855,8 +859,8 @@ test('agent: evolution_page check and add_evolution_page add the stage card and 
   const fx = makeFixture({
     mutate(dir) {
       let html = readFileSync(path.join(dir, 'public/evolution.html'), 'utf8');
-      html = html.replace(/    <section class="stage">\r?\n      <div class="shot">\r?\n        <span class="tag">STAGE 24[\s\S]*?<\/section>\r?\n\r?\n/, '');
-      html = html.replace(/ Stage 24 \(v1\.21\)[^<]*/, '');
+      html = html.replace(/    <section class="stage">\r?\n      <div class="shot">\r?\n        <span class="tag">STAGE 25[\s\S]*?<\/section>\r?\n\r?\n/, '');
+      html = html.replace(/ Stage 25 \(v1\.22\)[^<]*/, '');
       writeFileSync(path.join(dir, 'public/evolution.html'), html);
     },
   });
@@ -864,24 +868,24 @@ test('agent: evolution_page check and add_evolution_page add the stage card and 
     const obs = observe({ env: fx.env });
     const c = obs.checks.find((x) => x.name === 'evolution_page');
     assert.equal(c.ok, false);
-    assert.match(c.detail, /no stage card for v1\.21/);
+    assert.match(c.detail, /no stage card for v1\.22/);
     const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'add_evolution_page');
     assert.ok(cand, 'evolution_page failure emits add_evolution_page');
     const dry = act(cand, { env: fx.env, dryRun: true });
     assert.equal(dry.ok, true);
     assert.equal(dry.changed, true);
-    assert.match(dry.detail, /would add Stage 24 \(v1\.21\) to public\/evolution\.html/);
+    assert.match(dry.detail, /would add Stage 25 \(v1\.22\) to public\/evolution\.html/);
     assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'evolution_page').ok, false, 'dry run keeps the page');
     const r1 = act(cand, { env: fx.env });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
-    assert.match(r1.detail, /added Stage 24 \(v1\.21\) to public\/evolution\.html \(stage 24 card, lead paragraph\)/);
+    assert.match(r1.detail, /added Stage 25 \(v1\.22\) to public\/evolution\.html \(stage 25 card, lead paragraph\)/);
     const html = readFileSync(path.join(fx.dir, 'public/evolution.html'), 'utf8');
-    assert.match(html, /STAGE 24 · v1\.21 · WHAT IS NEW/);
-    assert.match(html, /<h2>WHAT IS NEW IN v1\.21<\/h2>/);
-    assert.match(html, /Stage 24 \(v1\.21\) is the latest update:/);
-    assert.ok(html.includes('Social meta tags.'), 'card bullets come from the README notes');
-    assert.ok(html.indexOf('STAGE 24') < html.indexOf('<div class="foot">'), 'card sits before the footer');
+    assert.match(html, /STAGE 25 · v1\.22 · WHAT IS NEW/);
+    assert.match(html, /<h2>WHAT IS NEW IN v1\.22<\/h2>/);
+    assert.match(html, /Stage 25 \(v1\.22\) is the latest update:/);
+    assert.ok(html.includes('Package metadata.'), 'card bullets come from the README notes');
+    assert.ok(html.indexOf('STAGE 25') < html.indexOf('<div class="foot">'), 'card sits before the footer');
     assert.equal(act(cand, { env: fx.env }).changed, false);
     assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'evolution_page').ok, true);
   } finally {
@@ -1183,10 +1187,10 @@ test('agent: changelog must be newest first and add_changelog_entry moves it to 
     mutate(dir) {
       const p = path.join(dir, 'CHANGELOG.md');
       let log = readFileSync(p, 'utf8');
-      const m = log.match(/^## 1\.21\.0[\s\S]*?(?=^## 1\.20\.0)/m);
-      assert.ok(m, 'fixture has a 1.21.0 entry');
+      const m = log.match(/^## 1\.22\.0[\s\S]*?(?=^## 1\.21\.0)/m);
+      assert.ok(m, 'fixture has a 1.22.0 entry');
       log = log.replace(m[0], '');
-      log = log.replace(/(^## 1\.20\.0[\s\S]*?)(?=^## 1\.19\.0)/m, `$1${m[0]}`);
+      log = log.replace(/(^## 1\.21\.0[\s\S]*?)(?=^## 1\.20\.0)/m, `$1${m[0]}`);
       writeFileSync(p, log);
     },
   });
@@ -1194,19 +1198,19 @@ test('agent: changelog must be newest first and add_changelog_entry moves it to 
     const obs = observe({ env: fx.env });
     const c = obs.checks.find((x) => x.name === 'changelog');
     assert.equal(c.ok, false);
-    assert.equal(c.detail, 'CHANGELOG top entry is 1.20.0 but current is 1.21.0');
+    assert.equal(c.detail, 'CHANGELOG top entry is 1.21.0 but current is 1.22.0');
     const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'add_changelog_entry');
     const dry = act(cand, { env: fx.env, dryRun: true });
     assert.equal(dry.ok, true);
     assert.equal(dry.changed, true);
-    assert.equal(dry.detail, 'would move CHANGELOG 1.21.0 to the top');
+    assert.equal(dry.detail, 'would move CHANGELOG 1.22.0 to the top');
     const r1 = act(cand, { env: fx.env });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
-    assert.equal(r1.detail, 'moved CHANGELOG 1.21.0 to the top');
+    assert.equal(r1.detail, 'moved CHANGELOG 1.22.0 to the top');
     const log = readFileSync(path.join(fx.dir, 'CHANGELOG.md'), 'utf8');
+    assert.ok(log.indexOf('## 1.22.0') < log.indexOf('## 1.21.0'));
     assert.ok(log.indexOf('## 1.21.0') < log.indexOf('## 1.20.0'));
-    assert.ok(log.indexOf('## 1.20.0') < log.indexOf('## 1.19.0'));
     assert.ok(log.startsWith('# Changelog'));
     assert.equal(act(cand, { env: fx.env }).changed, false);
     assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'changelog').ok, true);
@@ -1221,7 +1225,7 @@ test('agent: README notes need a bullet and fix_readme_version fills an empty se
       const p = path.join(dir, 'README.md');
       let readme = readFileSync(p, 'utf8');
       const eol = readme.includes('\r\n') ? '\r\n' : '\n';
-      readme = readme.replace(/^(## What is new in v1\.21\.0[ \t]*\r?\n)[\s\S]*?(?=^## What was new in v1\.20\.0)/m, `$1${eol}`);
+      readme = readme.replace(/^(## What is new in v1\.22\.0[ \t]*\r?\n)[\s\S]*?(?=^## What was new in v1\.21\.0)/m, `$1${eol}`);
       writeFileSync(p, readme);
     },
   });
@@ -1229,14 +1233,14 @@ test('agent: README notes need a bullet and fix_readme_version fills an empty se
     const obs = observe({ env: fx.env });
     const c = obs.checks.find((x) => x.name === 'readme_version');
     assert.equal(c.ok, false);
-    assert.equal(c.detail, 'README notes for v1.21.0 have no bullets');
+    assert.equal(c.detail, 'README notes for v1.22.0 have no bullets');
     const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_readme_version');
     const r1 = act(cand, { env: fx.env });
     assert.equal(r1.ok, true);
     assert.equal(r1.changed, true);
-    assert.equal(r1.detail, 'added a bullet to the v1.21.0 README notes');
+    assert.equal(r1.detail, 'added a bullet to the v1.22.0 README notes');
     const readme = readFileSync(path.join(fx.dir, 'README.md'), 'utf8');
-    assert.match(readme, /## What is new in v1\.21\.0\r?\n\r?\n- See the \[changelog\]\(CHANGELOG\.md\) for the changes in this version\.\r?\n\r?\n## What was new in v1\.20\.0/);
+    assert.match(readme, /## What is new in v1\.22\.0\r?\n\r?\n- See the \[changelog\]\(CHANGELOG\.md\) for the changes in this version\.\r?\n\r?\n## What was new in v1\.21\.0/);
     assert.equal(act(cand, { env: fx.env }).changed, false);
     assert.equal(observe({ env: fx.env }).checks.find((x) => x.name === 'readme_version').ok, true);
   } finally {
@@ -1679,7 +1683,7 @@ test('agent: real run cycle adds a missing LICENSE and records the win', () => {
   }
 });
 
-// ---------- 1.19.0: round five ----------
+// ---------- 1.20.0: round five ----------
 
 test('agent: gitignore check fails when rules are missing and fix_gitignore adds them', () => {
   const fx = makeFixture({
@@ -1831,7 +1835,7 @@ test('agent: real run cycle fixes missing gitignore rules and records the win', 
   }
 });
 
-// ---------- 1.21.0: round nine ----------
+// ---------- 1.22.0: round ten ----------
 
 test('agent: editorconfig check fails when missing and add_editorconfig creates the file', () => {
   const fx = makeFixture({ mutate(dir) { rmSync(path.join(dir, '.editorconfig')); } });
@@ -1929,7 +1933,7 @@ test('agent: UCB exploration picks an untried clean action over a tried one with
       writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n');
       const readmePath = path.join(dir, 'README.md');
       let readme = readFileSync(readmePath, 'utf8');
-      readme = readme.replace(/^## What is new in v1\.21\.0[\s\S]*?(?=^## What was new in v1\.20\.0)/m, '');
+      readme = readme.replace(/^## What is new in v1\.22\.0[\s\S]*?(?=^## What was new in v1\.21\.0)/m, '');
       writeFileSync(readmePath, readme);
       writeFileSync(path.join(dir, 'src/utils.js'), readFileSync(path.join(dir, 'src/utils.js'), 'utf8') + '\n// changed\n');
     },
@@ -1962,7 +1966,7 @@ test('agent: UCB exploration picks an untried clean action over a tried one with
     assert.equal(report.result.ok, true);
     assert.equal(report.result.changed, true);
     const lock = JSON.parse(readFileSync(path.join(fx.dir, 'package-lock.json'), 'utf8'));
-    assert.equal(lock.version, '1.21.0');
+    assert.equal(lock.version, '1.22.0');
   } finally {
     fx.cleanup();
   }
@@ -1992,7 +1996,7 @@ test('agent: real run cycle adds a missing .editorconfig and records the win', (
   }
 });
 
-// ---------- 1.21.0: round nine ----------
+// ---------- 1.22.0: round ten ----------
 
 test('agent: package_license check fails when missing and fix_package_license adds it', () => {
   const fx = makeFixture({
@@ -2221,7 +2225,7 @@ test('agent: real run cycle adds a missing README worker route and records the w
   }
 });
 
-// ---------- 1.21.0: node version and flip boost ----------
+// ---------- 1.22.0: node version and flip boost ----------
 
 test('agent: node_version check fails when missing and fix_node_version pins Node 24', () => {
   const fx = makeFixture({
@@ -2380,7 +2384,7 @@ test('agent: real run cycle pins Node 24 in .nvmrc and package.json and records 
   }
 });
 
-// ---------- 1.21.0: social meta, ignore rules and discounted UCB ----------
+// ---------- 1.22.0: social meta, ignore rules and discounted UCB ----------
 
 test('agent: social_meta check fails when tags are missing and fix_social_meta adds them', () => {
   const fx = makeFixture({
@@ -2568,6 +2572,186 @@ test('agent: real run cycle adds social meta tags and records the win', () => {
     writeFileSync(vp, JSON.stringify(v));
     writeChecksums(path.join(fx.dir, 'dist'));
     const second = run_cycle({ env: fx.env, now: '2026-12-31T06:01:00Z' });
+    assert.equal(second.chosen, null);
+    assert.equal(second.observation.check_summary.failed, 0);
+    assert.equal(second.report_line, 'agent: nothing to do · hit rate 100% (1/1) · 0 blocked');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+// ---------- 1.22.0: package metadata, streak penalty and worker headers ----------
+
+test('agent: package_meta check fails when links are missing and fix_package_meta adds them', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      const p = path.join(dir, 'package.json');
+      const pkg = JSON.parse(readFileSync(p, 'utf8'));
+      delete pkg.homepage;
+      delete pkg.repository;
+      delete pkg.bugs;
+      writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+    },
+  });
+  try {
+    assert.equal(REPO_URL, 'https://github.com/ezurinho/fc-wraith');
+    assert.equal(REPO_GIT, 'git+https://github.com/ezurinho/fc-wraith.git');
+    assert.equal(BUGS_URL, 'https://github.com/ezurinho/fc-wraith/issues');
+    const obs = observe({ env: fx.env });
+    const c = obs.checks.find((x) => x.name === 'package_meta');
+    assert.equal(c.ok, false);
+    assert.equal(c.detail, 'package.json is missing metadata: homepage, repository, bugs');
+    const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_package_meta');
+    assert.ok(cand, 'package_meta failure emits fix_package_meta');
+    assert.equal(cand.context, 'package_meta');
+    assert.equal(cand.title, 'add package metadata');
+    const dry = act(cand, { env: fx.env, dryRun: true });
+    assert.equal(dry.ok, true);
+    assert.equal(dry.changed, true);
+    assert.equal(dry.detail, 'would set package.json metadata: homepage, repository, bugs');
+    assert.equal(JSON.parse(readFileSync(path.join(fx.dir, 'package.json'), 'utf8')).homepage, undefined, 'dry run keeps package.json');
+    const r1 = act(cand, { env: fx.env });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.changed, true);
+    assert.equal(r1.detail, 'set package.json metadata: homepage, repository, bugs');
+    const pkg = JSON.parse(readFileSync(path.join(fx.dir, 'package.json'), 'utf8'));
+    assert.equal(pkg.homepage, SITE_URL);
+    assert.deepEqual(pkg.repository, { type: 'git', url: REPO_GIT });
+    assert.deepEqual(pkg.bugs, { url: BUGS_URL });
+    const keys = Object.keys(pkg);
+    assert.equal(keys.indexOf('homepage'), keys.indexOf('engines') + 1, 'homepage sits after engines');
+    assert.equal(keys.indexOf('repository'), keys.indexOf('homepage') + 1);
+    assert.equal(keys.indexOf('bugs'), keys.indexOf('repository') + 1);
+    assert.ok(keys.indexOf('bugs') < keys.indexOf('scripts'), 'metadata sits before scripts');
+    assert.equal(act(cand, { env: fx.env }).changed, false);
+    assert.equal(act(cand, { env: fx.env }).detail, 'package.json metadata is already complete');
+    const after = observe({ env: fx.env });
+    assert.equal(after.checks.find((x) => x.name === 'package_meta').ok, true);
+    assert.equal(after.checks.find((x) => x.name === 'package_meta').detail, 'package.json has homepage, repository and bugs links');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: fix_package_meta fixes wrong values and reports honest failures', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      const p = path.join(dir, 'package.json');
+      const pkg = JSON.parse(readFileSync(p, 'utf8'));
+      pkg.homepage = 'https://example.com/';
+      pkg.repository = { type: 'hg', url: 'https://example.com/repo' };
+      pkg.bugs = 'https://example.com/issues';
+      writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+    },
+  });
+  try {
+    const p = path.join(fx.dir, 'package.json');
+    let obs = observe({ env: fx.env });
+    let c = obs.checks.find((x) => x.name === 'package_meta');
+    assert.equal(c.ok, false);
+    assert.equal(c.detail, 'package.json homepage is https://example.com/ but https://fc-wraith.ezurinho.workers.dev/ is expected; package.json repository.url is https://example.com/repo but git+https://github.com/ezurinho/fc-wraith.git is expected; package.json bugs.url is https://example.com/issues but https://github.com/ezurinho/fc-wraith/issues is expected');
+    const cand = decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_package_meta');
+    const r1 = act(cand, { env: fx.env });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.changed, true);
+    assert.equal(r1.detail, 'set package.json metadata: homepage, repository, bugs');
+    const pkg = JSON.parse(readFileSync(p, 'utf8'));
+    assert.equal(pkg.homepage, SITE_URL);
+    assert.deepEqual(pkg.repository, { type: 'git', url: REPO_GIT });
+    assert.deepEqual(pkg.bugs, { url: BUGS_URL });
+
+    pkg.repository = { type: 'hg', url: REPO_GIT };
+    writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+    obs = observe({ env: fx.env });
+    c = obs.checks.find((x) => x.name === 'package_meta');
+    assert.equal(c.ok, false);
+    assert.equal(c.detail, 'package.json repository.type is hg but git is expected');
+    const r2 = act(decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_package_meta'), { env: fx.env });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.changed, true);
+    assert.equal(r2.detail, 'set package.json metadata: repository');
+    assert.deepEqual(JSON.parse(readFileSync(p, 'utf8')).repository, { type: 'git', url: REPO_GIT });
+
+    writeFileSync(p, '{ not json');
+    obs = observe({ env: fx.env });
+    c = obs.checks.find((x) => x.name === 'package_meta');
+    assert.equal(c.ok, false);
+    assert.equal(c.detail, 'package.json is not valid JSON');
+    const r3 = act(decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_package_meta'), { env: fx.env });
+    assert.equal(r3.ok, false);
+    assert.equal(r3.changed, false);
+    assert.equal(r3.detail, 'package.json is not valid JSON');
+
+    rmSync(p);
+    obs = observe({ env: fx.env });
+    c = obs.checks.find((x) => x.name === 'package_meta');
+    assert.equal(c.ok, false);
+    assert.equal(c.detail, 'package.json is missing');
+    const r4 = act(decide(obs, loadMemory(fx.env)).find((x) => x.kind === 'fix_package_meta'), { env: fx.env });
+    assert.equal(r4.ok, false);
+    assert.equal(r4.changed, false);
+    assert.equal(r4.detail, 'package.json is missing');
+  } finally {
+    fx.cleanup();
+  }
+});
+
+test('agent: a failure streak lowers the score until the action is blocked', () => {
+  assert.equal(STREAK_PENALTY, 0.1);
+  const obs = { checks: [check('dist_build', false, 'stale'), ...allPassingChecks().filter((c) => c.name !== 'dist_build')] };
+  const cand = { kind: 'build_dist', context: 'dist_build', score: 0.6 };
+  const raw = (c) => c.base * (0.25 + 0.75 * c.learned_rate);
+  let m = applyLearning(emptyMemory(), cand, { ok: false, detail: 'f1' }, '2026-12-29T20:00:00Z');
+  const one = decide(obs, m, { now: '2026-12-29T20:00:00Z' }).find((c) => c.kind === 'build_dist');
+  assert.equal(one.streak, 1);
+  assert.equal(one.score, Number((raw(one) * (1 - STREAK_PENALTY)).toFixed(4)));
+  const two = applyLearning(m, cand, { ok: false, detail: 'f2' }, '2026-12-29T20:01:00Z');
+  const second = decide(obs, two, { now: '2026-12-29T20:01:00Z' }).find((c) => c.kind === 'build_dist');
+  assert.equal(second.streak, 2);
+  assert.equal(second.score, Number((raw(second) * (1 - 2 * STREAK_PENALTY)).toFixed(4)));
+  assert.equal(second.blocked, true);
+  const three = applyLearning(two, cand, { ok: false, detail: 'f3' }, '2026-12-30T03:00:00Z');
+  const third = decide(obs, three, { now: '2026-12-30T03:00:00Z' }).find((c) => c.kind === 'build_dist');
+  assert.equal(third.streak, 3);
+  assert.equal(third.score, Number((raw(third) * (1 - 3 * STREAK_PENALTY)).toFixed(4)));
+  const four = applyLearning(three, cand, { ok: false, detail: 'f4' }, '2026-12-30T04:00:00Z');
+  const fourth = decide(obs, four, { now: '2026-12-30T04:00:00Z' }).find((c) => c.kind === 'build_dist');
+  assert.equal(fourth.streak, 4);
+  assert.equal(fourth.score, Number((raw(fourth) * (1 - 3 * STREAK_PENALTY)).toFixed(4)), 'the penalty stops at three failures');
+  const win = applyLearning(four, cand, { ok: true, detail: 'ok' }, '2026-12-30T05:00:00Z');
+  const clean = decide(obs, win, { now: '2026-12-30T05:00:00Z' }).find((c) => c.kind === 'build_dist');
+  assert.equal(clean.streak, 0);
+  assert.equal(clean.score, Number(raw(clean).toFixed(4)), 'a success clears the penalty');
+});
+
+test('agent: real run cycle adds package metadata and records the win', () => {
+  const fx = makeFixture({
+    mutate(dir) {
+      const p = path.join(dir, 'package.json');
+      const pkg = JSON.parse(readFileSync(p, 'utf8'));
+      delete pkg.homepage;
+      delete pkg.repository;
+      delete pkg.bugs;
+      writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
+    },
+  });
+  try {
+    const report = run_cycle({ env: fx.env, now: '2026-12-31T06:30:00Z' });
+    assert.equal(report.observation.checks.find((c) => c.name === 'package_meta').ok, false);
+    assert.equal(report.observation.check_summary.failed, 1);
+    assert.equal(report.chosen.kind, 'fix_package_meta');
+    assert.equal(report.result.ok, true);
+    assert.equal(report.result.changed, true);
+    assert.equal(report.result.detail, 'set package.json metadata: homepage, repository, bugs');
+    assert.equal(report.report_line, 'agent: add package metadata · hit rate 100% (1/1) · 0 blocked');
+    const saved = JSON.parse(readFileSync(path.join(fx.dir, MEMORY_PATH), 'utf8'));
+    assert.equal(saved.stats.fix_package_meta.wins, 1);
+    assert.equal(saved.history[saved.history.length - 1].kind, 'fix_package_meta');
+    const pkg = JSON.parse(readFileSync(path.join(fx.dir, 'package.json'), 'utf8'));
+    assert.equal(pkg.homepage, SITE_URL);
+    assert.deepEqual(pkg.repository, { type: 'git', url: REPO_GIT });
+    assert.deepEqual(pkg.bugs, { url: BUGS_URL });
+    const second = run_cycle({ env: fx.env, now: '2026-12-31T06:31:00Z' });
     assert.equal(second.chosen, null);
     assert.equal(second.observation.check_summary.failed, 0);
     assert.equal(second.report_line, 'agent: nothing to do · hit rate 100% (1/1) · 0 blocked');

@@ -255,6 +255,15 @@ The repo agent checks the social preview tags in `index.html`, guards editor and
 - Learning: new `effectiveTries(tries, last, now)` fades the tries used in the `ucb` optimism bonus with the same 7 day half-life as the recency rate, so an action that has not been tried in a while gets its optimism back. The plain score still fades as before.
 - Real run: the agent rebuilt `dist/` for v1.21.0, added `.vscode/`, `.idea/` and `Thumbs.db` to `.gitignore`, added `og:url` and `og:image` to `index.html` and rebuilt `dist/` again.
 
+## Stage 25 (v1.22) — The repo agent, round ten
+
+The repo agent checks the package metadata, lowers the score of actions on a failure streak, and the Worker adds small security headers to every response.
+
+- New check `package_meta`: `package.json` must have `homepage`, `repository` (`type: "git"` and the GitHub URL) and `bugs.url`. New safe action `fix_package_meta` adds the fields after `engines`, fixes wrong values and reports an honest failure when `package.json` is missing or not valid JSON.
+- Learning: `decide` lowers the score by `STREAK_PENALTY = 0.1` per consecutive failure up to three failures, so a shaky action falls behind clean ones before it is blocked. A success clears the streak and the penalty.
+- Worker: every response gets `x-content-type-options: nosniff`, `referrer-policy: strict-origin-when-cross-origin` and `permissions-policy: camera=(), microphone=(), geolocation=()`. Existing headers are kept and WebSocket upgrades pass through.
+- Real run: the agent rebuilt `dist/` for v1.22.0 and added `homepage`, `repository` and `bugs` to `package.json`.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

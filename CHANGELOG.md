@@ -2,6 +2,19 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.22.0
+
+### Added
+
+- **Package metadata check and action.** New check `package_meta`: `package.json` must have `homepage` set to `https://fc-wraith.ezurinho.workers.dev/`, `repository` with `type: "git"` and `url: "git+https://github.com/ezurinho/fc-wraith.git"`, and `bugs.url` set to `https://github.com/ezurinho/fc-wraith/issues`. New safe action `fix_package_meta` adds the fields after `engines` in `package.json`, fixes wrong values and reports an honest failure when `package.json` is missing or not valid JSON. On this repo it added all three fields.
+- **Streak penalty in scoring.** `decide` now lowers the score by `STREAK_PENALTY = 0.1` per consecutive failure up to three failures (30%), so a shaky action falls behind clean alternatives before it is blocked. A success clears the streak and the penalty. New `STREAK_PENALTY` export.
+- **Worker security headers.** Every Worker response now carries `x-content-type-options: nosniff`, `referrer-policy: strict-origin-when-cross-origin` and `permissions-policy: camera=(), microphone=(), geolocation=()`. Existing headers are kept and WebSocket upgrades pass through untouched. Exports `SECURITY_HEADERS` and `withSecurityHeaders` from `worker/index.js`.
+
+### Tests
+
+- 114 game unit tests and 78 repo agent tests pass (`npm test` runs both, 192 in total).
+- New tests cover the package metadata check and action, wrong values and honest failures, the streak penalty and its reset, Worker security headers for health, assets and API routes, and a real cycle that adds the package metadata.
+
 ## 1.21.0
 
 ### Added

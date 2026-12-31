@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 27,
+  "cycles": 29,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 14,
+      "wins": 15,
       "losses": 0,
-      "tries": 14,
-      "last": "2026-12-31T05:08:19.287Z"
+      "tries": 15,
+      "last": "2026-12-31T05:55:25.093Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -73,14 +73,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T05:08:15.184Z"
+    },
+    "fix_package_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T05:55:31.832Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 11,
+      "wins": 12,
       "losses": 0,
-      "tries": 11,
-      "last": "2026-12-31T05:08:19.287Z"
+      "tries": 12,
+      "last": "2026-12-31T05:55:25.093Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -141,19 +147,25 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T05:08:15.184Z"
+    },
+    "fix_package_meta|package_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T05:55:31.832Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9938,
+      "ewma": 0.9949,
       "streak": 0,
-      "last": "2026-12-31T05:08:19.287Z",
+      "last": "2026-12-31T05:55:25.093Z",
       "lastOk": true
     },
     "build_dist|dist_build": {
-      "ewma": 0.9913,
+      "ewma": 0.9933,
       "streak": 0,
-      "last": "2026-12-31T05:08:19.287Z",
+      "last": "2026-12-31T05:55:25.093Z",
       "lastOk": true
     },
     "sync_version": {
@@ -260,6 +272,18 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-31T05:08:15.184Z",
+      "lastOk": true
+    },
+    "fix_package_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T05:55:31.832Z",
+      "lastOk": true
+    },
+    "fix_package_meta|package_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T05:55:31.832Z",
       "lastOk": true
     }
   },
@@ -497,15 +521,33 @@
       "ok": true,
       "detail": "built v1.21.0 -> dist/ (11158 KB)",
       "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:55:25.093Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9431,
+      "ok": true,
+      "detail": "built v1.22.0 -> dist/ (11159 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:55:31.832Z",
+      "kind": "fix_package_meta",
+      "context": "package_meta",
+      "score": 0.475,
+      "ok": true,
+      "detail": "set package.json metadata: homepage, repository, bugs",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-31T05:08:19.287Z",
-    "version": "1.21.0",
-    "passed": 23,
+    "ts": "2026-12-31T05:55:31.832Z",
+    "version": "1.22.0",
+    "passed": 24,
     "failed": 1,
     "failing": [
-      "dist_build"
+      "package_meta"
     ]
   }
 }
