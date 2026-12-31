@@ -12,6 +12,7 @@ export const STREAK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENCY_ALPHA = 0.35;
 export const RECENCY_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_PRIOR = 2;
+export const EXPLORE_C = 0.25;
 export const MIT_LICENSE = `MIT License
 
 Copyright (c) 2026 ezurinho
@@ -38,6 +39,21 @@ export const TEST_COMMAND = 'node --test tests/unit.test.mjs';
 export const TEST_FILES = ['tests/unit.test.mjs'];
 export const GITIGNORE_RULES = ['node_modules/', 'dist/', '.wrangler/', '*.log', 'shots/live/', '.dev.vars', '.env', '.agent/memory.archive-*.json', '.agent/tests-cache.json'];
 export const DIST_REQUIRED = ['index.html', 'app.js', 'styles.css', 'version.json', 'evolution.html', 'fonts/fonts.css', 'SHA256SUMS'];
+export const EDITORCONFIG_PATH = '.editorconfig';
+export const EDITORCONFIG_RULES = ['root = true', 'charset = utf-8', 'end_of_line = lf', 'indent_style = space', 'indent_size = 2', 'insert_final_newline = true'];
+export const EDITORCONFIG = `root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
+`;
 
 export const KINDS = {
   repair_memory: { title: 'repair agent memory', base: 0.98 },
@@ -55,6 +71,7 @@ export const KINDS = {
   fix_menu_line: { title: 'fix menu agent line', base: 0.79 },
   fix_readme_agent: { title: 'update README Repo agent section', base: 0.78 },
   fix_readme_layout: { title: 'update README project layout', base: 0.76 },
+  add_editorconfig: { title: 'add .editorconfig', base: 0.77 },
   fix_gitignore: { title: 'fix .gitignore rules', base: 0.75 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
@@ -81,6 +98,7 @@ export const CHECK_NAMES = [
   'english_docs',
   'license',
   'gitignore',
+  'editorconfig',
 ];
 
 const AGENT_MARKERS = [
@@ -107,10 +125,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, \`.gitignore\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix \`.gitignore\`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus an optimism bonus \`EXPLORE_C * base / sqrt(tries + 1)\` that shrinks as the action gets tried.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix \`.gitignore\`, add \`.editorconfig\`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -128,7 +146,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: fix .gitignore rules · hit rate 100% (16/16) · 0 blocked
+agent: add .editorconfig · hit rate 100% (18/18) · 0 blocked
 \`\`\`
 `;
 
@@ -797,6 +815,19 @@ function gitignoreMissing(env) {
   return GITIGNORE_RULES.filter((r) => !lines.has(r));
 }
 
+function editorconfigState(env) {
+  const text = readText(env, EDITORCONFIG_PATH);
+  if (text === null) return { ok: false, present: false, missing: EDITORCONFIG_RULES.slice() };
+  const set = new Set(
+    text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#') && !l.startsWith(';'))
+  );
+  const missing = EDITORCONFIG_RULES.filter((r) => !set.has(r));
+  return { ok: missing.length === 0, present: true, missing };
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -1006,6 +1037,18 @@ export function observe(options = {}) {
         : `.gitignore is missing rules: ${giMissing.slice(0, 3).join(', ')}`,
   });
 
+  // editorconfig: shared editor rules for every contributor and editor
+  const ecState = editorconfigState(env);
+  checks.push({
+    name: 'editorconfig',
+    ok: ecState.ok,
+    detail: ecState.ok
+      ? `.editorconfig has all ${EDITORCONFIG_RULES.length} editor rules`
+      : ecState.present
+        ? `.editorconfig is missing rules: ${ecState.missing.join(', ')}`
+        : '.editorconfig is missing',
+  });
+
   // unit tests
   const tr = runUnitTests(env, { useCache: true, allowCacheWrite: options.allowCacheWrite !== false, now: timestamp });
   const tests = {
@@ -1117,8 +1160,8 @@ export function observe(options = {}) {
     workflows: workflows.map((f) => f.split('/').pop()),
     detail: workflows.length ? 'workflow files present' : 'no workflow files',
   };
-  if (workflows.length && env.run && env.ghPath) {
-    const res = env.run(env.ghPath, ['run', 'list', '--limit', '1', '--json', 'status,conclusion,name'], { timeout: 8000 });
+  if (workflows.length && env.run && env.ghPath && exists(env, '.git')) {
+    const res = env.run(env.ghPath, ['run', 'list', '--limit', '1', '--json', 'status,conclusion,name'], { timeout: 3000 });
     if (res && res.status === 0) {
       try {
         const runs = JSON.parse(res.stdout);
@@ -1244,6 +1287,8 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     const base = meta.base;
     const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
     const ctx = contextStats(mem, kind, context);
+    const tries = ctx ? Number(ctx.tries) || 0 : 0;
+    const ucb = Number((score + (EXPLORE_C * base) / Math.sqrt(tries + 1)).toFixed(4));
     const b = blockedEntry(mem, kind, context);
     const blocked = isBlocked(mem, kind, context, now);
     let cooldown = 0;
@@ -1260,11 +1305,12 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
       reason,
       base,
       score,
+      ucb,
       expected: expected || `check ${context} passes`,
       learned_rate: r,
       recent_rate: Number(recentRate(kind, mem, context, now).toFixed(4)),
       confidence: confidence(kind, mem, now).level,
-      tries: ctx ? Number(ctx.tries) || 0 : 0,
+      tries,
       streak: failureStreak(kind, mem, context, now),
       blocked,
       retry: !blocked && !!b,
@@ -1291,6 +1337,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('english_docs')) add('fix_english_docs', 'english_docs', map.get('english_docs').detail, 'docs are clean English');
   if (failed('license')) add('add_license', 'license', map.get('license').detail, 'README and LICENSE file both match MIT');
   if (failed('gitignore')) add('fix_gitignore', 'gitignore', map.get('gitignore').detail, '.gitignore has all ignore rules');
+  if (failed('editorconfig')) add('add_editorconfig', 'editorconfig', map.get('editorconfig').detail, '.editorconfig has all editor rules');
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -1916,6 +1963,16 @@ function actFixGitignore(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} .gitignore rules: ${missing.join(', ')}` };
 }
 
+function actAddEditorconfig(env, dryRun) {
+  const state = editorconfigState(env);
+  if (state.ok) return { ok: true, changed: false, detail: `.editorconfig already has all ${EDITORCONFIG_RULES.length} editor rules` };
+  if (state.present) {
+    return { ok: false, changed: false, detail: `.editorconfig exists but is missing rules: ${state.missing.join(', ')}` };
+  }
+  if (!dryRun) env.write(EDITORCONFIG_PATH, EDITORCONFIG);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} ${EDITORCONFIG_PATH} (root, utf-8, lf, 2 spaces)` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -1958,6 +2015,8 @@ export function act(candidate, options = {}) {
       return actAddLicense(env, dryRun);
     case 'fix_gitignore':
       return actFixGitignore(env, dryRun);
+    case 'add_editorconfig':
+      return actAddEditorconfig(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:
@@ -1978,6 +2037,14 @@ export function learn(candidate, result, options = {}) {
 
 // ---------- cycle and status ----------
 
+function bestUcb(cands) {
+  return (
+    cands
+      .slice()
+      .sort((a, b) => b.ucb - a.ucb || b.score - a.score || a.tries - b.tries || (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0))[0] || null
+  );
+}
+
 export function run_cycle(options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -1994,10 +2061,10 @@ export function run_cycle(options = {}) {
     const top = available[0];
     chosen = top;
     if (blocked.length) {
-      chosen = clean[0] || top;
+      chosen = bestUcb(clean) || top;
       explored = true;
     } else if (top.streak > 0) {
-      const alt = clean.find((c) => c.kind !== top.kind && c.tries === 0) || clean.find((c) => c.kind !== top.kind);
+      const alt = bestUcb(clean.filter((c) => c.kind !== top.kind));
       if (alt) {
         chosen = alt;
         explored = true;

@@ -221,6 +221,14 @@ The repo agent guards the ignore rules, checks the built assets and learns with 
 - New check `dist_assets`: `dist/` must have all required files, and `build_dist` rebuilds when one is missing.
 - Learning: the recency rate decays over the quiet time between outcomes before each new outcome lands, and failures older than 7 days no longer stack into a failure streak or a block.
 
+## Stage 21 (v1.18) — The repo agent, round six
+
+The repo agent checks the editor config, adds one when it is missing and explores with an optimism bonus.
+
+- New check `editorconfig`: `.editorconfig` must keep shared editor rules (`root = true`, `charset = utf-8`, `end_of_line = lf`, `indent_style = space`, `indent_size = 2`, `insert_final_newline = true`). New safe action `add_editorconfig` writes `.editorconfig` when it is missing and reports an honest failure when the file exists but is incomplete.
+- UCB exploration: every candidate in `decide` carries a `ucb` score with an optimism bonus that shrinks as the action gets tried, and `run_cycle` picks the clean alternative with the highest `ucb` when the top action is blocked or shaky.
+- Real run: the agent rebuilt `dist/` for v1.18.0 and added `.editorconfig`.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

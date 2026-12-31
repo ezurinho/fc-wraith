@@ -123,7 +123,7 @@ if (cmd === 'run') {
   else if (!cands.length) console.log('no candidates');
   else for (const c of cands) {
     const flags = `${c.blocked ? ' [blocked]' : ''}${c.retry ? ' [retry]' : ''}${c.explored ? ' [explored]' : ''}`;
-    console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${flags} confidence ${c.confidence} - ${c.reason}`);
+    console.log(`${c.score.toFixed(3)}  ${c.kind} [${c.context}]${flags} confidence ${c.confidence} ucb ${c.ucb} - ${c.reason}`);
   }
 } else if (cmd === 'reset-memory') {
   const raw = env.read(MEMORY_PATH);

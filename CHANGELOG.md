@@ -2,6 +2,18 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.18.0
+
+### Added
+
+- **Editorconfig check and action.** New check `editorconfig`: `.editorconfig` must keep shared editor rules (`root = true`, `charset = utf-8`, `end_of_line = lf`, `indent_style = space`, `indent_size = 2`, `insert_final_newline = true`). New safe action `add_editorconfig` writes `.editorconfig` when it is missing and reports an honest failure when the file exists but is incomplete. On this repo it added the first `.editorconfig`.
+- **UCB exploration.** New exported `EXPLORE_C` and a `ucb` field on every candidate in `decide`: the action score plus an optimism bonus (`EXPLORE_C * base / sqrt(tries + 1)`) that shrinks as the action gets tried. When the top action is blocked or shaky, `run_cycle` picks the clean alternative with the highest `ucb`, so an untried action can win over a tried one with a slightly higher plain score.
+
+### Tests
+
+- 111 game unit tests and 59 repo agent tests pass (`npm test` runs both, 170 in total).
+- New agent tests cover the editorconfig check and action, the honest failure for an incomplete file, `ucb` scores, UCB exploration selection and a real cycle that adds a missing `.editorconfig`.
+
 ## 1.17.0
 
 ### Added

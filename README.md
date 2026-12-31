@@ -4,11 +4,18 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 20): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 21): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.17.0
+## What is new in v1.18.0
+
+- **Editorconfig check.** The repo agent now checks that `.editorconfig` keeps shared editor rules: `root = true`, `charset = utf-8`, `end_of_line = lf`, `indent_style = space`, `indent_size = 2` and `insert_final_newline = true`. New safe action `add_editorconfig` writes `.editorconfig` when it is missing and reports an honest failure when the file exists but is incomplete. On this repo it added the first `.editorconfig`.
+- **UCB exploration.** Every candidate in `decide` now carries a `ucb` score: the action score plus an optimism bonus (`EXPLORE_C * base / sqrt(tries + 1)`) that shrinks as the action gets tried. When the top action is blocked or shaky, `run_cycle` explores the clean alternative with the highest `ucb` score, so an untried action can win over a tried one with a slightly higher plain score.
+- **Sharper real run.** On this repo the agent rebuilt `dist/` for v1.18.0 and added `.editorconfig`. The menu line is `agent: add .editorconfig · hit rate 100% (18/18) · 0 blocked`.
+- **Tests.** New agent tests cover the editorconfig check and action, the honest failure for an incomplete file, `ucb` scores and UCB exploration picks. See [Repo agent](#repo-agent).
+
+## What was new in v1.17.0
 
 - **Gitignore check.** The repo agent now checks `.gitignore` keeps build output, logs, `node_modules`, `.wrangler`, local secrets and the agent cache out of git. New safe action `fix_gitignore` adds any missing rule. On this repo it added `.dev.vars` and `.env` so local Cloudflare secrets stay out of git.
 - **Dist assets check.** The repo agent now checks `dist/` has all required files (app, styles, fonts, evolution page, version and checksums), not only a fresh fingerprint. `build_dist` rebuilds when a required dist file is missing.
@@ -313,10 +320,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, `.gitignore`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix `.gitignore`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the next best clean action. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus an optimism bonus `EXPLORE_C * base / sqrt(tries + 1)` that shrinks as the action gets tried.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix `.gitignore`, add `.editorconfig`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest `ucb` score. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -334,7 +341,7 @@ Add `--json` to `run`, `status`, `observe` or `decide` for machine output.
 The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: fix .gitignore rules · hit rate 100% (16/16) · 0 blocked
+agent: add .editorconfig · hit rate 100% (18/18) · 0 blocked
 ```
 
 ## Project layout
@@ -375,9 +382,10 @@ worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
 tools/agent-cli.mjs  repo agent command line (run, status, reset-memory)
 tools/agent-env.mjs  repo agent file and command helpers
 .agent/memory.json  repo agent memory (scores and history)
+.editorconfig       shared editor rules: utf-8, lf and 2 spaces
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.17)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.18)
 ```
 
 ## License
