@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 29,
+  "cycles": 32,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 15,
+      "wins": 17,
       "losses": 0,
-      "tries": 15,
-      "last": "2026-12-31T05:55:25.093Z"
+      "tries": 17,
+      "last": "2026-12-31T20:15:59.355Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -79,14 +79,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T05:55:31.832Z"
+    },
+    "fix_evolution_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T20:15:42.858Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 12,
+      "wins": 14,
       "losses": 0,
-      "tries": 12,
-      "last": "2026-12-31T05:55:25.093Z"
+      "tries": 14,
+      "last": "2026-12-31T20:15:59.355Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -153,19 +159,25 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T05:55:31.832Z"
+    },
+    "fix_evolution_meta|evolution_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T20:15:42.858Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9949,
+      "ewma": 0.9858,
       "streak": 0,
-      "last": "2026-12-31T05:55:25.093Z",
+      "last": "2026-12-31T20:15:59.355Z",
       "lastOk": true
     },
     "build_dist|dist_build": {
-      "ewma": 0.9933,
+      "ewma": 0.9852,
       "streak": 0,
-      "last": "2026-12-31T05:55:25.093Z",
+      "last": "2026-12-31T20:15:59.355Z",
       "lastOk": true
     },
     "sync_version": {
@@ -284,6 +296,18 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-31T05:55:31.832Z",
+      "lastOk": true
+    },
+    "fix_evolution_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T20:15:42.858Z",
+      "lastOk": true
+    },
+    "fix_evolution_meta|evolution_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T20:15:42.858Z",
       "lastOk": true
     }
   },
@@ -539,15 +563,42 @@
       "ok": true,
       "detail": "set package.json metadata: homepage, repository, bugs",
       "changed": true
+    },
+    {
+      "ts": "2026-12-31T20:15:02.521Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9413,
+      "ok": true,
+      "detail": "built v1.23.0 -> dist/ (11162 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T20:15:42.858Z",
+      "kind": "fix_evolution_meta",
+      "context": "evolution_meta",
+      "score": 0.4688,
+      "ok": true,
+      "detail": "added social meta tags to public/evolution.html: og:title, og:description, og:url, og:image, twitter:card",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T20:15:59.355Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9432,
+      "ok": true,
+      "detail": "built v1.23.0 -> dist/ (11163 KB)",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-31T05:55:31.832Z",
-    "version": "1.22.0",
-    "passed": 24,
+    "ts": "2026-12-31T20:15:59.355Z",
+    "version": "1.23.0",
+    "passed": 25,
     "failed": 1,
     "failing": [
-      "package_meta"
+      "dist_build"
     ]
   }
 }

@@ -264,6 +264,15 @@ The repo agent checks the package metadata, lowers the score of actions on a fai
 - Worker: every response gets `x-content-type-options: nosniff`, `referrer-policy: strict-origin-when-cross-origin` and `permissions-policy: camera=(), microphone=(), geolocation=()`. Existing headers are kept and WebSocket upgrades pass through.
 - Real run: the agent rebuilt `dist/` for v1.22.0 and added `homepage`, `repository` and `bugs` to `package.json`.
 
+## Stage 26 (v1.23) — The repo agent, round eleven
+
+The repo agent checks the evolution page social tags and the Worker version, shows recent form, and makes confidence honest for shaky actions.
+
+- New check `evolution_meta`: `public/evolution.html` must have `og:title`, `og:description`, `og:url` for the evolution page, `og:image` and `twitter:card`. New safe action `fix_evolution_meta` adds missing tags after the page description, fixes wrong values and reports an honest failure when the page is missing or has no `</head>`.
+- Version sync: `version_sync` and `sync_version` now cover `wrangler.toml` (`APP_VERSION`), and the Worker `/api/health` returns that version from `env.APP_VERSION`.
+- Status and learning: new `recentForm` shows the last 10 outcomes in `status`, and `confidence` drops with a failure streak by the same `STREAK_PENALTY` as the score, up to 30%.
+- Real run: the agent rebuilt `dist/` for v1.23.0, added the five social meta tags to `public/evolution.html` and rebuilt `dist/` again.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

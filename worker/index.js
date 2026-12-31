@@ -272,7 +272,7 @@ async function handle(req, env) {
     const stub = env.ROOMS.get(id);
     return stub.fetch(req);
   }
-  if (url.pathname === '/api/health') return json({ ok: true, app: 'fc-wraith' });
+  if (url.pathname === '/api/health') return json({ ok: true, app: 'fc-wraith', version: env.APP_VERSION || 'unknown' });
   return env.ASSETS.fetch(req);
 }
 

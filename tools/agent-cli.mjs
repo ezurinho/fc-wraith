@@ -35,6 +35,9 @@ function printStatus(s) {
   }
   console.log(lineFromSummary(s));
   console.log(`wins: ${s.wins}  losses: ${s.losses}  tries: ${s.tries}  cycles: ${s.cycles || 0}`);
+  const form = s.recent_form;
+  if (form && form.tries) console.log(`recent form: ${form.percent}% (${form.wins}/${form.tries} last ${form.tries})`);
+  else console.log('recent form: none yet');
   const kinds = Object.keys(s.per_kind || {});
   if (!kinds.length) console.log('per kind: none yet');
   else {

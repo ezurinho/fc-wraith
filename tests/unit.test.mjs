@@ -1259,8 +1259,8 @@ test('career: volley goals from the goal log', () => {
 });
 
 // ---------- 1.6.0: ultimate team, career mode, replays, spin move ----------
-test('config: game name and version 1.22.0', () => {
-  assert.equal(VERSION, '1.22.0');
+test('config: game name and version 1.23.0', () => {
+  assert.equal(VERSION, '1.23.0');
   assert.equal(GAME_NAME, 'WRAITH FC');
 });
 
@@ -2461,6 +2461,7 @@ test('worker: responses carry security headers and health stays ok', async () =>
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
   });
   const env = {
+    APP_VERSION: '1.23.0',
     ASSETS: {
       async fetch(req) {
         return new Response('<html>ok</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60' } });
@@ -2469,9 +2470,11 @@ test('worker: responses carry security headers and health stays ok', async () =>
   };
   const health = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/health'), env);
   assert.equal(health.status, 200);
-  assert.deepEqual(await health.json(), { ok: true, app: 'fc-wraith' });
+  assert.deepEqual(await health.json(), { ok: true, app: 'fc-wraith', version: '1.23.0' });
   assert.equal(health.headers.get('content-type'), 'application/json');
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) assert.equal(health.headers.get(k), v, `health has ${k}`);
+  const bare = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/api/health'), { ASSETS: env.ASSETS });
+  assert.deepEqual(await bare.json(), { ok: true, app: 'fc-wraith', version: 'unknown' }, 'missing APP_VERSION reports unknown');
   const asset = await worker.fetch(new Request('https://fc-wraith.ezurinho.workers.dev/'), env);
   assert.equal(asset.status, 200);
   assert.equal(await asset.text(), '<html>ok</html>');

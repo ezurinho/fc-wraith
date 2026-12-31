@@ -4,11 +4,19 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 25): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 26): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.22.0
+## What is new in v1.23.0
+
+- **Evolution page meta tags.** The repo agent now checks that `public/evolution.html` has social preview tags: `og:title`, `og:description`, `og:url` for the evolution page, `og:image` and `twitter:card` set to `summary_large_image`. New safe action `fix_evolution_meta` adds missing tags after the page description, fixes wrong values and reports an honest failure when the page is missing or has no `</head>`. On this repo it added all five tags to `public/evolution.html`.
+- **Health version and wrangler sync.** The Worker health check now returns the deployed version from `wrangler.toml` (`APP_VERSION`), and the repo agent's version check now covers `wrangler.toml` too, so `sync_version` keeps the Worker variable in sync with the other spots.
+- **Recent form and honest confidence.** `status` now shows recent form over the last 10 outcomes (`recentForm`), and confidence drops by 10% per failure streak up to 30% so shaky kinds look low in status before they are blocked.
+- **Sharper real run.** On this repo the agent rebuilt `dist/` for v1.23.0, added the five social meta tags to `public/evolution.html`, then rebuilt `dist/` again. The menu line is `agent: build dist · hit rate 100% (32/32) · 0 blocked`.
+- **Tests.** New tests cover the evolution page meta check and action, the `wrangler.toml` version spot, recent form and the confidence streak penalty, the Worker health version and a real cycle that adds the evolution page meta tags. See [Repo agent](#repo-agent).
+
+## What was new in v1.22.0
 
 - **Package metadata.** The repo agent now checks that `package.json` has `homepage` set to `https://fc-wraith.ezurinho.workers.dev/`, `repository` with `type: "git"` and the GitHub URL, and `bugs.url` set to the GitHub issues URL. New safe action `fix_package_meta` adds the fields after `engines`, fixes wrong values and reports an honest failure when `package.json` is missing or not valid JSON. On this repo it added `homepage`, `repository` and `bugs` to `package.json`.
 - **Streak penalty.** `decide` now lowers the score by `STREAK_PENALTY = 0.1` per consecutive failure up to three failures (30%), so a shaky action falls behind clean alternatives before it is blocked. A success clears the streak and the penalty.
@@ -332,7 +340,7 @@ The game and the rooms worker deploy together as one Cloudflare Worker with stat
 CLOUDFLARE_API_TOKEN=... npm run deploy
 ```
 
-This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms, `/ws/quick` for quick match, and `/api/leaderboard` for the online ranking. It also answers `/api/health` for health checks. Every response also gets small security headers: `nosniff`, a referrer policy and a permissions policy. The worker has three Durable Objects: Room (one per room), Lobby (quick match queue) and Board (online ranking).
+This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms, `/ws/quick` for quick match, and `/api/leaderboard` for the online ranking. It also answers `/api/health` for health checks and returns the deployed version from `wrangler.toml`. Every response also gets small security headers: `nosniff`, a referrer policy and a permissions policy. The worker has three Durable Objects: Room (one per room), Lobby (quick match queue) and Board (online ranking).
 
 ## How it is built
 
@@ -353,10 +361,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the package metadata, the worker routes in the README, the Node version pins, the social meta tags in `index.html`, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **OBSERVE**: read the repo signals: version spots (including `wrangler.toml`), tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the evolution page meta tags, the menu agent line, the MIT license, the package license field, the package metadata, the worker routes in the README, the Node version pins, the social meta tags in `index.html`, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
 - **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). A failure streak lowers the score by 10% per failure up to 30%, so a shaky action falls behind clean ones before it is blocked. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus a UCB1 optimism bonus `EXPLORE_C * base * sqrt(ln(total tries + 2) / (effective tries + 1))`. Effective tries fade with the same 7 day half-life, so an action that has not been tried in a while gets its optimism back.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, add package metadata, pin the Node version, add social meta tags, fix `.gitignore`, add `.editorconfig`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. A failure streak lowers the score until a success clears it. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest `ucb` score. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, add package metadata, pin the Node version, add social meta tags, add evolution page meta tags, fix `.gitignore`, add `.editorconfig`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. A failure streak lowers the score and the confidence until a success clears it. Recent form in `status` shows the last 10 outcomes. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest `ucb` score. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -374,7 +382,7 @@ Add `--json` to `run`, `status`, `observe` or `decide` for machine output.
 The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: add package metadata · hit rate 100% (29/29) · 0 blocked
+agent: build dist · hit rate 100% (32/32) · 0 blocked
 ```
 
 ## Project layout
@@ -412,6 +420,7 @@ src/
   perf.js           quality modes and the slow frame guard
   styles.css        all UI styles
 worker/index.js     Cloudflare Worker + Room, Lobby and Board Durable Objects
+wrangler.toml       Worker config: assets, Durable Objects and the app version
 tools/agent-cli.mjs  repo agent command line (run, status, reset-memory)
 tools/agent-env.mjs  repo agent file and command helpers
 .agent/memory.json  repo agent memory (scores and history)
@@ -419,7 +428,7 @@ tools/agent-env.mjs  repo agent file and command helpers
 .nvmrc              Node version for nvm (24)
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.22)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.23)
 ```
 
 ## License

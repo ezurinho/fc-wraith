@@ -2,6 +2,19 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.23.0
+
+### Added
+
+- **Evolution page meta check and action.** New check `evolution_meta`: `public/evolution.html` must have `og:title`, `og:description`, `og:url` for the evolution page, `og:image` and `twitter:card` set to `summary_large_image`. New safe action `fix_evolution_meta` adds missing tags after the page description, fixes wrong values and reports an honest failure when the page is missing or has no `</head>`. On this repo it added all five tags to `public/evolution.html`.
+- **Health version and wrangler.toml version spot.** The Worker health check now returns `version` from `env.APP_VERSION`, set in `wrangler.toml` under `[vars]`. The repo agent's `version_sync` check and `sync_version` action now cover `wrangler.toml` as well, so the Worker variable stays in sync with the other spots.
+- **Recent form and confidence streak penalty.** New `recentForm(memory, window)` counts wins in the last 10 history outcomes; `memorySummary` and `status` include `recent_form`, and the CLI prints the recent form line. `confidence` now uses the same failure streak penalty as the score (`STREAK_PENALTY`, up to 30%), so shaky kinds show lower confidence before they are blocked.
+
+### Tests
+
+- 114 game unit tests and 83 repo agent tests pass (`npm test` runs both, 197 in total).
+- New agent tests cover the evolution page meta check and action, wrong values and honest failures, the `wrangler.toml` version spot, recent form and the confidence streak penalty, and a real cycle that adds the evolution page meta tags.
+
 ## 1.22.0
 
 ### Added
