@@ -10,9 +10,13 @@ export const BLOCK_COOLDOWN_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const STREAK_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const RECENCY_ALPHA = 0.35;
+export const FLIP_ALPHA = 0.5;
 export const RECENCY_HALF_LIFE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONTEXT_PRIOR = 2;
 export const EXPLORE_C = 0.25;
+export const NODE_VERSION = '24';
+export const NODE_ENGINE = '>=24';
+export const NVMRC_PATH = '.nvmrc';
 export const MIT_LICENSE = `MIT License
 
 Copyright (c) 2026 ezurinho
@@ -76,6 +80,7 @@ export const KINDS = {
   add_editorconfig: { title: 'add .editorconfig', base: 0.77 },
   fix_gitignore: { title: 'fix .gitignore rules', base: 0.75 },
   fix_worker_docs: { title: 'update README worker routes', base: 0.74 },
+  fix_node_version: { title: 'pin Node version', base: 0.79 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
   tidy_memory: { title: 'tidy agent memory', base: 0.4 },
@@ -104,6 +109,7 @@ export const CHECK_NAMES = [
   'editorconfig',
   'package_license',
   'worker_docs',
+  'node_version',
 ];
 
 const AGENT_MARKERS = [
@@ -130,10 +136,10 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))\` that grows slowly with all outcomes and shrinks as the action gets tried.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
-- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))\` that grows slowly with all outcomes and shrinks as the action gets tried.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
 
@@ -151,7 +157,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: update README worker routes · hit rate 100% (21/21) · 0 blocked
+agent: pin Node version · hit rate 100% (23/23) · 0 blocked
 \`\`\`
 `;
 
@@ -182,11 +188,13 @@ export function normalizeMemory(raw) {
     for (const [key, t] of Object.entries(raw.trends)) {
       if (!t || typeof t !== 'object') continue;
       const ewma = Number(t.ewma);
-      mem.trends[key] = {
+      const trend = {
         ewma: Number.isFinite(ewma) ? Math.min(1, Math.max(0, ewma)) : 0.5,
         streak: Math.max(0, Number(t.streak) || 0),
         last: typeof t.last === 'string' ? t.last : '',
       };
+      if (typeof t.lastOk === 'boolean') trend.lastOk = t.lastOk;
+      mem.trends[key] = trend;
     }
   }
   if (Array.isArray(raw.blocked)) {
@@ -493,11 +501,14 @@ export function applyLearning(memory, candidate, result, now = new Date().toISOS
     if (ok) s.wins += 1;
     else s.losses += 1;
     s.last = now;
-    const nextEwma = RECENCY_ALPHA * (ok ? 1 : 0) + (1 - RECENCY_ALPHA) * oldEwma;
+    const oldLastOk = typeof oldTrend.lastOk === 'boolean' ? oldTrend.lastOk : null;
+    const alpha = oldLastOk !== null && oldLastOk !== ok ? FLIP_ALPHA : RECENCY_ALPHA;
+    const nextEwma = alpha * (ok ? 1 : 0) + (1 - alpha) * oldEwma;
     mem.trends[key] = {
       ewma: Number(Math.min(1, Math.max(0, nextEwma)).toFixed(4)),
       streak: ok ? 0 : oldStreak + 1,
       last: now,
+      lastOk: ok,
     };
   };
   bump(mem.stats, candidate.kind);
@@ -868,6 +879,32 @@ function workerDocsState(env) {
   return { ok: missingWorker.length === 0 && missingReadme.length === 0, missingWorker, missingReadme, reason: null };
 }
 
+function nodeVersionState(env) {
+  const nvm = readText(env, NVMRC_PATH);
+  const nvmOk = nvm !== null && nvm.trim() === NODE_VERSION;
+  const raw = readText(env, 'package.json');
+  let engine = null;
+  let pkgOk = false;
+  let invalid = false;
+  if (raw !== null) {
+    try {
+      const pkg = JSON.parse(raw);
+      const node = pkg && pkg.engines && typeof pkg.engines === 'object' && !Array.isArray(pkg.engines) ? pkg.engines.node : null;
+      engine = typeof node === 'string' && node.trim() ? node.trim() : null;
+      pkgOk = engine === NODE_ENGINE;
+    } catch {
+      invalid = true;
+    }
+  }
+  const problems = [];
+  if (nvm === null) problems.push(`${NVMRC_PATH} is missing`);
+  else if (!nvmOk) problems.push(`${NVMRC_PATH} is ${nvm.trim() || 'empty'} but Node ${NODE_VERSION} is expected`);
+  if (raw === null) problems.push('package.json is missing');
+  else if (invalid) problems.push('package.json is not valid JSON');
+  else if (!pkgOk) problems.push(engine ? `package.json engines.node is ${engine} but ${NODE_ENGINE} is expected` : 'package.json has no engines.node field');
+  return { ok: problems.length === 0, nvmOk, pkgOk, engine, problems };
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -1106,6 +1143,14 @@ export function observe(options = {}) {
     name: 'worker_docs',
     ok: wdState.ok,
     detail: wdState.ok ? `README lists all ${WORKER_ROUTES.length} worker routes` : wdState.reason || wdProblems.join('; '),
+  });
+
+  // node version: .nvmrc and package.json engines pin the Node version the repo expects
+  const nvState = nodeVersionState(env);
+  checks.push({
+    name: 'node_version',
+    ok: nvState.ok,
+    detail: nvState.ok ? `${NVMRC_PATH} and package.json engines pin Node ${NODE_VERSION}` : nvState.problems.join('; '),
   });
 
   // unit tests
@@ -1401,6 +1446,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('editorconfig')) add('add_editorconfig', 'editorconfig', map.get('editorconfig').detail, '.editorconfig has all editor rules');
   if (failed('package_license')) add('fix_package_license', 'package_license', map.get('package_license').detail, 'package.json license is MIT');
   if (failed('worker_docs')) add('fix_worker_docs', 'worker_docs', map.get('worker_docs').detail, 'README lists all worker routes');
+  if (failed('node_version')) add('fix_node_version', 'node_version', map.get('node_version').detail, `${NVMRC_PATH} and package.json engines pin Node ${NODE_VERSION}`);
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -2093,6 +2139,47 @@ function actFixWorkerDocs(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} worker routes to README: ${state.missingReadme.join(', ')}` };
 }
 
+function actFixNodeVersion(env, dryRun) {
+  const raw = readText(env, 'package.json');
+  if (raw === null) return { ok: false, changed: false, detail: 'package.json is missing' };
+  let pkg;
+  try {
+    pkg = JSON.parse(raw);
+  } catch {
+    return { ok: false, changed: false, detail: 'package.json is not valid JSON' };
+  }
+  const nvm = readText(env, NVMRC_PATH);
+  const nvmOk = nvm !== null && nvm.trim() === NODE_VERSION;
+  const engines = pkg && pkg.engines && typeof pkg.engines === 'object' && !Array.isArray(pkg.engines) ? pkg.engines : null;
+  const engineOk = !!engines && engines.node === NODE_ENGINE;
+  if (nvmOk && engineOk) return { ok: true, changed: false, detail: `${NVMRC_PATH} and package.json engines already pin Node ${NODE_VERSION}` };
+  const done = [];
+  if (!nvmOk) {
+    writeIfChanged(env, NVMRC_PATH, `${NODE_VERSION}\n`, dryRun, []);
+    done.push(NVMRC_PATH);
+  }
+  if (!engineOk) {
+    let next = pkg;
+    if (engines) {
+      next.engines = { ...engines, node: NODE_ENGINE };
+    } else {
+      next = {};
+      let inserted = false;
+      for (const [k, v] of Object.entries(pkg)) {
+        next[k] = v;
+        if (!inserted && (k === 'license' || (!('license' in pkg) && k === 'description'))) {
+          next.engines = { node: NODE_ENGINE };
+          inserted = true;
+        }
+      }
+      if (!inserted) next.engines = { node: NODE_ENGINE };
+    }
+    writeIfChanged(env, 'package.json', JSON.stringify(next, null, 2) + '\n', dryRun, []);
+    done.push('package.json engines.node');
+  }
+  return { ok: true, changed: true, detail: `${dryRun ? 'would pin' : 'pinned'} Node ${NODE_VERSION} in ${done.join(' and ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -2141,6 +2228,8 @@ export function act(candidate, options = {}) {
       return actFixPackageLicense(env, dryRun);
     case 'fix_worker_docs':
       return actFixWorkerDocs(env, dryRun);
+    case 'fix_node_version':
+      return actFixNodeVersion(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:

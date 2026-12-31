@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 21,
+  "cycles": 23,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 11,
+      "wins": 12,
       "losses": 0,
-      "tries": 11,
-      "last": "2026-12-31T01:56:27.482Z"
+      "tries": 12,
+      "last": "2026-12-31T03:16:07.161Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -61,14 +61,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T01:56:43.300Z"
+    },
+    "fix_node_version": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T03:16:32.436Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 8,
+      "wins": 9,
       "losses": 0,
-      "tries": 8,
-      "last": "2026-12-31T01:56:27.482Z"
+      "tries": 9,
+      "last": "2026-12-31T03:16:07.161Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -117,18 +123,26 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T01:56:43.300Z"
+    },
+    "fix_node_version|node_version": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T03:16:32.436Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9858,
+      "ewma": 0.989,
       "streak": 0,
-      "last": "2026-12-31T01:56:27.482Z"
+      "last": "2026-12-31T03:16:07.161Z",
+      "lastOk": true
     },
     "build_dist|dist_build": {
-      "ewma": 0.9766,
+      "ewma": 0.9831,
       "streak": 0,
-      "last": "2026-12-31T01:56:27.482Z"
+      "last": "2026-12-31T03:16:07.161Z",
+      "lastOk": true
     },
     "sync_version": {
       "ewma": 0.7833,
@@ -209,6 +223,18 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-31T01:56:43.300Z"
+    },
+    "fix_node_version": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T03:16:32.436Z",
+      "lastOk": true
+    },
+    "fix_node_version|node_version": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T03:16:32.436Z",
+      "lastOk": true
     }
   },
   "blocked": [],
@@ -391,15 +417,33 @@
       "ok": true,
       "detail": "added worker routes to README: /api/health",
       "changed": true
+    },
+    {
+      "ts": "2026-12-31T03:16:07.161Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9375,
+      "ok": true,
+      "detail": "built v1.20.0 -> dist/ (11155 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T03:16:32.436Z",
+      "kind": "fix_node_version",
+      "context": "node_version",
+      "score": 0.4938,
+      "ok": true,
+      "detail": "pinned Node 24 in .nvmrc and package.json engines.node",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-31T01:56:43.300Z",
-    "version": "1.19.0",
-    "passed": 21,
+    "ts": "2026-12-31T03:16:32.436Z",
+    "version": "1.20.0",
+    "passed": 22,
     "failed": 1,
     "failing": [
-      "worker_docs"
+      "node_version"
     ]
   }
 }

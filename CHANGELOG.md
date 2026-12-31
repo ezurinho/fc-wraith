@@ -2,6 +2,18 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.20.0
+
+### Added
+
+- **Node version check and action.** New check `node_version`: `.nvmrc` must pin Node `24` and `package.json` `engines.node` must be `>=24`. New safe action `fix_node_version` writes `.nvmrc`, adds `engines.node` after `license` in `package.json`, fixes wrong values and reports an honest failure when `package.json` is missing or not valid JSON. On this repo it added `.nvmrc` and `"engines": { "node": ">=24" }` to `package.json`.
+- **Flip boost for the recency rate.** `applyLearning` now uses `FLIP_ALPHA = 0.5` instead of `RECENCY_ALPHA = 0.35` when an outcome flips from the last one stored in the trend (`lastOk`), so a win after a loss or a loss after a win moves the recency rate faster. Repeated outcomes keep the normal alpha.
+
+### Tests
+
+- 111 game unit tests and 69 repo agent tests pass (`npm test` runs both, 180 in total).
+- New agent tests cover the Node version check and action, honest failures for a missing or invalid `package.json`, the flip boost and a real cycle that pins Node 24.
+
 ## 1.19.0
 
 ### Added

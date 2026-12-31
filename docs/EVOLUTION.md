@@ -238,6 +238,14 @@ The repo agent checks the package license and the README worker routes, and expl
 - Learning: the `ucb` score now uses a classic UCB1 log term (`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))`), so the optimism bonus grows slowly with all outcomes and shrinks as an action gets tried.
 - Real run: the agent rebuilt `dist/` for v1.19.0, added `"license": "MIT"` to `package.json` and added `/api/health` to the README.
 
+## Stage 23 (v1.20) — The repo agent, round eight
+
+The repo agent checks the Node version pins and moves the recency rate faster when an outcome flips.
+
+- New check `node_version`: `.nvmrc` must pin Node `24` and `package.json` `engines.node` must be `>=24`. New safe action `fix_node_version` writes `.nvmrc`, adds or fixes `engines.node` after `license` in `package.json`, and reports an honest failure when `package.json` is missing or not valid JSON.
+- Learning: the recency rate uses a flip boost (`FLIP_ALPHA = 0.5` instead of `RECENCY_ALPHA = 0.35`) when an outcome flips from the last one stored in the trend, so a win after a loss or a loss after a win moves the rate faster.
+- Real run: the agent rebuilt `dist/` for v1.20.0 and pinned Node 24 in `.nvmrc` and `package.json`.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.
