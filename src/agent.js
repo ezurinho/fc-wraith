@@ -17,6 +17,13 @@ export const EXPLORE_C = 0.25;
 export const NODE_VERSION = '24';
 export const NODE_ENGINE = '>=24';
 export const NVMRC_PATH = '.nvmrc';
+export const SITE_URL = 'https://fc-wraith.ezurinho.workers.dev/';
+export const OG_IMAGE = 'https://fc-wraith.ezurinho.workers.dev/shots/01-menu.jpg';
+export const SOCIAL_META = [
+  { attr: 'property', key: 'og:url', value: SITE_URL },
+  { attr: 'property', key: 'og:image', value: OG_IMAGE },
+  { attr: 'name', key: 'twitter:card', value: 'summary_large_image' },
+];
 export const MIT_LICENSE = `MIT License
 
 Copyright (c) 2026 ezurinho
@@ -41,7 +48,7 @@ SOFTWARE.
 `;
 export const TEST_COMMAND = 'node --test tests/unit.test.mjs';
 export const TEST_FILES = ['tests/unit.test.mjs'];
-export const GITIGNORE_RULES = ['node_modules/', 'dist/', '.wrangler/', '*.log', 'shots/live/', '.dev.vars', '.env', '.agent/memory.archive-*.json', '.agent/tests-cache.json'];
+export const GITIGNORE_RULES = ['node_modules/', 'dist/', '.wrangler/', '*.log', 'shots/live/', '.dev.vars', '.env', '.vscode/', '.idea/', 'Thumbs.db', '.agent/memory.archive-*.json', '.agent/tests-cache.json'];
 export const DIST_REQUIRED = ['index.html', 'app.js', 'styles.css', 'version.json', 'evolution.html', 'fonts/fonts.css', 'SHA256SUMS'];
 export const EDITORCONFIG_PATH = '.editorconfig';
 export const EDITORCONFIG_RULES = ['root = true', 'charset = utf-8', 'end_of_line = lf', 'indent_style = space', 'indent_size = 2', 'insert_final_newline = true'];
@@ -81,6 +88,7 @@ export const KINDS = {
   fix_gitignore: { title: 'fix .gitignore rules', base: 0.75 },
   fix_worker_docs: { title: 'update README worker routes', base: 0.74 },
   fix_node_version: { title: 'pin Node version', base: 0.79 },
+  fix_social_meta: { title: 'add social meta tags', base: 0.77 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
   tidy_memory: { title: 'tidy agent memory', base: 0.4 },
@@ -110,6 +118,7 @@ export const CHECK_NAMES = [
   'package_license',
   'worker_docs',
   'node_version',
+  'social_meta',
 ];
 
 const AGENT_MARKERS = [
@@ -136,9 +145,9 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))\` that grows slowly with all outcomes and shrinks as the action gets tried.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, the social meta tags in \`index.html\`, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (effective tries + 1))\`. Effective tries fade with the same 7 day half-life, so an action that has not been tried in a while gets its optimism back.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, add social meta tags, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
 - **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
@@ -157,7 +166,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: pin Node version · hit rate 100% (23/23) · 0 blocked
+agent: build dist · hit rate 100% (27/27) · 0 blocked
 \`\`\`
 `;
 
@@ -315,6 +324,17 @@ export function recentRate(kind, memory, context = null, now = null) {
   if (c && (Number(c.tries) || 0) > 0) return laplaceOf(c);
   const s = memory && memory.stats ? memory.stats[kind] : null;
   return s ? laplaceOf(s) : 0.5;
+}
+
+// Tries used by the UCB bonus. Old tries fade with the recency half-life so a
+// quiet action gets its optimism back and can be tried again.
+export function effectiveTries(tries, last = '', now = null) {
+  const t = Math.max(0, Number(tries) || 0);
+  if (!t) return 0;
+  const nowMs = now ? Date.parse(now) : NaN;
+  const lastMs = Date.parse(last || '');
+  if (!Number.isFinite(nowMs) || !Number.isFinite(lastMs) || nowMs <= lastMs) return t;
+  return t * 0.5 ** ((nowMs - lastMs) / RECENCY_HALF_LIFE_MS);
 }
 
 // Context-aware rate: context wins with the kind rate as a prior.
@@ -905,6 +925,30 @@ function nodeVersionState(env) {
   return { ok: problems.length === 0, nvmOk, pkgOk, engine, problems };
 }
 
+function metaContent(html, attr, key) {
+  const m = html.match(new RegExp(`<meta\\s+${attr}="${escapeRe(key)}"\\s+content="([^"]*)"`, 'i'));
+  return m ? m[1] : null;
+}
+
+function socialMetaState(env) {
+  const html = readText(env, 'index.html');
+  if (html === null) return { ok: false, missing: [], wrong: [], problems: ['index.html is missing'], html: null };
+  if (!/<\/head>/i.test(html)) return { ok: false, missing: [], wrong: [], problems: ['index.html has no </head> tag'], html };
+  const missing = [];
+  const wrong = [];
+  const problems = [];
+  for (const tag of SOCIAL_META) {
+    const cur = metaContent(html, tag.attr, tag.key);
+    if (cur === null) missing.push(tag.key);
+    else if (cur !== tag.value) {
+      wrong.push(tag.key);
+      problems.push(`${tag.key} is ${cur || 'empty'} but ${tag.value} is expected`);
+    }
+  }
+  if (missing.length) problems.unshift(`index.html is missing ${missing.join(', ')}`);
+  return { ok: missing.length === 0 && wrong.length === 0, missing, wrong, problems, html };
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -1153,6 +1197,14 @@ export function observe(options = {}) {
     detail: nvState.ok ? `${NVMRC_PATH} and package.json engines pin Node ${NODE_VERSION}` : nvState.problems.join('; '),
   });
 
+  // social meta: link previews need a canonical URL, an image and a large card
+  const smState = socialMetaState(env);
+  checks.push({
+    name: 'social_meta',
+    ok: smState.ok,
+    detail: smState.ok ? 'index.html has social meta tags (og:url, og:image, twitter:card)' : smState.problems.join('; '),
+  });
+
   // unit tests
   const tr = runUnitTests(env, { useCache: true, allowCacheWrite: options.allowCacheWrite !== false, now: timestamp });
   const tests = {
@@ -1394,7 +1446,9 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
     const ctx = contextStats(mem, kind, context);
     const tries = ctx ? Number(ctx.tries) || 0 : 0;
-    const ucb = Number((score + EXPLORE_C * base * Math.sqrt(Math.log(totalTries + 2) / (tries + 1))).toFixed(4));
+    const trend = mem.trends[contextKey(kind, context)] || mem.trends[kind] || null;
+    const effTries = effectiveTries(tries, trend ? trend.last : '', now);
+    const ucb = Number((score + EXPLORE_C * base * Math.sqrt(Math.log(totalTries + 2) / (effTries + 1))).toFixed(4));
     const b = blockedEntry(mem, kind, context);
     const blocked = isBlocked(mem, kind, context, now);
     let cooldown = 0;
@@ -1447,6 +1501,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('package_license')) add('fix_package_license', 'package_license', map.get('package_license').detail, 'package.json license is MIT');
   if (failed('worker_docs')) add('fix_worker_docs', 'worker_docs', map.get('worker_docs').detail, 'README lists all worker routes');
   if (failed('node_version')) add('fix_node_version', 'node_version', map.get('node_version').detail, `${NVMRC_PATH} and package.json engines pin Node ${NODE_VERSION}`);
+  if (failed('social_meta')) add('fix_social_meta', 'social_meta', map.get('social_meta').detail, 'index.html has social meta tags');
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -2180,6 +2235,50 @@ function actFixNodeVersion(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would pin' : 'pinned'} Node ${NODE_VERSION} in ${done.join(' and ')}` };
 }
 
+function actFixSocialMeta(env, dryRun) {
+  const state = socialMetaState(env);
+  if (state.ok) return { ok: true, changed: false, detail: 'index.html already has social meta tags' };
+  if (state.html === null) return { ok: false, changed: false, detail: 'index.html is missing' };
+  if (!/<\/head>/i.test(state.html)) return { ok: false, changed: false, detail: 'index.html has no </head> tag' };
+  let html = state.html;
+  const added = [];
+  const fixed = [];
+  const pending = [];
+  for (const tag of SOCIAL_META) {
+    const cur = metaContent(html, tag.attr, tag.key);
+    if (cur === null) {
+      pending.push(tag);
+      added.push(tag.key);
+    } else if (cur !== tag.value) {
+      const re = new RegExp(`(<meta\\s+${tag.attr}="${escapeRe(tag.key)}"\\s+content=")[^"]*(")`, 'i');
+      html = html.replace(re, `$1${tag.value}$2`);
+      fixed.push(tag.key);
+    }
+  }
+  if (pending.length) {
+    const eol = html.includes('\r\n') ? '\r\n' : '\n';
+    const lines = html.split(/\r?\n/);
+    const isSocial = (l) => /<meta\s+(property|name)="(og:|twitter:)/i.test(l);
+    let anchor = -1;
+    for (let i = 0; i < lines.length; i++) if (isSocial(lines[i])) anchor = i;
+    if (anchor < 0) anchor = lines.findIndex((l) => /<meta\s+name="description"/i.test(l));
+    if (anchor < 0) anchor = lines.findIndex((l) => /<title>/i.test(l));
+    if (anchor < 0) anchor = lines.findIndex((l) => /<head>/i.test(l));
+    if (anchor < 0) anchor = lines.findIndex((l) => /<\/head>/i.test(l)) - 1;
+    if (anchor < 0) return { ok: false, changed: false, detail: 'index.html has no head tag to hold social meta tags' };
+    const indent = (lines[anchor].match(/^\s*/) || ['  '])[0] || '  ';
+    const newLines = pending.map((t) => `${indent}<meta ${t.attr}="${t.key}" content="${t.value}" />`);
+    lines.splice(anchor + 1, 0, ...newLines);
+    html = lines.join(eol);
+  }
+  if (!dryRun) env.write('index.html', html);
+  let detail;
+  if (added.length && !fixed.length) detail = `${dryRun ? 'would add' : 'added'} social meta tags to index.html: ${added.join(', ')}`;
+  else if (!added.length) detail = `${dryRun ? 'would fix' : 'fixed'} social meta tags in index.html: ${fixed.join(', ')}`;
+  else detail = `${dryRun ? 'would update' : 'updated'} social meta tags in index.html: ${[...added, ...fixed].join(', ')}`;
+  return { ok: true, changed: true, detail };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -2230,6 +2329,8 @@ export function act(candidate, options = {}) {
       return actFixWorkerDocs(env, dryRun);
     case 'fix_node_version':
       return actFixNodeVersion(env, dryRun);
+    case 'fix_social_meta':
+      return actFixSocialMeta(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:

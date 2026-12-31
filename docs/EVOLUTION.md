@@ -246,6 +246,15 @@ The repo agent checks the Node version pins and moves the recency rate faster wh
 - Learning: the recency rate uses a flip boost (`FLIP_ALPHA = 0.5` instead of `RECENCY_ALPHA = 0.35`) when an outcome flips from the last one stored in the trend, so a win after a loss or a loss after a win moves the rate faster.
 - Real run: the agent rebuilt `dist/` for v1.20.0 and pinned Node 24 in `.nvmrc` and `package.json`.
 
+## Stage 24 (v1.21) — The repo agent, round nine
+
+The repo agent checks the social preview tags in `index.html`, guards editor and OS files in `.gitignore`, and discounts old tries in its UCB bonus.
+
+- New check `social_meta`: `index.html` must have `og:url` set to the live site URL, `og:image` set to the menu shot and `twitter:card` set to `summary_large_image`. New safe action `fix_social_meta` adds missing tags, fixes wrong values and reports an honest failure when `index.html` is missing or has no `</head>`.
+- New ignore rules: `GITIGNORE_RULES` now also requires `.vscode/`, `.idea/` and `Thumbs.db`. `fix_gitignore` adds them when they are missing.
+- Learning: new `effectiveTries(tries, last, now)` fades the tries used in the `ucb` optimism bonus with the same 7 day half-life as the recency rate, so an action that has not been tried in a while gets its optimism back. The plain score still fades as before.
+- Real run: the agent rebuilt `dist/` for v1.21.0, added `.vscode/`, `.idea/` and `Thumbs.db` to `.gitignore`, added `og:url` and `og:image` to `index.html` and rebuilt `dist/` again.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

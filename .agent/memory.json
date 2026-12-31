@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 23,
+  "cycles": 27,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 12,
+      "wins": 14,
       "losses": 0,
-      "tries": 12,
-      "last": "2026-12-31T03:16:07.161Z"
+      "tries": 14,
+      "last": "2026-12-31T05:08:19.287Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -39,10 +39,10 @@
       "last": "2026-12-30T16:21:27.518Z"
     },
     "fix_gitignore": {
-      "wins": 1,
+      "wins": 2,
       "losses": 0,
-      "tries": 1,
-      "last": "2026-12-30T17:38:45.455Z"
+      "tries": 2,
+      "last": "2026-12-31T05:08:06.585Z"
     },
     "add_editorconfig": {
       "wins": 1,
@@ -67,14 +67,20 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T03:16:32.436Z"
+    },
+    "fix_social_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T05:08:15.184Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 9,
+      "wins": 11,
       "losses": 0,
-      "tries": 9,
-      "last": "2026-12-31T03:16:07.161Z"
+      "tries": 11,
+      "last": "2026-12-31T05:08:19.287Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -101,10 +107,10 @@
       "last": "2026-12-30T16:21:27.518Z"
     },
     "fix_gitignore|gitignore": {
-      "wins": 1,
+      "wins": 2,
       "losses": 0,
-      "tries": 1,
-      "last": "2026-12-30T17:38:45.455Z"
+      "tries": 2,
+      "last": "2026-12-31T05:08:06.585Z"
     },
     "add_editorconfig|editorconfig": {
       "wins": 1,
@@ -129,19 +135,25 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T03:16:32.436Z"
+    },
+    "fix_social_meta|social_meta": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T05:08:15.184Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.989,
+      "ewma": 0.9938,
       "streak": 0,
-      "last": "2026-12-31T03:16:07.161Z",
+      "last": "2026-12-31T05:08:19.287Z",
       "lastOk": true
     },
     "build_dist|dist_build": {
-      "ewma": 0.9831,
+      "ewma": 0.9913,
       "streak": 0,
-      "last": "2026-12-31T03:16:07.161Z",
+      "last": "2026-12-31T05:08:19.287Z",
       "lastOk": true
     },
     "sync_version": {
@@ -185,14 +197,16 @@
       "last": "2026-12-30T16:21:27.518Z"
     },
     "fix_gitignore": {
-      "ewma": 0.675,
+      "ewma": 0.7835,
       "streak": 0,
-      "last": "2026-12-30T17:38:45.455Z"
+      "last": "2026-12-31T05:08:06.585Z",
+      "lastOk": true
     },
     "fix_gitignore|gitignore": {
-      "ewma": 0.675,
+      "ewma": 0.7835,
       "streak": 0,
-      "last": "2026-12-30T17:38:45.455Z"
+      "last": "2026-12-31T05:08:06.585Z",
+      "lastOk": true
     },
     "add_editorconfig": {
       "ewma": 0.675,
@@ -234,6 +248,18 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-31T03:16:32.436Z",
+      "lastOk": true
+    },
+    "fix_social_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T05:08:15.184Z",
+      "lastOk": true
+    },
+    "fix_social_meta|social_meta": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T05:08:15.184Z",
       "lastOk": true
     }
   },
@@ -435,15 +461,51 @@
       "ok": true,
       "detail": "pinned Node 24 in .nvmrc and package.json engines.node",
       "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:07:53.090Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9397,
+      "ok": true,
+      "detail": "built v1.21.0 -> dist/ (11157 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:08:06.585Z",
+      "kind": "fix_gitignore",
+      "context": "gitignore",
+      "score": 0.5834,
+      "ok": true,
+      "detail": "added .gitignore rules: .vscode/, .idea/, Thumbs.db",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:08:15.184Z",
+      "kind": "fix_social_meta",
+      "context": "social_meta",
+      "score": 0.4813,
+      "ok": true,
+      "detail": "added social meta tags to index.html: og:url, og:image",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T05:08:19.287Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.9418,
+      "ok": true,
+      "detail": "built v1.21.0 -> dist/ (11158 KB)",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-31T03:16:32.436Z",
-    "version": "1.20.0",
-    "passed": 22,
+    "ts": "2026-12-31T05:08:19.287Z",
+    "version": "1.21.0",
+    "passed": 23,
     "failed": 1,
     "failing": [
-      "node_version"
+      "dist_build"
     ]
   }
 }

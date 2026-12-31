@@ -7,3 +7,6 @@ shots/live/
 .agent/tests-cache.json
 .dev.vars
 .env
+.vscode/
+.idea/
+Thumbs.db

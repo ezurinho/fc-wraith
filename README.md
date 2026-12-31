@@ -4,11 +4,19 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 23): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 24): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.20.0
+## What is new in v1.21.0
+
+- **Social meta tags.** The repo agent now checks that `index.html` has social preview tags: `og:url` with the live site URL, `og:image` with the menu shot and `twitter:card` set to `summary_large_image`. New safe action `fix_social_meta` adds missing tags after the other social meta tags, fixes wrong values and reports an honest failure when `index.html` is missing or has no `</head>`. On this repo it added `og:url` and `og:image` to `index.html`.
+- **Editor and OS ignores.** The gitignore check now also requires `.vscode/`, `.idea/` and `Thumbs.db`, so local editor and Windows files stay out of git. On this repo `fix_gitignore` added the three rules to `.gitignore`.
+- **Discounted UCB tries.** Effective tries in the `ucb` bonus now fade with the same 7 day half-life as the recency rate (`effectiveTries`). An action that has not been tried for a while gets its optimism back, so the agent revisits quiet actions while plain scores still fade as before.
+- **Sharper real run.** On this repo the agent rebuilt `dist/` for v1.21.0, added `.vscode/`, `.idea/` and `Thumbs.db` to `.gitignore`, added `og:url` and `og:image` to `index.html`, then rebuilt `dist/` again. The menu line is `agent: build dist · hit rate 100% (27/27) · 0 blocked`.
+- **Tests.** New agent tests cover the social meta check and action, wrong values and honest failures, the extra gitignore rules, discounted UCB tries and a real cycle that adds the social meta tags. See [Repo agent](#repo-agent).
+
+## What was new in v1.20.0
 
 - **Node version pins.** The repo agent now checks that `.nvmrc` pins Node `24` and `package.json` `engines.node` is `>=24`. New safe action `fix_node_version` writes `.nvmrc`, adds `engines.node` after `license` in `package.json`, fixes wrong values and reports an honest failure when `package.json` is missing or not valid JSON. On this repo it added `.nvmrc` and `"engines": { "node": ">=24" }` to `package.json`.
 - **Flip boost.** The recency rate in `applyLearning` now moves faster when an outcome flips from the last one: a win after a loss or a loss after a win uses `FLIP_ALPHA = 0.5` instead of `RECENCY_ALPHA = 0.35`. Trends store `lastOk`, so the agent reacts quicker to a change in luck while repeated outcomes stay steady.
@@ -337,9 +345,9 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus a UCB1 optimism bonus `EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))` that grows slowly with all outcomes and shrinks as the action gets tried.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, fix `.gitignore`, add `.editorconfig`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, the Node version pins, the social meta tags in `index.html`, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life, and an outcome that flips from the last one moves the recency rate faster (alpha 0.5 instead of 0.35). Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus a UCB1 optimism bonus `EXPLORE_C * base * sqrt(ln(total tries + 2) / (effective tries + 1))`. Effective tries fade with the same 7 day half-life, so an action that has not been tried in a while gets its optimism back.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, pin the Node version, add social meta tags, fix `.gitignore`, add `.editorconfig`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
 - **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands, and a flip between wins and losses moves it faster. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest `ucb` score. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
@@ -358,7 +366,7 @@ Add `--json` to `run`, `status`, `observe` or `decide` for machine output.
 The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: pin Node version · hit rate 100% (23/23) · 0 blocked
+agent: build dist · hit rate 100% (27/27) · 0 blocked
 ```
 
 ## Project layout
@@ -403,7 +411,7 @@ tools/agent-env.mjs  repo agent file and command helpers
 .nvmrc              Node version for nvm (24)
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.20)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.21)
 ```
 
 ## License

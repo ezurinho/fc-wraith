@@ -2,6 +2,19 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.21.0
+
+### Added
+
+- **Social meta check and action.** New check `social_meta`: `index.html` must have `og:url` set to `https://fc-wraith.ezurinho.workers.dev/`, `og:image` set to `https://fc-wraith.ezurinho.workers.dev/shots/01-menu.jpg` and `twitter:card` set to `summary_large_image`. New safe action `fix_social_meta` adds missing tags after the other social meta tags, fixes wrong values and reports an honest failure when `index.html` is missing or has no `</head>`. On this repo it added `og:url` and `og:image` to `index.html`.
+- **Editor and OS ignore rules.** `GITIGNORE_RULES` now also requires `.vscode/`, `.idea/` and `Thumbs.db`. `fix_gitignore` adds them when they are missing. On this repo it added all three to `.gitignore`.
+- **Discounted UCB tries.** New `effectiveTries(tries, last, now)` fades the tries used in the `ucb` optimism bonus with the same 7 day half-life as the recency rate. An action that has not been tried in a while gets its optimism back, so the agent revisits quiet actions; the plain score still fades as before.
+
+### Tests
+
+- 111 game unit tests and 74 repo agent tests pass (`npm test` runs both, 185 in total).
+- New agent tests cover the social meta check and action, wrong values and honest failures, the extra gitignore rules, discounted UCB tries and a real cycle that adds the social meta tags.
+
 ## 1.20.0
 
 ### Added
