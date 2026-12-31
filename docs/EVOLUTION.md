@@ -229,6 +229,15 @@ The repo agent checks the editor config, adds one when it is missing and explore
 - UCB exploration: every candidate in `decide` carries a `ucb` score with an optimism bonus that shrinks as the action gets tried, and `run_cycle` picks the clean alternative with the highest `ucb` when the top action is blocked or shaky.
 - Real run: the agent rebuilt `dist/` for v1.18.0 and added `.editorconfig`.
 
+## Stage 22 (v1.19) — The repo agent, round seven
+
+The repo agent checks the package license and the README worker routes, and explores with a UCB1 log bonus.
+
+- New check `package_license`: `package.json` must have `"license": "MIT"`. New safe action `fix_package_license` adds the field or fixes a wrong value and reports an honest failure when `LICENSE` is not MIT.
+- New check `worker_docs`: the README Deploy section lists every route in `WORKER_ROUTES` and `worker/index.js` has each route. New safe action `fix_worker_docs` adds missing routes to the README.
+- Learning: the `ucb` score now uses a classic UCB1 log term (`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))`), so the optimism bonus grows slowly with all outcomes and shrinks as an action gets tried.
+- Real run: the agent rebuilt `dist/` for v1.19.0, added `"license": "MIT"` to `package.json` and added `/api/health` to the README.
+
 ## Try it
 
 Open the game at the link in the README, or open `evolution.html` on the deployed site.

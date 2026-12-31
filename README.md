@@ -4,11 +4,19 @@
 
 Play it here: **https://fc-wraith.ezurinho.workers.dev**
 
-How it grew (stage 1 to 21): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
+How it grew (stage 1 to 22): **https://fc-wraith.ezurinho.workers.dev/evolution.html**
 
 ![WRAITH FC](docs/renders/01-menu.png)
 
-## What is new in v1.18.0
+## What is new in v1.19.0
+
+- **Package license check.** The repo agent now checks that `package.json` has `"license": "MIT"`, matching the MIT `LICENSE` file. New safe action `fix_package_license` adds the field when it is missing and reports an honest failure when the `LICENSE` file is not MIT. On this repo it added `"license": "MIT"` to `package.json`.
+- **Worker docs check.** The repo agent now checks that `README` lists every route the worker answers, and that `worker/index.js` has each route. New safe action `fix_worker_docs` adds missing routes to the README Deploy paragraph and reports an honest failure when a route is missing from the worker. On this repo it added `/api/health` to the README.
+- **UCB1 exploration.** The `ucb` score on every candidate now uses a classic UCB1 log term: `EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))`. The optimism bonus grows slowly with the total number of outcomes and shrinks as an action gets tried.
+- **Sharper real run.** On this repo the agent rebuilt `dist/` for v1.19.0, added `"license": "MIT"` to `package.json` and added `/api/health` to the README Deploy section. The menu line is `agent: update README worker routes · hit rate 100% (21/21) · 0 blocked`.
+- **Tests.** New agent tests cover the package license check and action, the worker docs check and action, honest failures and the UCB1 log term. See [Repo agent](#repo-agent).
+
+## What was new in v1.18.0
 
 - **Editorconfig check.** The repo agent now checks that `.editorconfig` keeps shared editor rules: `root = true`, `charset = utf-8`, `end_of_line = lf`, `indent_style = space`, `indent_size = 2` and `insert_final_newline = true`. New safe action `add_editorconfig` writes `.editorconfig` when it is missing and reports an honest failure when the file exists but is incomplete. On this repo it added the first `.editorconfig`.
 - **UCB exploration.** Every candidate in `decide` now carries a `ucb` score: the action score plus an optimism bonus (`EXPLORE_C * base / sqrt(tries + 1)`) that shrinks as the action gets tried. When the top action is blocked or shaky, `run_cycle` explores the clean alternative with the highest `ucb` score, so an untried action can win over a tried one with a slightly higher plain score.
@@ -299,7 +307,7 @@ The game and the rooms worker deploy together as one Cloudflare Worker with stat
 CLOUDFLARE_API_TOKEN=... npm run deploy
 ```
 
-This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms, `/ws/quick` for quick match, and `/api/leaderboard` for the online ranking. The worker has three Durable Objects: Room (one per room), Lobby (quick match queue) and Board (online ranking).
+This runs `wrangler deploy` with `wrangler.toml`. The worker serves `dist/` and handles `/api/room` and `/ws` for online rooms, `/ws/quick` for quick match, and `/api/leaderboard` for the online ranking. It also answers `/api/health` for health checks. The worker has three Durable Objects: Room (one per room), Lobby (quick match queue) and Board (online ranking).
 
 ## How it is built
 
@@ -320,9 +328,9 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus an optimism bonus `EXPLORE_C * base / sqrt(tries + 1)` that shrinks as the action gets tried.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix `.gitignore`, add `.editorconfig`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, `.gitignore`, `.editorconfig`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in `.agent/tests-cache.json` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is `base * (0.25 + 0.75 * learned rate)`. The learned rate blends the long-run context rate and the recency rate with weight `tries / (tries + 2)`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a `ucb` score: the action score plus a UCB1 optimism bonus `EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))` that grows slowly with all outcomes and shrinks as the action gets tried.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, fix `.gitignore`, add `.editorconfig`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
 - **LEARN**: save every outcome in `.agent/memory.json`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest `ucb` score. `status` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
@@ -341,7 +349,7 @@ Add `--json` to `run`, `status`, `observe` or `decide` for machine output.
 The memory file is `.agent/memory.json` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 ```
-agent: add .editorconfig · hit rate 100% (18/18) · 0 blocked
+agent: update README worker routes · hit rate 100% (21/21) · 0 blocked
 ```
 
 ## Project layout
@@ -385,7 +393,7 @@ tools/agent-env.mjs  repo agent file and command helpers
 .editorconfig       shared editor rules: utf-8, lf and 2 spaces
 scripts/            build, serve, deploy
 tests/              unit, agent, e2e, screenshots
-docs/EVOLUTION.md   how the game grew (v1.0 -> v1.18)
+docs/EVOLUTION.md   how the game grew (v1.0 -> v1.19)
 ```
 
 ## License

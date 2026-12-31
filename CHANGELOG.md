@@ -2,6 +2,19 @@
 
 All changes to WRAITH FC. Newest first. Older versions are in the git history and on the releases page.
 
+## 1.19.0
+
+### Added
+
+- **Package license check and action.** New check `package_license`: `package.json` must have `"license": "MIT"`, matching the MIT `LICENSE` file. New safe action `fix_package_license` adds the field when it is missing, replaces a wrong value and reports an honest failure when the `LICENSE` file is not MIT. On this repo it added `"license": "MIT"` to `package.json`.
+- **Worker docs check and action.** New check `worker_docs`: `README` must list every route in `WORKER_ROUTES` (`/api/room`, `/ws`, `/ws/quick`, `/api/leaderboard`, `/api/health`) and `worker/index.js` must have each route. New safe action `fix_worker_docs` adds missing routes to the README Deploy paragraph and reports an honest failure when a route is missing from the worker. On this repo it added `/api/health` to the README.
+- **UCB1 exploration.** The `ucb` score on every candidate now uses a UCB1 log term: `score + EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))`. The optimism bonus grows slowly with the total number of outcomes and shrinks as an action gets tried.
+
+### Tests
+
+- 111 game unit tests and 65 repo agent tests pass (`npm test` runs both, 176 in total).
+- New agent tests cover the package license check and action, the worker docs check and action, honest failures, the UCB1 log term and real cycles that add a missing package license and README worker route.
+
 ## 1.18.0
 
 ### Added

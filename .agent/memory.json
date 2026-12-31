@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "cycles": 18,
+  "cycles": 21,
   "stats": {
     "repair_memory": {
       "wins": 1,
@@ -15,10 +15,10 @@
       "last": "2026-12-29T23:01:55.587Z"
     },
     "build_dist": {
-      "wins": 10,
+      "wins": 11,
       "losses": 0,
-      "tries": 10,
-      "last": "2026-12-31T01:22:49.104Z"
+      "tries": 11,
+      "last": "2026-12-31T01:56:27.482Z"
     },
     "add_evolution_page": {
       "wins": 1,
@@ -49,14 +49,26 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T01:23:09.796Z"
+    },
+    "fix_package_license": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T01:56:43.077Z"
+    },
+    "fix_worker_docs": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T01:56:43.300Z"
     }
   },
   "contexts": {
     "build_dist|dist_build": {
-      "wins": 7,
+      "wins": 8,
       "losses": 0,
-      "tries": 7,
-      "last": "2026-12-31T01:22:49.104Z"
+      "tries": 8,
+      "last": "2026-12-31T01:56:27.482Z"
     },
     "sync_version|version_sync": {
       "wins": 1,
@@ -93,18 +105,30 @@
       "losses": 0,
       "tries": 1,
       "last": "2026-12-31T01:23:09.796Z"
+    },
+    "fix_package_license|package_license": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T01:56:43.077Z"
+    },
+    "fix_worker_docs|worker_docs": {
+      "wins": 1,
+      "losses": 0,
+      "tries": 1,
+      "last": "2026-12-31T01:56:43.300Z"
     }
   },
   "trends": {
     "build_dist": {
-      "ewma": 0.9793,
+      "ewma": 0.9858,
       "streak": 0,
-      "last": "2026-12-31T01:22:49.104Z"
+      "last": "2026-12-31T01:56:27.482Z"
     },
     "build_dist|dist_build": {
-      "ewma": 0.9651,
+      "ewma": 0.9766,
       "streak": 0,
-      "last": "2026-12-31T01:22:49.104Z"
+      "last": "2026-12-31T01:56:27.482Z"
     },
     "sync_version": {
       "ewma": 0.7833,
@@ -165,6 +189,26 @@
       "ewma": 0.675,
       "streak": 0,
       "last": "2026-12-31T01:23:09.796Z"
+    },
+    "fix_package_license": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T01:56:43.077Z"
+    },
+    "fix_package_license|package_license": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T01:56:43.077Z"
+    },
+    "fix_worker_docs": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T01:56:43.300Z"
+    },
+    "fix_worker_docs|worker_docs": {
+      "ewma": 0.675,
+      "streak": 0,
+      "last": "2026-12-31T01:56:43.300Z"
     }
   },
   "blocked": [],
@@ -320,15 +364,42 @@
       "ok": true,
       "detail": "added .editorconfig (root, utf-8, lf, 2 spaces)",
       "changed": true
+    },
+    {
+      "ts": "2026-12-31T01:56:27.482Z",
+      "kind": "build_dist",
+      "context": "dist_build",
+      "score": 0.934,
+      "ok": true,
+      "detail": "built v1.19.0 -> dist/ (11153 KB)",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T01:56:43.077Z",
+      "kind": "fix_package_license",
+      "context": "package_license",
+      "score": 0.5,
+      "ok": true,
+      "detail": "set package.json license to MIT",
+      "changed": true
+    },
+    {
+      "ts": "2026-12-31T01:56:43.300Z",
+      "kind": "fix_worker_docs",
+      "context": "worker_docs",
+      "score": 0.4625,
+      "ok": true,
+      "detail": "added worker routes to README: /api/health",
+      "changed": true
     }
   ],
   "last_cycle": {
-    "ts": "2026-12-31T01:23:09.796Z",
-    "version": "1.18.0",
-    "passed": 19,
+    "ts": "2026-12-31T01:56:43.300Z",
+    "version": "1.19.0",
+    "passed": 21,
     "failed": 1,
     "failing": [
-      "editorconfig"
+      "worker_docs"
     ]
   }
 }

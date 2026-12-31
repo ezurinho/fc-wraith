@@ -41,6 +41,7 @@ export const GITIGNORE_RULES = ['node_modules/', 'dist/', '.wrangler/', '*.log',
 export const DIST_REQUIRED = ['index.html', 'app.js', 'styles.css', 'version.json', 'evolution.html', 'fonts/fonts.css', 'SHA256SUMS'];
 export const EDITORCONFIG_PATH = '.editorconfig';
 export const EDITORCONFIG_RULES = ['root = true', 'charset = utf-8', 'end_of_line = lf', 'indent_style = space', 'indent_size = 2', 'insert_final_newline = true'];
+export const WORKER_ROUTES = ['/api/room', '/ws', '/ws/quick', '/api/leaderboard', '/api/health'];
 export const EDITORCONFIG = `root = true
 
 [*]
@@ -67,12 +68,14 @@ export const KINDS = {
   add_evolution_stage: { title: 'add EVOLUTION stage', base: 0.82 },
   add_evolution_page: { title: 'update EVOLUTION page', base: 0.81 },
   add_license: { title: 'add MIT license', base: 0.8 },
+  fix_package_license: { title: 'add package license', base: 0.8 },
   fix_docs_index: { title: 'fix README docs index', base: 0.8 },
   fix_menu_line: { title: 'fix menu agent line', base: 0.79 },
   fix_readme_agent: { title: 'update README Repo agent section', base: 0.78 },
   fix_readme_layout: { title: 'update README project layout', base: 0.76 },
   add_editorconfig: { title: 'add .editorconfig', base: 0.77 },
   fix_gitignore: { title: 'fix .gitignore rules', base: 0.75 },
+  fix_worker_docs: { title: 'update README worker routes', base: 0.74 },
   refresh_checksums: { title: 'refresh dist checksums', base: 0.72 },
   fix_english_docs: { title: 'fix English docs', base: 0.6 },
   tidy_memory: { title: 'tidy agent memory', base: 0.4 },
@@ -99,6 +102,8 @@ export const CHECK_NAMES = [
   'license',
   'gitignore',
   'editorconfig',
+  'package_license',
+  'worker_docs',
 ];
 
 const AGENT_MARKERS = [
@@ -125,9 +130,9 @@ WRAITH FC has its own small repo agent. No LLM and no chatbot: it runs on plain 
 
 The loop has four steps:
 
-- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
-- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus an optimism bonus \`EXPLORE_C * base / sqrt(tries + 1)\` that shrinks as the action gets tried.
-- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, fix \`.gitignore\`, add \`.editorconfig\`, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
+- **OBSERVE**: read the repo signals: version spots, tests, docs, dist build and dist assets, checksums, package scripts, pinned dependencies, the EVOLUTION page, the menu agent line, the MIT license, the package license field, the worker routes in the README, \`.gitignore\`, \`.editorconfig\`, dependencies and memory. File reads and text hashes are cached for the cycle, and unit test results are cached in \`.agent/tests-cache.json\` by a source fingerprint, so a cycle with no source change is fast. The observation also reports its duration, the source fingerprint and a check summary.
+- **DECIDE**: rank safe actions with rules. Each score is \`base * (0.25 + 0.75 * learned rate)\`. The learned rate blends the long-run context rate and the recency rate with weight \`tries / (tries + 2)\`, so early outcomes lean on recency and proven actions lean on the long run. Recent trends fade toward 0.5 with a 7 day half-life. Ties go to the action with fewer tries, so untried checks get a chance. Every candidate also carries a \`ucb\` score: the action score plus a UCB1 optimism bonus \`EXPLORE_C * base * sqrt(ln(total tries + 2) / (tries + 1))\` that grows slowly with all outcomes and shrinks as the action gets tried.
+- **ACT**: run the best action (sync version files, build dist, pin dependencies, add the MIT license, add the package license, fix \`.gitignore\`, add \`.editorconfig\`, update the README worker routes, refresh checksums, fix docs, update the EVOLUTION page, fix package scripts, fix the menu agent line, tidy memory, re-run tests). Actions are idempotent and safe.
 - **LEARN**: save every outcome in \`.agent/memory.json\`. A failure streak resets on success and old streaks expire after 7 days; failures older than 7 days no longer stack into a block. The recency rate decays over the quiet time between outcomes before each new outcome lands. An action that fails twice for the same check is blocked for a cooldown (6 hours, doubling on more failures) and then retried as a probe. When the top action is blocked or shaky, the agent explores the clean action with the highest \`ucb\` score. \`status\` shows per-kind and per-context confidence, recent rate, streaks and the next retry time.
 
 CLI:
@@ -146,7 +151,7 @@ Add \`--json\` to \`run\`, \`status\`, \`observe\` or \`decide\` for machine out
 The memory file is \`.agent/memory.json\` (stats, context stats, trends, blocked list and the last 200 actions). The main menu shows the same line in the game:
 
 \`\`\`
-agent: add .editorconfig · hit rate 100% (18/18) · 0 blocked
+agent: update README worker routes · hit rate 100% (21/21) · 0 blocked
 \`\`\`
 `;
 
@@ -828,6 +833,41 @@ function editorconfigState(env) {
   return { ok: missing.length === 0, present: true, missing };
 }
 
+function packageLicenseState(env) {
+  const raw = readText(env, 'package.json');
+  if (raw === null) return { ok: false, license: null, reason: 'package.json is missing' };
+  let pkg;
+  try {
+    pkg = JSON.parse(raw);
+  } catch {
+    return { ok: false, license: null, reason: 'package.json is not valid JSON' };
+  }
+  const lic = typeof pkg.license === 'string' ? pkg.license.trim() : '';
+  if (lic === 'MIT') return { ok: true, license: lic, reason: null };
+  return { ok: false, license: lic || null, reason: lic ? `package.json license is ${lic} but the repo uses MIT` : 'package.json has no license field' };
+}
+
+function deploySection(readme) {
+  const m = readme.match(/^## Deploy[ \t]*$/m);
+  if (!m) return null;
+  const start = m.index + m[0].length;
+  const rest = readme.slice(start);
+  const next = rest.search(/^## /m);
+  return next === -1 ? readme.slice(start) : readme.slice(start, start + next);
+}
+
+function workerDocsState(env) {
+  const worker = readText(env, 'worker/index.js');
+  const readme = readText(env, 'README.md');
+  if (worker === null) return { ok: false, missingWorker: WORKER_ROUTES.slice(), missingReadme: [], reason: 'worker/index.js is missing' };
+  if (readme === null) return { ok: false, missingWorker: [], missingReadme: WORKER_ROUTES.slice(), reason: 'README.md is missing' };
+  const deploy = deploySection(readme);
+  if (deploy === null) return { ok: false, missingWorker: [], missingReadme: WORKER_ROUTES.slice(), reason: 'README has no Deploy section' };
+  const missingWorker = WORKER_ROUTES.filter((r) => !worker.includes(`'${r}'`) && !worker.includes(`"${r}"`));
+  const missingReadme = WORKER_ROUTES.filter((r) => !new RegExp(`${escapeRe(r)}(?![\\w/-])`).test(deploy));
+  return { ok: missingWorker.length === 0 && missingReadme.length === 0, missingWorker, missingReadme, reason: null };
+}
+
 export function observe(options = {}) {
   const started = Date.now();
   const env = cachedEnv(options.env || defaultEnv());
@@ -1023,6 +1063,14 @@ export function observe(options = {}) {
     detail: licenseOk ? 'README and LICENSE file both match MIT' : licenseProblems.slice(0, 3).join('; '),
   });
 
+  // package license: package.json license field matches the MIT license
+  const pkgLic = packageLicenseState(env);
+  checks.push({
+    name: 'package_license',
+    ok: pkgLic.ok,
+    detail: pkgLic.ok ? 'package.json license is MIT' : pkgLic.reason,
+  });
+
   // gitignore: build output, logs, secrets and the agent cache stay out of git
   const giText = readText(env, '.gitignore');
   const giMissing = gitignoreMissing(env);
@@ -1047,6 +1095,17 @@ export function observe(options = {}) {
       : ecState.present
         ? `.editorconfig is missing rules: ${ecState.missing.join(', ')}`
         : '.editorconfig is missing',
+  });
+
+  // worker docs: the README Deploy section lists every route the worker answers
+  const wdState = workerDocsState(env);
+  const wdProblems = [];
+  if (wdState.missingWorker.length) wdProblems.push(`worker/index.js is missing ${wdState.missingWorker.join(', ')}`);
+  if (wdState.missingReadme.length) wdProblems.push(`README Deploy section does not mention ${wdState.missingReadme.join(', ')}`);
+  checks.push({
+    name: 'worker_docs',
+    ok: wdState.ok,
+    detail: wdState.ok ? `README lists all ${WORKER_ROUTES.length} worker routes` : wdState.reason || wdProblems.join('; '),
   });
 
   // unit tests
@@ -1279,6 +1338,8 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   const now = options.now || null;
   const map = new Map((observation?.checks || []).map((c) => [c.name, c]));
   const failed = (name) => map.has(name) && !map.get(name).ok;
+  let totalTries = 0;
+  for (const s of Object.values(mem.stats || {})) totalTries += Number(s?.tries) || 0;
   const cands = [];
   const add = (kind, context, reason, expected) => {
     const meta = KINDS[kind];
@@ -1288,7 +1349,7 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
     const score = Number((base * (0.25 + 0.75 * r)).toFixed(4));
     const ctx = contextStats(mem, kind, context);
     const tries = ctx ? Number(ctx.tries) || 0 : 0;
-    const ucb = Number((score + (EXPLORE_C * base) / Math.sqrt(tries + 1)).toFixed(4));
+    const ucb = Number((score + EXPLORE_C * base * Math.sqrt(Math.log(totalTries + 2) / (tries + 1))).toFixed(4));
     const b = blockedEntry(mem, kind, context);
     const blocked = isBlocked(mem, kind, context, now);
     let cooldown = 0;
@@ -1338,6 +1399,8 @@ export function decide(observation, memory = emptyMemory(), options = {}) {
   if (failed('license')) add('add_license', 'license', map.get('license').detail, 'README and LICENSE file both match MIT');
   if (failed('gitignore')) add('fix_gitignore', 'gitignore', map.get('gitignore').detail, '.gitignore has all ignore rules');
   if (failed('editorconfig')) add('add_editorconfig', 'editorconfig', map.get('editorconfig').detail, '.editorconfig has all editor rules');
+  if (failed('package_license')) add('fix_package_license', 'package_license', map.get('package_license').detail, 'package.json license is MIT');
+  if (failed('worker_docs')) add('fix_worker_docs', 'worker_docs', map.get('worker_docs').detail, 'README lists all worker routes');
 
   if (!cands.length) {
     const plan = tidyPlan(mem, now || new Date().toISOString());
@@ -1973,6 +2036,63 @@ function actAddEditorconfig(env, dryRun) {
   return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} ${EDITORCONFIG_PATH} (root, utf-8, lf, 2 spaces)` };
 }
 
+function actFixPackageLicense(env, dryRun) {
+  const raw = readText(env, 'package.json');
+  if (raw === null) return { ok: false, changed: false, detail: 'package.json is missing' };
+  let pkg;
+  try {
+    pkg = JSON.parse(raw);
+  } catch {
+    return { ok: false, changed: false, detail: 'package.json is not valid JSON' };
+  }
+  const prev = typeof pkg.license === 'string' && pkg.license.trim() ? pkg.license.trim() : null;
+  if (prev === 'MIT') return { ok: true, changed: false, detail: 'package.json license is already MIT' };
+  const licenseText = readText(env, 'LICENSE') || '';
+  if (!/MIT License/.test(licenseText)) return { ok: false, changed: false, detail: 'LICENSE is not the MIT license' };
+  let next = pkg;
+  if (prev === null) {
+    next = {};
+    let inserted = false;
+    for (const [k, v] of Object.entries(pkg)) {
+      next[k] = v;
+      if (!inserted && k === 'description') {
+        next.license = 'MIT';
+        inserted = true;
+      }
+    }
+    if (!inserted) next.license = 'MIT';
+  } else {
+    next.license = 'MIT';
+  }
+  if (!dryRun) env.write('package.json', JSON.stringify(next, null, 2) + '\n');
+  return { ok: true, changed: true, detail: `${dryRun ? 'would set' : 'set'} package.json license to MIT${prev ? ` (was ${prev})` : ''}` };
+}
+
+function actFixWorkerDocs(env, dryRun) {
+  const state = workerDocsState(env);
+  if (state.reason) return { ok: false, changed: false, detail: state.reason };
+  if (state.missingWorker.length) {
+    return { ok: false, changed: false, detail: `worker/index.js is missing ${state.missingWorker.join(', ')}` };
+  }
+  if (!state.missingReadme.length) return { ok: true, changed: false, detail: `README already lists all ${WORKER_ROUTES.length} worker routes` };
+  const readme = readText(env, 'README.md') || '';
+  const eol = readme.includes('\r\n') ? '\r\n' : '\n';
+  const lines = readme.split(/\r?\n/);
+  const idx = lines.findIndex((l) => l.includes('The worker serves') && l.includes('`dist/`'));
+  if (idx < 0) return { ok: false, changed: false, detail: 'README Deploy section has no worker routes line' };
+  const list = state.missingReadme.map((r) => `\`${r}\``).join(', ');
+  const suffix = state.missingReadme.length === 1 && state.missingReadme[0] === '/api/health' ? ' for health checks' : '';
+  const sentence = `It also answers ${list}${suffix}.`;
+  let line = lines[idx];
+  const at = line.indexOf(' The worker has');
+  if (at >= 0) line = `${line.slice(0, at)} ${sentence}${line.slice(at)}`;
+  else line = `${line.trimEnd()} ${sentence}`;
+  lines[idx] = line;
+  const next = lines.join(eol);
+  writeIfChanged(env, 'README.md', next, dryRun, []);
+  return { ok: true, changed: true, detail: `${dryRun ? 'would add' : 'added'} worker routes to README: ${state.missingReadme.join(', ')}` };
+}
+
 export function act(candidate, options = {}) {
   const env = options.env || defaultEnv();
   const dryRun = !!options.dryRun;
@@ -2017,6 +2137,10 @@ export function act(candidate, options = {}) {
       return actFixGitignore(env, dryRun);
     case 'add_editorconfig':
       return actAddEditorconfig(env, dryRun);
+    case 'fix_package_license':
+      return actFixPackageLicense(env, dryRun);
+    case 'fix_worker_docs':
+      return actFixWorkerDocs(env, dryRun);
     case 'tidy_memory':
       return actTidyMemory(env, dryRun, options.now || new Date().toISOString());
     default:
